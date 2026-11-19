@@ -1,5 +1,7 @@
 # Bittensor Trading Intelligence System (BTIS)
 
+Mission 03, BTSS Phase 01, is an audit only. The notes are in `BTIS/docs/btss/PROGRESS.md`. No strategy is implemented, and no order path exists. The warehouse measurement and the blockers are in that file. Phase 02 waits for approval.
+
 BTIS collects, stores, and analyzes public Bittensor chain data and subnet Alpha markets so later research can study TAO ↔ Alpha behavior. Phase 02 has the package, configuration, and logging. There is still no schema, chain client, or service.
 
 The current scope is data collection, processing, storage, monitoring, and market intelligence. BTIS does not sign transactions, hold coldkeys or hotkeys, or submit extrinsics.
