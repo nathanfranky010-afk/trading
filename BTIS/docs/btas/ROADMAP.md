@@ -13,8 +13,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | 07 | Correlation and regime | Accepted when Phase 08 was requested |
 | 08 | Scores | Accepted when Phase 09 was requested |
 | 09 | API and alerts | Accepted when Phase 10 was requested |
-| 10 | Dashboard | Submitted. Localhost page shows the 503 error, an empty covered dataset, and the UTC overview row |
-| 11 | Schedule and performance | Analysis checkpoint recovers after a forced stop. Ingestion checkpoint does not move backward during the analytics run. Budgets recorded from the run |
+| 10 | Dashboard | Accepted when Phase 11 was requested |
+| 11 | Schedule and performance | Submitted. A stop after 2 blocks resumes at 3. live_blocks is not moved |
 | 12 | Handoff | Point-in-time CSV and Parquet with manifest and coverage. Future-row perturbation leaves past scores unchanged |
 
 BTSS, BTBS, BTRS, BTPS, and BTES are later missions. They are not phases of this work.

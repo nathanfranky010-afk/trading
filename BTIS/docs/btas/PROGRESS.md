@@ -257,7 +257,7 @@ Result: **55 passed, 1 warning in 3.00s**. No failures. The warning is the exist
 
 ## Phase 10 — Dashboard
 
-Status: **waiting for approval** before Phase 11.
+Status: **accepted** when Phase 11 was requested.
 
 ### What was added
 
@@ -283,6 +283,34 @@ Result: **56 passed, 1 warning in 3.10s**. No failures. The warning is the exist
 | Empty, error, and covered states | Yes |
 | No execution control | Yes |
 
+## Phase 11 — Schedule and performance
+
+Status: **waiting for approval** before Phase 12.
+
+### What was added
+
+`app/analytics/schedule.py` advances stream `btas_analysis` up to the block already stored on `live_blocks`. A stop after two blocks leaves the analysis checkpoint at 2. The next pass continues at 3 and finishes at 5. `live_blocks` is read at the start and checked at the end. The pass does not write it, including when the ingestion height is behind the analysis checkpoint.
+
+Each pass writes a `system_health` row for process `analytics`. The committed height, lag, and RSS are the measurements from that pass. CPU ratio stays NULL. `schedule_seconds` is still unset, so `btis-analytics` does not open the database and does not sleep. No chain call was added.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **57 passed, 1 warning in 3.15s**. No failures. The warning is the existing Starlette note that `httpx2` is not installed. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Analysis checkpoint recovers after a forced stop | Yes |
+| Ingestion checkpoint does not move backward | Yes |
+| Budgets recorded from the run | Yes. Height, lag, RSS, and elapsed seconds come from the pass |
+
 ### Decision needed
 
-Approve Phase 11 to add the analysis schedule, or leave it unwritten. `schedule_seconds` is still unset. The ingestion checkpoint must not move backward during an analytics run.
+Approve Phase 12 to write the point-in-time handoff, or leave it unwritten. The export would be CSV and Parquet with a manifest and coverage. A later row must leave an earlier score unchanged.

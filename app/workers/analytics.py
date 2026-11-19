@@ -1,4 +1,7 @@
-"""Analytics command. Derived tables begin in Phase 08."""
+"""Analytics command. The pass is app.analytics.schedule.run_pass.
+
+This command still returns after the config check. schedule_seconds is unset, so it does not open the database or sleep.
+"""
 
 from __future__ import annotations
 
