@@ -1,0 +1,42 @@
+{
+  "netuid": 1,
+  "owner_hotkey": "5HCFWvRqzSHWRPecN7q8J6c7aKQnrCZTMHstPv39xL1wgDHh",
+  "owner_coldkey": "5HCFWvRqzSHWRPecN7q8J6c7aKQnrCZTMHstPv39xL1wgDHh",
+  "subnet_name": [
+    65,
+    112,
+    101,
+    120
+  ],
+  "token_symbol": [
+    206,
+    177
+  ],
+  "tempo": 99,
+  "last_step": 9541245,
+  "blocks_since_last_step": 31,
+  "emission": 0,
+  "alpha_in": 3690000191120854,
+  "alpha_out": 2693528360769670,
+  "tao_in": 21925621571187,
+  "alpha_out_emission": 1000000000,
+  "alpha_in_emission": 10634350,
+  "tao_in_emission": 63188,
+  "pending_alpha_emission": 23702361900,
+  "pending_root_emission": 0,
+  "subnet_volume": 858180347280373,
+  "network_registered_at": 1497824,
+  "subnet_identity": {
+    "subnet_name": "Apex",
+    "github_repo": "https://github.com/macrocosm-os/apex",
+    "subnet_contact": "hello@macrocosmos.ai",
+    "subnet_url": "https://apex.macrocosmos.ai",
+    "discord": "https://discord.gg/bvBDat3Gy",
+    "description": "The general intelligence platform",
+    "logo_url": "https://www.macrocosmos.ai/images/mc_logo_black.png",
+    "additional": ""
+  },
+  "moving_price": {
+    "bits": 25311106
+  }
+}

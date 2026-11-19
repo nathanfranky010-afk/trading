@@ -1,0 +1,7 @@
+{
+  "block": 1000,
+  "hash_prefix": "0xa5e7e4c7728ac690",
+  "timestamp": "2023-03-20T22:09:00.004000+00:00",
+  "extrinsics": 8,
+  "state_error": "StorageFunctionNotFound: storage function SubtensorModule.SubnetTAO not found"
+}

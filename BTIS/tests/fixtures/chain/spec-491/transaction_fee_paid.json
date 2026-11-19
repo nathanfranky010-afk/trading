@@ -1,0 +1,11 @@
+{
+  "module": "TransactionPayment",
+  "event_name": "TransactionFeePaid",
+  "attribute_shape": "named",
+  "keys": [
+    "who",
+    "actual_fee",
+    "tip"
+  ],
+  "observed_actual_fee": 0
+}

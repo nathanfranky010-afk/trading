@@ -1,5 +1,7 @@
-.venv/
+# Environment variables
 .env
+.env.*
+!.env.example
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -12,3 +14,45 @@ logs/*
 datasets/*
 !datasets/.gitkeep
 !datasets/**/*.manifest.json
+# Dependencies
+node_modules/
+venv/
+.venv/
+__pycache__/
+
+# Build outputs
+dist/
+build/
+
+# Wallets and secrets
+wallets/
+.wallets/
+.bittensor/
+secrets/
+*.pem
+*.key
+*.secret
+
+# Database and market data
+data/
+backups/
+*.sql
+*.sqlite
+*.db
+*.parquet
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+tmp/
+.cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Testing
+coverage/
+.pytest_cache/
