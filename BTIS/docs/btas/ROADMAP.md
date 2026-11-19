@@ -8,8 +8,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | 02 | Contracts, config, migrations | Accepted when Phase 03 was requested |
 | 03 | Global and subnet analysis | Accepted when Phase 04 was requested |
 | 04 | Technical analysis | Accepted when Phase 05 was requested |
-| 05 | Flows and whales | Submitted. Buy net and sell gross reconcile. A fee-zero removal beside a transfer is not volume |
-| 06 | Liquidity quotes | Runtime quote fixture. Local balancer output is not stored as the quote. No submit path |
+| 05 | Flows and whales | Accepted when Phase 06 was requested |
+| 06 | Liquidity quotes | Submitted. Impact is runtime slippage divided by size. Root and a failed quote add no price |
 | 07 | Correlation and regime | Pearson and Spearman on a known return series. Regime label cites the rule that fired |
 | 08 | Scores | The weight identity holds. A missing factor excludes the row and does not rescale weights. Ranks are deterministic |
 | 09 | API and alerts | New routes use the existing error document and reader role. Duplicate alerts inside cooldown do not insert |

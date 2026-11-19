@@ -119,7 +119,7 @@ Result: **36 passed in 2.63s**. No failures. The database write rolls back.
 
 ## Phase 05 — Capital flow and whale behavior
 
-Status: **waiting for approval** before Phase 06.
+Status: **accepted** when Phase 06 was requested.
 
 ### What was added
 
@@ -147,6 +147,32 @@ Result: **42 passed in 2.32s**. No failures. The database write rolls back.
 | Transfers are not trades | Yes |
 | Rotation is marked as co-occurrence rather than intent | Yes |
 
+## Phase 06 — Liquidity and execution cost
+
+Status: **waiting for approval** before Phase 07.
+
+### What was added
+
+`app/analytics/liquidity.py` stores a runtime `sim_swap` quote as `btas-liquidity-v1`. Impact is `tao_slippage / Q`. The output column is the runtime integer, not a local balancer result. Round-trip cost stays NULL because no combination formula is specified. Root, an empty size list, and a failed quote add no row. A reserve below the thin bound keeps the quote integers and leaves impact NULL. No chain call and no submit path were added. Configured quote sizes remain empty, so a run with the current settings publishes nothing.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **45 passed in 2.89s**. No failures. The fixture uses slippage 2,000 and size 10,000, so impact is 0.2. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Runtime quote fixture | Yes |
+| Local balancer output is not stored as the quote | Yes |
+| No submit path | Yes |
+
 ### Decision needed
 
-Approve Phase 06 to request runtime liquidity quotes, or leave quotes unwritten. Quote sizes are still an empty configuration list, and the local balancer equation is not the stored quote.
+Approve Phase 07 to add correlation and regime rows, or leave them unwritten. Correlation minimum observations and the regime rules are still unset, so those calculations cannot choose a coefficient or a label yet.
