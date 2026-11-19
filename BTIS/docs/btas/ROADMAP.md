@@ -11,8 +11,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | 05 | Flows and whales | Accepted when Phase 06 was requested |
 | 06 | Liquidity quotes | Accepted when Phase 07 was requested |
 | 07 | Correlation and regime | Accepted when Phase 08 was requested |
-| 08 | Scores | Submitted. Capital flow at 100 and the other factors at 0 score 25. A missing factor scores NULL |
-| 09 | API and alerts | New routes use the existing error document and reader role. Duplicate alerts inside cooldown do not insert |
+| 08 | Scores | Accepted when Phase 09 was requested |
+| 09 | API and alerts | Submitted. Missing analytics checkpoint is 503. A second alert inside 60 seconds is not inserted |
 | 10 | Dashboard | Localhost only. Empty, error, and covered states. No execution control |
 | 11 | Schedule and performance | Analysis checkpoint recovers after a forced stop. Ingestion checkpoint does not move backward during the analytics run. Budgets recorded from the run |
 | 12 | Handoff | Point-in-time CSV and Parquet with manifest and coverage. Future-row perturbation leaves past scores unchanged |

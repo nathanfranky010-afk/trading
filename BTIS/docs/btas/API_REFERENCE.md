@@ -35,4 +35,4 @@ Query parameters follow the current API: `limit`, `cursor`, `sort` from an allow
 
 No request body writes a score or sends a notification. There is no buy or sell route.
 
-Phase 01 adds none of these paths. The current app is unchanged.
+These GET paths are served by `app/api/app.py`. There is no request body that writes a score, and no route that sends a notification. The alert cooldown in configuration is still unset. `record_alert` accepts an explicit cooldown from the caller. When that value is omitted, an open alert is not copied and no duration is invented.

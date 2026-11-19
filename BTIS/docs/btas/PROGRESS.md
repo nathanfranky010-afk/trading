@@ -202,7 +202,7 @@ Result: **49 passed in 4.44s**. No failures. Returns 1, 2, 3 against themselves 
 
 ## Phase 08 — Opportunity scoring
 
-Status: **waiting for approval** before Phase 09.
+Status: **accepted** when Phase 09 was requested.
 
 ### What was added
 
@@ -228,6 +228,33 @@ Result: **53 passed in 2.56s**. No failures. Capital flow at 100 and the other s
 | A missing factor excludes the row and does not rescale weights | Yes |
 | Ranks are deterministic | Yes |
 
+## Phase 09 — API and alerts
+
+Status: **waiting for approval** before Phase 10.
+
+### What was added
+
+`app/api/app.py` adds the research GET routes on the existing error document. `consistent=true` with no `analytics_%` checkpoint returns 503 `not_ready`. A dataset with no checkpoint returns 409 `coverage_gap`. A covered dataset with no rows returns an empty list. An unknown sort returns 400 `invalid_argument`. A missing lifecycle returns 404 `not_found`. Rao values are JSON strings. Rankings omit excluded scores. The detail route still returns the exclusion.
+
+`app/analytics/alerts.py` writes `analysis_alerts` only. A second row inside an explicit cooldown is not inserted. The configured cooldown is still unset, so the default call does not invent a duration: it refuses a second copy only while the latest row for that key is open. No webhook, email, or other delivery was added. No chain call was added.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **55 passed, 1 warning in 3.00s**. No failures. The warning is the existing Starlette note that `httpx2` is not installed. The database writes roll back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| New routes use the existing error document and reader role | Yes |
+| Duplicate alerts inside cooldown do not insert | Yes. A 30-second repeat inside a 60-second cooldown is not stored |
+
 ### Decision needed
 
-Approve Phase 09 to add the analysis routes and the local alert table, or leave them unwritten. External delivery is still not approved. The alert cooldown is still unset.
+Approve Phase 10 to add the localhost dashboard, or leave the interface unwritten. The page would be server-rendered HTML in this app. It would have no execution control.
