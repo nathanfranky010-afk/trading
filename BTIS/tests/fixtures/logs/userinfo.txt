@@ -1,0 +1,2 @@
+postgresql://btis_writer:s3cret-token@127.0.0.1:5432/btis
+wss://ops:hunter2@entrypoint.example:443/ws
