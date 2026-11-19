@@ -175,7 +175,7 @@ Result: **45 passed in 2.89s**. No failures. The fixture uses slippage 2,000 and
 
 ## Phase 07 — Correlation and market regime
 
-Status: **waiting for approval** before Phase 08.
+Status: **accepted** when Phase 08 was requested.
 
 ### What was added
 
@@ -200,6 +200,34 @@ Result: **49 passed in 4.44s**. No failures. Returns 1, 2, 3 against themselves 
 | Pearson and Spearman on a known return series | Yes |
 | Regime label cites the rule that fired | Yes. The cited rule is that none is configured |
 
+## Phase 08 — Opportunity scoring
+
+Status: **waiting for approval** before Phase 09.
+
+### What was added
+
+`app/analytics/scoring.py` publishes `btas-score-identity-v1`. The score is `sum(weight_pct × factor_score) / 100`. The seven configured weights stay in the denominator. A NULL factor sets the score to NULL and sets `excluded_reason` to `missing:<factor>`. Root and any lifecycle that is not `alpha_amm` are excluded with `not_alpha_amm`. Rank 1 is the highest score. A tie breaks by lifecycle id. An excluded row has no rank.
+
+This version does not turn a reserve, a flow, or a return into a factor score. The caller supplies the 0–100 factors. A warehouse run still has no factor scores to supply, so it publishes no live score.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **53 passed in 2.56s**. No failures. Capital flow at 100 and the other six factors at 0 score 25. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| The weight identity holds | Yes |
+| A missing factor excludes the row and does not rescale weights | Yes |
+| Ranks are deterministic | Yes |
+
 ### Decision needed
 
-Approve Phase 08 to publish opportunity scores, or leave them unwritten. A missing factor still excludes the row. The normalization that turns a measurement into a 0–100 factor score is still not defined, so a score cannot be computed until that method is chosen.
+Approve Phase 09 to add the analysis routes and the local alert table, or leave them unwritten. External delivery is still not approved. The alert cooldown is still unset.

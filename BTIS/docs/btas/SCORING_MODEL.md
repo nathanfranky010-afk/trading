@@ -1,6 +1,6 @@
 # Scoring model
 
-The mission fixes the research-priority identity and the initial weights. It does not yet fix how a raw measurement becomes a 0–100 factor score. Until that normalization is approved, BTAS must not emit a score.
+The mission fixes the research-priority identity and the initial weights. It does not yet fix how a raw measurement becomes a 0–100 factor score. `btas-score-identity-v1` scores factor scores that are already on that scale. It does not turn a raw measurement into a factor score.
 
 ## Identity
 
