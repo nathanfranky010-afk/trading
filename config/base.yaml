@@ -24,3 +24,17 @@ whales:
   reserve_fraction: "0.01"
   percentile: "0.99"
   price_impact: "0.02"
+btas:
+  windows: [5m, 15m, 1h, 4h, 24h, 7d, 30d]
+  score_weights_pct:
+    capital_flow: 25
+    price_momentum: 20
+    whale_behavior: 15
+    trading_volume: 15
+    liquidity: 10
+    subnet_fundamentals: 10
+    market_regime: 5
+  quote_sizes_tao: []
+  correlation_min_observations: null
+  alert_cooldown_seconds: null
+  schedule_seconds: null

@@ -50,13 +50,13 @@ class Block(Base):
 
     block_number: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     block_hash: Mapped[str] = mapped_column(Text, unique=True)
-    parent_hash: Mapped[str] = mapped_column(Text)
+    parent_hash: Mapped[str | None] = mapped_column(Text)
     state_root: Mapped[str | None] = mapped_column(Text)
     extrinsics_root: Mapped[str | None] = mapped_column(Text)
     block_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    spec_version: Mapped[int] = mapped_column(Integer)
-    extrinsic_count: Mapped[int] = mapped_column(Integer)
-    event_count: Mapped[int] = mapped_column(Integer)
+    spec_version: Mapped[int | None] = mapped_column(Integer)
+    extrinsic_count: Mapped[int | None] = mapped_column(Integer)
+    event_count: Mapped[int | None] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(Text)
     inserted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")

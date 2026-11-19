@@ -18,6 +18,37 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
+# Tables this revision created. Later models stay out of this create_all.
+_ORIGINAL_TABLES = {
+    "blocks",
+    "extrinsics",
+    "blockchain_events",
+    "subnet_lifecycles",
+    "subnets",
+    "subnet_metadata_history",
+    "subnet_snapshots",
+    "subnet_pool_snapshots",
+    "alpha_price_history",
+    "tao_price_history",
+    "market_transactions",
+    "market_candles",
+    "wallet_addresses",
+    "wallet_balance_snapshots",
+    "wallet_transactions",
+    "wallet_stake_positions",
+    "capital_flows",
+    "subnet_emissions",
+    "technical_indicators",
+    "whale_events",
+    "market_anomalies",
+    "trading_features",
+    "collection_checkpoints",
+    "collection_jobs",
+    "data_quality_reports",
+    "data_quality_issues",
+    "system_health",
+}
+
 # Finalized height observed on 2026-11-19 was 9_541_273. Cover that span and
 # the following ranges. The helper adds later ranges three at a time.
 CHAIN_END_EXCLUSIVE = 13_000_000
@@ -48,7 +79,12 @@ def upgrade() -> None:
             "GRANT USAGE, SELECT ON SEQUENCES TO btis_writer"
         )
     )
-    Base.metadata.create_all(bind)
+    original = [
+        table
+        for table in Base.metadata.sorted_tables
+        if table.name in _ORIGINAL_TABLES
+    ]
+    Base.metadata.create_all(bind, tables=original)
     ensure_block_span(bind, 0, CHAIN_END_EXCLUSIVE)
     ensure_upcoming_partitions(bind, anchor_block=ANCHOR_BLOCK, anchor_time=ANCHOR_TIME)
 

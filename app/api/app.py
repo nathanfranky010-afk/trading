@@ -1,0 +1,374 @@
+"""Read-only BTAS routes on the existing error document. No chain calls."""
+
+from __future__ import annotations
+
+import base64
+import json
+from collections.abc import Callable, Iterator
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from fastapi import Depends, FastAPI, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.dashboard import render_dashboard
+from app.database.models import (
+    AnalysisAlert,
+    CapitalFlow,
+    CollectionCheckpoint,
+    LiquidityEstimate,
+    MarketOverview,
+    MarketRegime,
+    OpportunityScore,
+    ScoreComponent,
+    SubnetAnalysisSnapshot,
+    SubnetCorrelation,
+    SubnetLifecycle,
+    TechnicalIndicator,
+    WhaleEvent,
+)
+
+WINDOWS = {"5m", "15m", "1h", "4h", "24h", "7d", "30d"}
+STREAMS = {
+    "overview": "analytics_market_overviews",
+    "analysis": "analytics_subnet_analysis",
+    "indicators": "analytics_indicators",
+    "flows": "analytics_flows",
+    "whales": "analytics_whales",
+    "liquidity": "analytics_liquidity",
+    "correlations": "analytics_correlations",
+    "regimes": "analytics_regimes",
+    "scores": "analytics_scores",
+    "alerts": "analytics_alerts",
+}
+
+
+def create_app(session_factory: Callable[[], Session], *, close_sessions: bool = True) -> FastAPI:
+    app = FastAPI(title="BTAS")
+
+    def sessions() -> Iterator[Session]:
+        session = session_factory()
+        try:
+            yield session
+        finally:
+            if close_sessions:
+                session.close()
+
+    def require(session: Session, consistent: bool, stream: str) -> JSONResponse | CollectionCheckpoint:
+        if consistent and session.scalars(
+            select(CollectionCheckpoint.stream).where(CollectionCheckpoint.stream.like("analytics_%"))
+        ).first() is None:
+            return error(503, "not_ready", "No analytics checkpoint")
+        checkpoint = session.get(CollectionCheckpoint, stream)
+        if checkpoint is None:
+            return error(409, "coverage_gap", f"No checkpoint for {stream}", {"stream": stream})
+        return checkpoint
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        return error(422, "validation", "Request validation failed", {"errors": jsonable_encoder(exc.errors())})
+
+    @app.get("/v1/market/overview")
+    def overview(
+        window: str,
+        limit: int = Query(100, ge=1, le=1000),
+        cursor: str | None = None,
+        sort: str = "bucket_start",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if window not in WINDOWS:
+            return error(400, "invalid_argument", "Unknown window", {"window": window})
+        if sort != "bucket_start":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["overview"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        query = select(MarketOverview).where(MarketOverview.window == window).order_by(MarketOverview.bucket_start.desc())
+        decoded = _cursor(cursor)
+        if isinstance(decoded, JSONResponse):
+            return decoded
+        if decoded is not None:
+            query = query.where(MarketOverview.bucket_start < datetime.fromisoformat(decoded))
+        rows = session.scalars(query.limit(limit + 1)).all()
+        return _page(rows, limit, "bucket_start", gate)
+
+    @app.get("/v1/subnets/{netuid}/analysis")
+    def subnet_analysis(netuid: int, consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:
+        gate = require(session, consistent, STREAMS["analysis"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        lifecycle = session.scalars(
+            select(SubnetLifecycle).where(SubnetLifecycle.netuid == netuid, SubnetLifecycle.ended_block.is_(None))
+        ).first()
+        if lifecycle is None:
+            return error(404, "not_found", f"No open lifecycle for netuid {netuid}")
+        row = session.scalars(
+            select(SubnetAnalysisSnapshot)
+            .where(SubnetAnalysisSnapshot.lifecycle_id == lifecycle.id)
+            .order_by(SubnetAnalysisSnapshot.as_of_block.desc())
+        ).first()
+        if row is None:
+            return error(409, "coverage_gap", "Lifecycle has no analysis snapshot", {"lifecycle_id": lifecycle.id})
+        return JSONResponse({"row": _dump(row), "coverage": _coverage(gate)})
+
+    @app.get("/v1/indicators")
+    def indicators(
+        lifecycle_id: int,
+        interval: str,
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "bucket_start",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if interval not in WINDOWS and interval != "1m":
+            return error(400, "invalid_argument", "Unknown interval", {"interval": interval})
+        if sort != "bucket_start":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["indicators"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(
+            select(TechnicalIndicator)
+            .where(TechnicalIndicator.lifecycle_id == lifecycle_id, TechnicalIndicator.interval == interval)
+            .order_by(TechnicalIndicator.bucket_start.desc())
+            .limit(limit)
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/flows/analysis")
+    def flows(
+        lifecycle_id: int,
+        interval: str = "5m",
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "bucket_start",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "bucket_start":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["flows"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(
+            select(CapitalFlow)
+            .where(CapitalFlow.lifecycle_id == lifecycle_id, CapitalFlow.interval == interval)
+            .order_by(CapitalFlow.bucket_start.desc())
+            .limit(limit)
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/whales/analysis")
+    def whales(
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "block_number",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "block_number":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["whales"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(select(WhaleEvent).order_by(WhaleEvent.block_number.desc()).limit(limit)).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/liquidity")
+    def liquidity(
+        lifecycle_id: int,
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "block_number",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "block_number":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["liquidity"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(
+            select(LiquidityEstimate)
+            .where(LiquidityEstimate.lifecycle_id == lifecycle_id)
+            .order_by(LiquidityEstimate.block_number.desc())
+            .limit(limit)
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/correlations")
+    def correlations(
+        basis: str = "alpha_tao",
+        window: str = "5m",
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "as_of_block",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if window not in WINDOWS:
+            return error(400, "invalid_argument", "Unknown window", {"window": window})
+        if sort != "as_of_block":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["correlations"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(
+            select(SubnetCorrelation)
+            .where(SubnetCorrelation.basis == basis, SubnetCorrelation.window == window)
+            .order_by(SubnetCorrelation.as_of_block.desc())
+            .limit(limit)
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/regimes")
+    def regimes(
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "as_of_block",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "as_of_block":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["regimes"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(select(MarketRegime).order_by(MarketRegime.as_of_block.desc()).limit(limit)).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/rankings/opportunities")
+    def rankings(
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "rank",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "rank":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["scores"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(
+            select(OpportunityScore)
+            .where(OpportunityScore.score.is_not(None))
+            .order_by(OpportunityScore.rank)
+            .limit(limit)
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/v1/rankings/opportunities/{lifecycle_id}")
+    def ranking_detail(
+        lifecycle_id: int,
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        gate = require(session, consistent, STREAMS["scores"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        row = session.scalars(
+            select(OpportunityScore)
+            .where(OpportunityScore.lifecycle_id == lifecycle_id)
+            .order_by(OpportunityScore.as_of_block.desc())
+        ).first()
+        if row is None:
+            return error(404, "not_found", f"No score for lifecycle {lifecycle_id}")
+        parts = session.scalars(select(ScoreComponent).where(ScoreComponent.lifecycle_id == lifecycle_id)).all()
+        return JSONResponse({"row": _dump(row), "components": [_dump(part) for part in parts], "coverage": _coverage(gate)})
+
+    @app.get("/v1/alerts")
+    def alerts(
+        limit: int = Query(100, ge=1, le=1000),
+        sort: str = "opened_at",
+        consistent: bool = True,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "opened_at":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        gate = require(session, consistent, STREAMS["alerts"])
+        if isinstance(gate, JSONResponse):
+            return gate
+        rows = session.scalars(
+            select(AnalysisAlert)
+            .where(AnalysisAlert.closed_at.is_(None))
+            .order_by(AnalysisAlert.opened_at.desc())
+            .limit(limit)
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/dashboard", response_class=HTMLResponse)
+    def dashboard(
+        window: str = "5m",
+        lifecycle_id: int | None = None,
+        min_tao_reserve: str | None = None,
+        sort: str = "rank",
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
+        status, body = render_dashboard(
+            session,
+            window=window,
+            lifecycle_id=lifecycle_id,
+            min_tao_reserve=min_tao_reserve,
+            sort=sort,
+        )
+        return HTMLResponse(body, status_code=status)
+
+    @app.get("/v1/coverage")
+    def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:
+        if consistent and session.scalars(
+            select(CollectionCheckpoint.stream).where(CollectionCheckpoint.stream.like("analytics_%"))
+        ).first() is None:
+            return error(503, "not_ready", "No analytics checkpoint")
+        rows = session.scalars(
+            select(CollectionCheckpoint).where(CollectionCheckpoint.stream.like("analytics_%"))
+        ).all()
+        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None})
+
+    return app
+
+
+def error(status: int, code: str, message: str, details: dict[str, Any] | None = None) -> JSONResponse:
+    return JSONResponse(
+        {"error": {"code": code, "message": message, "details": details or {}}},
+        status_code=status,
+    )
+
+
+def _page(rows: list[Any], limit: int, field: str, checkpoint: CollectionCheckpoint) -> JSONResponse:
+    page = rows[:limit]
+    next_cursor = None
+    if len(rows) > limit:
+        next_cursor = base64.urlsafe_b64encode(
+            json.dumps({"v": getattr(page[-1], field).isoformat()}).encode()
+        ).decode()
+    return JSONResponse({"rows": [_dump(row) for row in page], "next_cursor": next_cursor, "coverage": _coverage(checkpoint)})
+
+
+def _cursor(value: str | None) -> str | JSONResponse | None:
+    if value is None:
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(value.encode()))
+        cursor = payload["v"]
+    except (KeyError, ValueError, json.JSONDecodeError):
+        return error(400, "invalid_argument", "Cursor is not readable")
+    if not isinstance(cursor, str):
+        return error(400, "invalid_argument", "Cursor is not readable")
+    return cursor
+
+
+def _coverage(checkpoint: CollectionCheckpoint) -> dict[str, Any]:
+    return {"stream": checkpoint.stream, "last_block": checkpoint.last_block}
+
+
+def _dump(row: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for column in row.__table__.columns:
+        value = getattr(row, column.name)
+        if isinstance(value, Decimal):
+            value = str(value)
+        elif isinstance(value, datetime):
+            value = value.isoformat()
+        payload[column.name] = value
+    return payload

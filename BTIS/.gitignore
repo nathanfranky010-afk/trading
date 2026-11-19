@@ -1,0 +1,42 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Logs and temporary files
+logs/
+*.log
+.cache/
+tmp/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+backups/
+
+# Market data
+data/
+datasets/
+*.parquet
+
+# Wallets and security
+wallets/
+.wallets/
+.bittensor/
+secrets/
+*.pem
+*.key
+
+# Build
+dist/
+build/
