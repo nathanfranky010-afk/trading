@@ -93,7 +93,7 @@ Result: **33 passed in 2.08s**. No failures. The hand fixture uses reserves of 3
 
 ## Phase 04 — Technical analysis
 
-Status: **waiting for approval** before Phase 05.
+Status: **accepted** when Phase 05 was requested.
 
 ### What was added
 
@@ -117,6 +117,36 @@ Result: **36 passed in 2.63s**. No failures. The database write rolls back.
 | Undefined indicators stay NULL | Yes |
 | Unfinished buckets are excluded | Yes |
 
+## Phase 05 — Capital flow and whale behavior
+
+Status: **waiting for approval** before Phase 06.
+
+### What was added
+
+`app/analytics/capital_flows/compute.py` classifies spec 491 `StakeAdded` and `StakeRemoved` events and writes `capital-flow-spec491-v1` buckets. Buy TAO is the sum of `tao_net`. Sell TAO is the sum of `tao_gross`. A removal with fee 0 beside `StakeTransferred`, `StakeMoved`, `StakeSwapped`, or `StakeAndHotkeyTransferred` is `stake_transfer` and stays out of those sums. A failed fee identity is not a trade. Relative strength is NULL when any lifecycle in the set was not scanned. The rotation count is coldkeys with a buy and a sell on different lifecycles in the bucket. That count is co-occurrence, not intent.
+
+`app/analytics/whale_tracking/compute.py` flags `absolute_tao` and `reserve_fraction`. The configured 1000 TAO threshold does not flag the documented 3.9896 TAO buy. Percentile and price-impact thresholds are not applied.
+
+The sell TAO amount in the fixture is constructed. The buy TAO, buy fee, and sell alpha fee identity are the documented spec 491 checks. These functions were not run against the live warehouse, which still has no classified trade rows.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **42 passed in 2.32s**. No failures. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Aggregates reconcile to the classified trades | Yes |
+| Transfers are not trades | Yes |
+| Rotation is marked as co-occurrence rather than intent | Yes |
+
 ### Decision needed
 
-Approve Phase 05 to add capital-flow and whale rows from classified trades, or leave those rows unwritten. The warehouse still has no classified trades, so a run against current `btis` data would publish no flow totals.
+Approve Phase 06 to request runtime liquidity quotes, or leave quotes unwritten. Quote sizes are still an empty configuration list, and the local balancer equation is not the stored quote.

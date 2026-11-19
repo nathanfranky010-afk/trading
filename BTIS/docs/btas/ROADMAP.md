@@ -7,8 +7,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | 01 | This document set | Accepted when Phase 02 was requested |
 | 02 | Contracts, config, migrations | Accepted when Phase 03 was requested |
 | 03 | Global and subnet analysis | Accepted when Phase 04 was requested |
-| 04 | Technical analysis | Submitted. SMA of 2, 4, and 6 is 4. VWAP of 15 over 6 is 2.5. Undefined indicators stay NULL |
-| 05 | Flows and whales | Aggregates reconcile to `market_transactions`. Transfers are not trades. Rotation is marked inferred |
+| 04 | Technical analysis | Accepted when Phase 05 was requested |
+| 05 | Flows and whales | Submitted. Buy net and sell gross reconcile. A fee-zero removal beside a transfer is not volume |
 | 06 | Liquidity quotes | Runtime quote fixture. Local balancer output is not stored as the quote. No submit path |
 | 07 | Correlation and regime | Pearson and Spearman on a known return series. Regime label cites the rule that fired |
 | 08 | Scores | The weight identity holds. A missing factor excludes the row and does not rescale weights. Ranks are deterministic |
