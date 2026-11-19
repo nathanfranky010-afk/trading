@@ -311,33 +311,6 @@ Result: **57 passed, 1 warning in 3.15s**. No failures. The warning is the exist
 | Ingestion checkpoint does not move backward | Yes |
 | Budgets recorded from the run | Yes. Height, lag, RSS, and elapsed seconds come from the pass |
 
-## Phase 12 — Integration validation and handoff
-
-Status: **waiting for approval**. This is the last phase in the roadmap.
-
-### What was added
-
-`app/analytics/handoff.py` writes `opportunity_scores.csv`, `opportunity_scores.parquet`, the matching component files, and `manifest.json`. The cutoff is `as_of_block`. A row after that block is omitted. Decimal values stay strings, including the stored scale. The manifest records the row counts, the maximum included block, the file hashes, and the sentence “Research priorities. Not trading instructions. Not a profitability claim.”
-
-`pyarrow` was already installed in the project virtual environment. It is now listed in `pyproject.toml`. No package was installed for this phase. The export was not run against the live warehouse.
-
-### Tests
-
-Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
-
-```text
-BTIS/.venv/bin/pytest
-```
-
-Result: **58 passed, 1 warning in 4.61s**. No failures. The warning is the existing Starlette note that `httpx2` is not installed. The database write rolls back.
-
-### Exit criteria
-
-| Criterion | Met |
-| --- | --- |
-| Point-in-time CSV and Parquet with manifest and coverage | Yes |
-| A future row leaves the earlier score unchanged | Yes. Block 10 stays 25.000000000000000000 after block 11 stores 99 |
-
 ### Decision needed
 
-Approve this handoff, or ask for a change. BTSS, BTBS, BTRS, BTPS, and BTES are later missions and are not started.
+Approve Phase 12 to write the point-in-time handoff, or leave it unwritten. The export would be CSV and Parquet with a manifest and coverage. A later row must leave an earlier score unchanged.
