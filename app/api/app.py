@@ -12,10 +12,11 @@ from typing import Any
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.dashboard import render_dashboard
 from app.database.models import (
     AnalysisAlert,
     CapitalFlow,
@@ -295,6 +296,23 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
             .limit(limit)
         ).all()
         return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+
+    @app.get("/dashboard", response_class=HTMLResponse)
+    def dashboard(
+        window: str = "5m",
+        lifecycle_id: int | None = None,
+        min_tao_reserve: str | None = None,
+        sort: str = "rank",
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
+        status, body = render_dashboard(
+            session,
+            window=window,
+            lifecycle_id=lifecycle_id,
+            min_tao_reserve=min_tao_reserve,
+            sort=sort,
+        )
+        return HTMLResponse(body, status_code=status)
 
     @app.get("/v1/coverage")
     def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:

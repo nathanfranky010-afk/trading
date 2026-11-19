@@ -230,7 +230,7 @@ Result: **53 passed in 2.56s**. No failures. Capital flow at 100 and the other s
 
 ## Phase 09 — API and alerts
 
-Status: **waiting for approval** before Phase 10.
+Status: **accepted** when Phase 10 was requested.
 
 ### What was added
 
@@ -255,6 +255,34 @@ Result: **55 passed, 1 warning in 3.00s**. No failures. The warning is the exist
 | New routes use the existing error document and reader role | Yes |
 | Duplicate alerts inside cooldown do not insert | Yes. A 30-second repeat inside a 60-second cooldown is not stored |
 
+## Phase 10 — Dashboard
+
+Status: **waiting for approval** before Phase 11.
+
+### What was added
+
+`/dashboard` renders HTML from the FastAPI process. The filter form is GET. The only control is **Apply filters**. There is no POST and no transaction control. A page with no `analytics_%` checkpoint returns 503 and the `not_ready` error document. A checkpoint with no rows says the dataset is covered and empty. The overview shows the UTC bucket, the as-of block, the rao amount, and whether the row is observed. Times are converted to UTC. Spot candles and executed-trade candles are separate tables. The anomalies section includes the sentence “Research signals. Not trading instructions.”
+
+The page was opened in a browser at `127.0.0.1:8765` against the test database. The covered overview, the empty flow section, and the anomaly label rendered. The temporary rows were removed afterward. The live warehouse was not used, because its schema does not yet have these tables.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **56 passed, 1 warning in 3.10s**. No failures. The warning is the existing Starlette note that `httpx2` is not installed. The database writes in the test roll back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Localhost only | Yes. The page is a route on this app |
+| Empty, error, and covered states | Yes |
+| No execution control | Yes |
+
 ### Decision needed
 
-Approve Phase 10 to add the localhost dashboard, or leave the interface unwritten. The page would be server-rendered HTML in this app. It would have no execution control.
+Approve Phase 11 to add the analysis schedule, or leave it unwritten. `schedule_seconds` is still unset. The ingestion checkpoint must not move backward during an analytics run.
