@@ -43,6 +43,10 @@ def test_project_config_loads_without_database() -> None:
     assert settings.snapshots.interval_blocks == 1
     assert settings.quotes.sizes_tao == [1, 10, 100, 1000]
     assert settings.whales.absolute_tao == Decimal("1000")
+    assert settings.btas.score_weights_pct["capital_flow"] == 25
+    assert sum(settings.btas.score_weights_pct.values()) == 100
+    assert settings.btas.quote_sizes_tao == []
+    assert settings.btas.correlation_min_observations is None
     assert settings.taostats_enabled is False
 
 

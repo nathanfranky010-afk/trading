@@ -2,7 +2,7 @@
 
 ## Phase 01 — BTIS readiness audit, requirements, and architecture
 
-Status: **waiting for approval** before Phase 02.
+Status: **accepted** when Phase 02 was requested.
 
 ### What was inspected
 
@@ -30,6 +30,39 @@ No application module, migration, or database row was changed.
 | Unresolved formulas and the quote-size conflict are explicit | Yes |
 | No implementation and no database modification | Yes |
 
+## Phase 02 — Analytical data contracts, configuration, and migrations
+
+Status: **waiting for approval** before Phase 03.
+
+### What was added
+
+- Models for the eight research tables in `app/database/models/btas.py`.
+- Alembic `0003_btas_contracts`, after the already-applied `0002_unobserved_block_header`. Revision `0001` now creates only its original tables, so a fresh upgrade does not build the research tables twice.
+- `btas` settings: the seven approved windows, the weight table, and empty or null knobs for quote sizes, correlation minimum, alert cooldown, and schedule.
+- A missing factor still cannot be stored as a score. The check constraint requires an exclusion reason when `score` is NULL, and rejects a score outside 0–100.
+
+`market_regimes` uses an identity primary key plus two unique indexes because a global row has no lifecycle. That replaces the nullable natural key from the Phase 01 draft.
+
+Production database `btis` was not migrated. Quote sizes stay an empty list. No score is calculated.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **29 passed in 1.99s**. No failures. The contract test upgrades `btis_test` to `0003_btas_contracts`, checks the score exclusion and the global regime uniqueness, downgrades to `0001_initial_schema`, and upgrades again. Production `btis` stayed on `0001_initial_schema`.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Upgrade and downgrade on `btis_test` | Yes |
+| Existing BTIS tests still pass | Yes, 29 passed |
+| Production `btis` was not migrated | Yes |
+
 ### Decision needed
 
-Approve Phase 02 to add the analytical tables and configuration on `btis_test`, or hold while the BTIS repairs in the readiness report are scheduled. Phase 02 still would not publish scores. The repairs that fill spot, trades, and TAO/USD are separate approvals because they write warehouse data and, for spot and history, read the chain.
+Approve Phase 03 to compute global and subnet analysis for windows the warehouse can cover, or leave those calculations unwritten. Spot, trades, and TAO/USD are still empty, so published metrics for those inputs stay NULL.

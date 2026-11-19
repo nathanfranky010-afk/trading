@@ -50,6 +50,14 @@ EXPECTED_TABLES = {
     "data_quality_reports",
     "data_quality_issues",
     "system_health",
+    "market_overviews",
+    "subnet_analysis_snapshots",
+    "liquidity_estimates",
+    "subnet_correlations",
+    "market_regimes",
+    "opportunity_scores",
+    "score_components",
+    "analysis_alerts",
 }
 
 

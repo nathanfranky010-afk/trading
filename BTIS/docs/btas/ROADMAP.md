@@ -4,8 +4,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 
 | Phase | Deliverable | Acceptance before it can be called done |
 | --- | --- | --- |
-| 01 | This document set | Measured audit, boundaries, unresolved formulas listed, no application change, no database write |
-| 02 | Contracts, config, migrations | Upgrade and downgrade on `btis_test`. Existing BTIS tests still pass. Production `btis` is not migrated unless you ask |
+| 01 | This document set | Accepted when Phase 02 was requested |
+| 02 | Contracts, config, migrations | Submitted. Upgrade and downgrade on `btis_test`. Production `btis` was not migrated |
 | 03 | Global and subnet analysis | Hand-calculated fixture for one window. Root excluded. A short history leaves the longer windows NULL |
 | 04 | Technical analysis | SMA and VWAP match BTIS. Undefined indicators stay NULL. Unfinished buckets are excluded |
 | 05 | Flows and whales | Aggregates reconcile to `market_transactions`. Transfers are not trades. Rotation is marked inferred |

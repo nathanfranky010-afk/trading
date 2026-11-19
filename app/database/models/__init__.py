@@ -1,6 +1,16 @@
 """SQLAlchemy models for schema btis. Importing this package registers every table."""
 
 from app.database.models.base import Base
+from app.database.models.btas import (
+    AnalysisAlert,
+    LiquidityEstimate,
+    MarketOverview,
+    MarketRegime,
+    OpportunityScore,
+    ScoreComponent,
+    SubnetAnalysisSnapshot,
+    SubnetCorrelation,
+)
 from app.database.models.schema import (
     AlphaPriceHistory,
     Block,
@@ -33,6 +43,7 @@ from app.database.models.schema import (
 
 __all__ = [
     "AlphaPriceHistory",
+    "AnalysisAlert",
     "Base",
     "Block",
     "BlockchainEvent",
@@ -42,10 +53,17 @@ __all__ = [
     "DataQualityIssue",
     "DataQualityReport",
     "Extrinsic",
+    "LiquidityEstimate",
     "MarketAnomaly",
     "MarketCandle",
+    "MarketOverview",
+    "MarketRegime",
     "MarketTransaction",
+    "OpportunityScore",
+    "ScoreComponent",
     "Subnet",
+    "SubnetAnalysisSnapshot",
+    "SubnetCorrelation",
     "SubnetEmission",
     "SubnetLifecycle",
     "SubnetMetadataHistory",

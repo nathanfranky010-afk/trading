@@ -50,9 +50,9 @@ Primary key `(lifecycle_a, lifecycle_b, basis, window, as_of_block, method)`.
 
 ### `market_regimes`
 
-Primary key `(scope, lifecycle_id, as_of_block, model_version)`.
+Identity primary key. A global row has `lifecycle_id` NULL, and PostgreSQL cannot put that NULL inside a primary key. Uniqueness is two indexes: `(scope, lifecycle_id, as_of_block, model_version)` where the lifecycle is present, and `(scope, as_of_block, model_version)` where it is NULL.
 
-`scope` is `global` or `subnet`. Global rows use a reserved `lifecycle_id` of NULL and a separate unique index on `(scope, as_of_block, model_version)` where `lifecycle_id` is NULL. `label` is `bullish`, `bearish`, `sideways`, `high_volatility`, or `uncertain`. `confidence` and `evidence` JSON record the rules that fired. `volatility_label` is a separate column when volatility is not the main label.
+`scope` is `global` or `subnet`. A subnet row requires a lifecycle. `label` is `bullish`, `bearish`, `sideways`, `high_volatility`, or `uncertain`. `confidence` and `evidence` JSON record the rules that fired. `volatility_label` is a separate column when volatility is not the main label.
 
 ### `opportunity_scores`
 

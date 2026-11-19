@@ -110,6 +110,72 @@ class WhaleSettings(BaseModel):
         return Decimal(str(value))
 
 
+class BtasSettings(BaseModel):
+    """Research configuration. Unset knobs stay None until a method is approved."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    windows: list[str] = Field(
+        default_factory=lambda: ["5m", "15m", "1h", "4h", "24h", "7d", "30d"]
+    )
+    score_weights_pct: dict[str, int] = Field(
+        default_factory=lambda: {
+            "capital_flow": 25,
+            "price_momentum": 20,
+            "whale_behavior": 15,
+            "trading_volume": 15,
+            "liquidity": 10,
+            "subnet_fundamentals": 10,
+            "market_regime": 5,
+        }
+    )
+    quote_sizes_tao: list[Decimal] = Field(default_factory=list)
+    correlation_min_observations: int | None = None
+    alert_cooldown_seconds: int | None = None
+    schedule_seconds: int | None = None
+
+    @field_validator("windows")
+    @classmethod
+    def known_windows(cls, value: list[str]) -> list[str]:
+        allowed = {"5m", "15m", "1h", "4h", "24h", "7d", "30d"}
+        if not value or any(window not in allowed for window in value) or len(value) != len(set(value)):
+            raise ValueError("btas.windows must be unique names from the approved set")
+        return value
+
+    @field_validator("score_weights_pct")
+    @classmethod
+    def weights_sum(cls, value: dict[str, int]) -> dict[str, int]:
+        expected = {
+            "capital_flow",
+            "price_momentum",
+            "whale_behavior",
+            "trading_volume",
+            "liquidity",
+            "subnet_fundamentals",
+            "market_regime",
+        }
+        if set(value) != expected or any(weight < 0 for weight in value.values()) or sum(value.values()) != 100:
+            raise ValueError("btas.score_weights_pct must name the seven factors and sum to 100")
+        return value
+
+    @field_validator("quote_sizes_tao", mode="before")
+    @classmethod
+    def quote_decimals(cls, value: object) -> list[Decimal]:
+        if not isinstance(value, list):
+            raise ValueError("btas.quote_sizes_tao must be a list")
+        sizes = [Decimal(str(item)) for item in value]
+        if any(size <= 0 for size in sizes):
+            raise ValueError("btas.quote_sizes_tao values must be > 0")
+        return sizes
+
+    @field_validator("correlation_min_observations", "alert_cooldown_seconds", "schedule_seconds")
+    @classmethod
+    def unset_or_positive(cls, value: int | None) -> int | None:
+        if value is not None and value < 1:
+            raise ValueError("btas intervals and minimums must be >= 1 when set")
+        return value
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -123,6 +189,7 @@ class Settings(BaseModel):
     snapshots: SnapshotSettings = Field(default_factory=SnapshotSettings)
     quotes: QuoteSettings = Field(default_factory=QuoteSettings)
     whales: WhaleSettings = Field(default_factory=WhaleSettings)
+    btas: BtasSettings = Field(default_factory=BtasSettings)
     taostats_api_key: str | None = None
     coingecko_api_key: str | None = None
 
