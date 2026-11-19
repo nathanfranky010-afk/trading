@@ -5,8 +5,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | Phase | Deliverable | Acceptance before it can be called done |
 | --- | --- | --- |
 | 01 | This document set | Accepted when Phase 02 was requested |
-| 02 | Contracts, config, migrations | Submitted. Upgrade and downgrade on `btis_test`. Production `btis` was not migrated |
-| 03 | Global and subnet analysis | Hand-calculated fixture for one window. Root excluded. A short history leaves the longer windows NULL |
+| 02 | Contracts, config, migrations | Accepted when Phase 03 was requested |
+| 03 | Global and subnet analysis | Submitted. A 5-minute fixture sums reserves and skips root. A 15-minute window on that span is unpublished |
 | 04 | Technical analysis | SMA and VWAP match BTIS. Undefined indicators stay NULL. Unfinished buckets are excluded |
 | 05 | Flows and whales | Aggregates reconcile to `market_transactions`. Transfers are not trades. Rotation is marked inferred |
 | 06 | Liquidity quotes | Runtime quote fixture. Local balancer output is not stored as the quote. No submit path |

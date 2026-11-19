@@ -34,6 +34,14 @@ The mission requires these results. The calculation is not approved yet, so no p
 | Factor scores inside the 0–100 weight formula | The weight table is specified in `SCORING_MODEL.md`. Robust normalization and outlier handling are not |
 | Fundamentals | Only values with a recorded source. No vendor is approved. Taostats has no key |
 
+## Phase 03 rows
+
+`btas-market-v1` publishes a window only when one full bucket fits inside the stored block-time span. The bucket is the last epoch-aligned interval of that length. Inputs use blocks at or before the last block inside the bucket.
+
+Aggregate liquidity is the sum of TAO reserves for `alpha_amm` lifecycles open at that block. Root is left out. If any included lifecycle has no reserve, the sum is NULL. Concentration, volatility, TAO/USD return, advancing and declining counts, executed volume, and net flow stay NULL: the warehouse has no classified trades or TAO/USD rows, and those counts have no approved equation beyond this reserve sum.
+
+A subnet snapshot copies the latest spot and reserves at or before the as-of block. Age is `as_of_block - registered_at_block`. Drawdown, fundamentals, and executed volume stay NULL.
+
 ## Windows
 
 Supported names: `5m`, `15m`, `1h`, `4h`, `24h`, `7d`, `30d`. Bucket floors match the BTIS epoch-aligned durations, including 30 days as `30 * 86400` seconds. On 2026-11-19 the warehouse had 41 minutes and 24 seconds of blocks, so only a 5-minute window can contain more than one closed bucket. Longer windows publish nothing until coverage exists.

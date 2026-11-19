@@ -32,7 +32,7 @@ No application module, migration, or database row was changed.
 
 ## Phase 02 — Analytical data contracts, configuration, and migrations
 
-Status: **waiting for approval** before Phase 03.
+Status: **accepted** when Phase 03 was requested.
 
 ### What was added
 
@@ -63,6 +63,34 @@ Result: **29 passed in 1.99s**. No failures. The contract test upgrades `btis_te
 | Existing BTIS tests still pass | Yes, 29 passed |
 | Production `btis` was not migrated | Yes |
 
+## Phase 03 — Global market and subnet analysis
+
+Status: **waiting for approval** before Phase 04.
+
+### What was added
+
+`app/analytics/market.py` writes `btas-market-v1` rows. A window is published only when one full bucket fits in the stored span. Aggregate liquidity is the sum of TAO reserves for open Alpha lifecycles, and root is omitted. One missing reserve makes that sum NULL. Spot is copied when present. Age is the difference of the as-of block and the registration block.
+
+TAO/USD return, advancing and declining counts, executed volume, net flow, volatility, concentration, drawdown, and fundamentals stay NULL.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **33 passed in 2.08s**. No failures. The hand fixture uses reserves of 3 TAO and 7 TAO. The 5-minute overview liquidity is 10 TAO. A reserve of 99 TAO after the bucket is not included. The 15-minute and 1-hour windows on a 360-second span are unpublished. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Hand-calculated fixture for one window | Yes, 3 TAO + 7 TAO = 10 TAO |
+| Root excluded | Yes |
+| A short history leaves the longer windows unpublished | Yes |
+
 ### Decision needed
 
-Approve Phase 03 to compute global and subnet analysis for windows the warehouse can cover, or leave those calculations unwritten. Spot, trades, and TAO/USD are still empty, so published metrics for those inputs stay NULL.
+Approve Phase 04 to add technical analysis from the existing SMA and VWAP rules, or leave those indicators unwritten. EMA, RSI, MACD, Bollinger, and ATR stay NULL until a formula is approved.
