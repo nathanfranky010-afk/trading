@@ -65,7 +65,7 @@ Result: **29 passed in 1.99s**. No failures. The contract test upgrades `btis_te
 
 ## Phase 03 — Global market and subnet analysis
 
-Status: **waiting for approval** before Phase 04.
+Status: **accepted** when Phase 04 was requested.
 
 ### What was added
 
@@ -91,6 +91,32 @@ Result: **33 passed in 2.08s**. No failures. The hand fixture uses reserves of 3
 | Root excluded | Yes |
 | A short history leaves the longer windows unpublished | Yes |
 
+## Phase 04 — Technical analysis
+
+Status: **waiting for approval** before Phase 05.
+
+### What was added
+
+`app/analytics/indicators/compute.py` writes SMA and VWAP into `technical_indicators`. SMA is the mean of the last `length` finished closes, and it stays NULL until that many exist. VWAP is execution TAO divided by execution alpha for that bucket, and it stays NULL when alpha is missing or zero. EMA, RSI, MACD, Bollinger, and ATR are stored with a NULL value. A bucket that has not ended by the as-of time is omitted, and a later block does not change the earlier mean.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **36 passed in 2.63s**. No failures. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| SMA and VWAP match the documented BTIS rules | Yes. Mean of 2, 4, and 6 is 4. 15 / 6 is 2.5 |
+| Undefined indicators stay NULL | Yes |
+| Unfinished buckets are excluded | Yes |
+
 ### Decision needed
 
-Approve Phase 04 to add technical analysis from the existing SMA and VWAP rules, or leave those indicators unwritten. EMA, RSI, MACD, Bollinger, and ATR stay NULL until a formula is approved.
+Approve Phase 05 to add capital-flow and whale rows from classified trades, or leave those rows unwritten. The warehouse still has no classified trades, so a run against current `btis` data would publish no flow totals.

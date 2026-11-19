@@ -34,6 +34,10 @@ The mission requires these results. The calculation is not approved yet, so no p
 | Factor scores inside the 0–100 weight formula | The weight table is specified in `SCORING_MODEL.md`. Robust normalization and outlier handling are not |
 | Fundamentals | Only values with a recorded source. No vendor is approved. Taostats has no key |
 
+## Phase 04 indicators
+
+SMA uses the mean above, with `parameter_set` `{"length": n}`. VWAP uses the execution ratio for that finished bucket only. A bucket whose end is after the as-of time is not written. EMA, RSI, MACD, the three Bollinger fields, and ATR are written as NULL with `inputs_ready` false.
+
 ## Phase 03 rows
 
 `btas-market-v1` publishes a window only when one full bucket fits inside the stored block-time span. The bucket is the last epoch-aligned interval of that length. Inputs use blocks at or before the last block inside the bucket.
