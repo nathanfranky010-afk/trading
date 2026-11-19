@@ -9,8 +9,8 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | 03 | Global and subnet analysis | Accepted when Phase 04 was requested |
 | 04 | Technical analysis | Accepted when Phase 05 was requested |
 | 05 | Flows and whales | Accepted when Phase 06 was requested |
-| 06 | Liquidity quotes | Submitted. Impact is runtime slippage divided by size. Root and a failed quote add no price |
-| 07 | Correlation and regime | Pearson and Spearman on a known return series. Regime label cites the rule that fired |
+| 06 | Liquidity quotes | Accepted when Phase 07 was requested |
+| 07 | Correlation and regime | Submitted. Returns of 1, 2, 3 correlate at 1 and the reverse at -1. The regime label is uncertain because no rule is configured |
 | 08 | Scores | The weight identity holds. A missing factor excludes the row and does not rescale weights. Ranks are deterministic |
 | 09 | API and alerts | New routes use the existing error document and reader role. Duplicate alerts inside cooldown do not insert |
 | 10 | Dashboard | Localhost only. Empty, error, and covered states. No execution control |

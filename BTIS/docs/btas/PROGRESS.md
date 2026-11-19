@@ -149,7 +149,7 @@ Result: **42 passed in 2.32s**. No failures. The database write rolls back.
 
 ## Phase 06 — Liquidity and execution cost
 
-Status: **waiting for approval** before Phase 07.
+Status: **accepted** when Phase 07 was requested.
 
 ### What was added
 
@@ -173,6 +173,33 @@ Result: **45 passed in 2.89s**. No failures. The fixture uses slippage 2,000 and
 | Local balancer output is not stored as the quote | Yes |
 | No submit path | Yes |
 
+## Phase 07 — Correlation and market regime
+
+Status: **waiting for approval** before Phase 08.
+
+### What was added
+
+`app/analytics/correlation.py` correlates aligned returns, not price levels. A missing return is dropped. A block after the as-of block is ignored. Pearson and Spearman stay NULL when `correlation_min_observations` is unset or the aligned count is below that minimum, and when a series has no variation. The pair is stored with the lower lifecycle id first.
+
+The regime row is `uncertain`. Its evidence is `{"rule": "none_configured"}`. No bullish or bearish threshold was added.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest
+```
+
+Result: **49 passed in 4.44s**. No failures. Returns 1, 2, 3 against themselves are 1. The reversed series is -1. The database write rolls back.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Pearson and Spearman on a known return series | Yes |
+| Regime label cites the rule that fired | Yes. The cited rule is that none is configured |
+
 ### Decision needed
 
-Approve Phase 07 to add correlation and regime rows, or leave them unwritten. Correlation minimum observations and the regime rules are still unset, so those calculations cannot choose a coefficient or a label yet.
+Approve Phase 08 to publish opportunity scores, or leave them unwritten. A missing factor still excludes the row. The normalization that turns a measurement into a 0–100 factor score is still not defined, so a score cannot be computed until that method is chosen.
