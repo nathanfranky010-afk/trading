@@ -16,6 +16,20 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.btss_page import render_btss
+from app.api.btss_read import (
+    ACTIONS,
+    STATUSES,
+    checkpoint as strategy_checkpoint,
+    dump_row,
+    factors as signal_factors,
+    history as signal_history,
+    outcomes as signal_outcomes,
+    runs as strategy_runs,
+    signals as strategy_signals,
+    strategies as strategy_rows,
+    versions as strategy_versions,
+)
 from app.api.dashboard import render_dashboard
 from app.database.models import (
     AnalysisAlert,
@@ -297,6 +311,107 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         ).all()
         return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
 
+    @app.get("/v1/strategies")
+    def strategy_registry(session: Session = Depends(sessions)) -> JSONResponse:
+        if strategy_checkpoint(session) is None:
+            return error(503, "not_ready", "No strategy checkpoint")
+        return JSONResponse({"rows": [dump_row(row) for row in strategy_rows(session)], "next_cursor": None})
+
+    @app.get("/v1/strategies/{strategy_id}/versions")
+    def strategy_version_rows(strategy_id: str, session: Session = Depends(sessions)) -> JSONResponse:
+        if strategy_checkpoint(session) is None:
+            return error(503, "not_ready", "No strategy checkpoint")
+        rows = strategy_versions(session, strategy_id)
+        if rows is None:
+            return error(404, "not_found", "Strategy was not found")
+        return JSONResponse({"rows": [dump_row(row) for row in rows], "next_cursor": None})
+
+    @app.get("/v1/strategy-runs")
+    def run_rows(session: Session = Depends(sessions)) -> JSONResponse:
+        if strategy_checkpoint(session) is None:
+            return error(503, "not_ready", "No strategy checkpoint")
+        return JSONResponse({"rows": [dump_row(row) for row in strategy_runs(session)], "next_cursor": None})
+
+    @app.get("/v1/signals")
+    def signal_rows(
+        lifecycle_id: int | None = None,
+        action: str | None = None,
+        strategy: str | None = None,
+        status: str | None = None,
+        as_of_from: str | None = None,
+        cursor: str | None = None,
+        limit: int = Query(default=50, ge=1, le=1000),
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        action = action or None
+        strategy = strategy or None
+        status = status or None
+        as_of_from = as_of_from or None
+        if strategy_checkpoint(session) is None:
+            return error(503, "not_ready", "No strategy checkpoint")
+        if action is not None and action not in ACTIONS:
+            return error(400, "invalid_argument", "Action is not a known signal action")
+        if status is not None and status not in STATUSES:
+            return error(400, "invalid_argument", "Status is not a known validation status")
+        parsed = _cursor(cursor)
+        if isinstance(parsed, JSONResponse):
+            return parsed
+        start = _time(as_of_from)
+        if isinstance(start, JSONResponse):
+            return start
+        rows, nxt = strategy_signals(
+            session,
+            lifecycle_id=lifecycle_id,
+            action=action,
+            strategy_id=strategy,
+            status=status,
+            as_of_from=start,
+            cursor=parsed,
+            limit=limit,
+        )
+        return JSONResponse({"rows": [dump_row(row) for row in rows], "next_cursor": nxt})
+
+    @app.get("/v1/signals/{signal_id}/factors")
+    def factor_rows(signal_id: str, session: Session = Depends(sessions)) -> JSONResponse:
+        return _signal_children(session, signal_id, signal_factors)
+
+    @app.get("/v1/signals/{signal_id}/outcomes")
+    def outcome_rows(signal_id: str, session: Session = Depends(sessions)) -> JSONResponse:
+        return _signal_children(session, signal_id, signal_outcomes)
+
+    @app.get("/v1/signals/{signal_id}/history")
+    def history_rows(signal_id: str, session: Session = Depends(sessions)) -> JSONResponse:
+        return _signal_children(session, signal_id, signal_history)
+
+    @app.get("/btss", response_class=HTMLResponse)
+    def btss_page(
+        lifecycle_id: int | None = None,
+        action: str | None = None,
+        strategy: str | None = None,
+        status: str | None = None,
+        cursor: str | None = None,
+        limit: int = Query(default=50, ge=1, le=1000),
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
+        action = action or None
+        strategy = strategy or None
+        status = status or None
+        if action is not None and action not in ACTIONS:
+            return HTMLResponse(_btss_error(400, "invalid_argument", "Action is not a known signal action"), status_code=400)
+        parsed = _cursor(cursor)
+        if isinstance(parsed, JSONResponse):
+            return HTMLResponse(_btss_error(400, "invalid_argument", "Cursor is not readable"), status_code=400)
+        status_code, body = render_btss(
+            session,
+            lifecycle_id=lifecycle_id,
+            action=action,
+            strategy_id=strategy,
+            status=status,
+            cursor=parsed,
+            limit=limit,
+        )
+        return HTMLResponse(body, status_code=status_code)
+
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(
         window: str = "5m",
@@ -326,6 +441,30 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None})
 
     return app
+
+
+def _signal_children(session: Session, signal_id: str, loader: Callable[..., Any]) -> JSONResponse:
+    if strategy_checkpoint(session) is None:
+        return error(503, "not_ready", "No strategy checkpoint")
+    rows = loader(session, signal_id)
+    if rows is None:
+        return error(404, "not_found", "Signal was not found")
+    return JSONResponse({"rows": [dump_row(row) for row in rows], "next_cursor": None})
+
+
+def _time(value: str | None) -> datetime | None | JSONResponse:
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return error(400, "invalid_argument", "as_of_from is not a timestamp")
+    return parsed
+
+
+def _btss_error(status: int, code: str, message: str) -> str:
+    del status
+    return f"<!doctype html><html><body><h1>BTSS signals</h1><p>{code}. {message}</p></body></html>"
 
 
 def error(status: int, code: str, message: str, details: dict[str, Any] | None = None) -> JSONResponse:

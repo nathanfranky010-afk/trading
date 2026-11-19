@@ -1,6 +1,6 @@
 # API reference
 
-No BTSS route is registered. The existing app already serves BTAS reads on `127.0.0.1` with this error document:
+BTSS reads are GET routes on the existing app. The error document is:
 
 ```json
 {"error": {"code": "not_ready", "message": "", "details": {}}}
@@ -8,7 +8,7 @@ No BTSS route is registered. The existing app already serves BTAS reads on `127.
 
 Codes in use: `invalid_argument` 400, `not_found` 404, `coverage_gap` 409, `validation` 422, `not_ready` 503.
 
-Later routes, after approval, are GET only:
+The registered GET routes are:
 
 | Path | Returns |
 | --- | --- |
@@ -17,8 +17,10 @@ Later routes, after approval, are GET only:
 | `/v1/signals` | Signals for a lifecycle, action, and status |
 | `/v1/signals/{id}/factors` | Factor rows |
 | `/v1/signals/{id}/outcomes` | Pending and closed horizons |
-| `/v1/strategy-runs` | Watermark, duration, error |
+| `/v1/signals/{id}/history` | Append-only state rows |
+| `/v1/strategy-runs` | Run rows |
+| `/btss` | Server-rendered signal page |
 
-There is no POST that creates an order, signs, or broadcasts. `execution_enabled` is false in every payload. Scores are not labeled as probabilities. Empty coverage returns the error document rather than a fabricated signal.
+There is no POST that creates an order, signs, or broadcasts. `execution_enabled` is false in every payload. Scores are not labeled as probabilities. A missing `btss_registry` checkpoint returns `not_ready`. A checkpoint with no matching rows returns an empty list. Timestamps are UTC. Reference price and entry quote are separate fields.
 
-The dashboard, if approved in a later phase, stays server-rendered HTML in this app. It has no execution control. The current `/dashboard` page is the BTAS research view and does not list strategies.
+`/btss` is a GET form. The only control is Apply filters. The page states that the rows are research signals and not trading instructions. `/dashboard` remains the BTAS research view.

@@ -1,6 +1,6 @@
 # Integration contracts
 
-These types are the Phase 02 target. They are not Python classes yet.
+These types are `app/strategy/contracts.py`. `UnconfiguredStrategy` accepts no parameters and returns `BLOCKED` with `no_rule_configured`. It is not a trading rule.
 
 Every snapshot carries: source ids, network, spec version, lifecycle id, block number, block hash when the source row has one, event time, `available_at`, `observed_at`, feature version, and quality status. Netuid is informational. The lifecycle id is the identity.
 

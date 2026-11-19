@@ -70,14 +70,22 @@ def test_btas_tables_round_trip_and_downgrade() -> None:
     try:
         with engine.begin() as connection:
             revision = connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one()
-            assert revision == "0003_btas_contracts"
+            assert revision == "0004_btss_schema"
             lifecycle_id = connection.execute(
                 text(
-                    "INSERT INTO btis.subnet_lifecycles "
-                    "(netuid, registered_at_block, mechanism, market_kind, first_seen_block) "
-                    "VALUES (64, 1, 1, 'alpha_amm', 1) RETURNING id"
+                    "SELECT id FROM btis.subnet_lifecycles "
+                    "WHERE ended_block IS NULL AND market_kind = 'alpha_amm' "
+                    "ORDER BY id LIMIT 1"
                 )
-            ).scalar_one()
+            ).scalar_one_or_none()
+            if lifecycle_id is None:
+                lifecycle_id = connection.execute(
+                    text(
+                        "INSERT INTO btis.subnet_lifecycles "
+                        "(netuid, registered_at_block, mechanism, market_kind, first_seen_block) "
+                        "VALUES (64, 1, 1, 'alpha_amm', 1) RETURNING id"
+                    )
+                ).scalar_one()
             connection.execute(
                 text(
                     "INSERT INTO btis.market_overviews "

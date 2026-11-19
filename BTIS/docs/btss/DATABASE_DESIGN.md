@@ -1,6 +1,6 @@
 # Database design
 
-Phase 01 creates no schema. Production `btis` stays on Alembic `0001_initial_schema`.
+Revision `0004_btss_schema` creates schema `btss` on a database that is already at `0003_btas_contracts`. Production `btis` was left on `0001_initial_schema`.
 
 A later approved migration adds schema `btss` in the same database. It does not alter BTIS or BTAS rows. Foreign keys point at `btis.subnet_lifecycles` and, when a block is cited, `btis.blocks`. Deletes do not cascade.
 

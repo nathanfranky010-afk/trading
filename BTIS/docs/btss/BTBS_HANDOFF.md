@@ -1,10 +1,12 @@
 # BTBS handoff
 
-Not delivered. Phase 15 of this mission is the handoff. Phase 01 records the contract BTBS will need.
+`app/strategy/replay.py` is the adapter. BTBS calls `point_in_time` and `replay`, which call the same `evaluate` function. Rows with a block after `as_of_block` are removed first. A candle without a block stays visible. The replayed signal stays `UNVALIDATED` and `execution_enabled` is false.
 
-BTBS must call the same strategy functions with a simulated clock and a synthetic portfolio. It must not see rows after the clock. It must not send an order.
+`app/strategy/baselines.py` provides hold TAO and eligible buy-and-hold. Simple momentum is `app/strategy/momentum.py`. `app/strategy/handoff.py` writes `manifest.json`. The statement is "Not a profitability claim. Not a production approval. Portfolio accounting stays in BTBS."
 
-The package BTBS will need, once the later phases exist:
+BTBS must pass a simulated clock and a synthetic portfolio. It must not see rows after the clock. It must not send an order.
+
+BTBS imports these pieces:
 
 - versioned strategy config and code hash
 - the snapshot types in `INTEGRATION_CONTRACTS.md`

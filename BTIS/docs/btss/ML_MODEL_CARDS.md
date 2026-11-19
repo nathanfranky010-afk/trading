@@ -1,6 +1,6 @@
 # ML model cards
 
-No model is trained. Phase 12 of the roadmap runs only after a data gate is approved. That gate is not met.
+No model is trained. `app/strategy/ml.py` returns `BLOCKED` with reason `data_gate`. Enabling the strategy raises `ConfigError`. A feature version other than the configured schema is `feature_version` and is not scored. `fit_baseline` refuses every call. The chronological split keeps a row only when its block is before `train_end - embargo`, and it rejects a test window that starts before `train_end`.
 
 ## Gate that is not met
 
