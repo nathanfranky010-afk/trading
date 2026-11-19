@@ -15,6 +15,9 @@ api:
   port: 8080
 log:
   level: INFO
+collection:
+  live_concurrency: 1
+  backfill_concurrency: 2
 snapshots:
   interval_blocks: 1
 quotes:
@@ -24,6 +27,11 @@ whales:
   reserve_fraction: "0.01"
   percentile: "0.99"
   price_impact: "0.02"
+anomalies:
+  min_points: 30
+  z_high: "4"
+  z_critical: "6"
+  cooldown_buckets: 1
 btas:
   windows: [5m, 15m, 1h, 4h, 24h, 7d, 30d]
   score_weights_pct:

@@ -1,0 +1,117 @@
+"""SDK 11 client adapter. Opens one async client and never submits."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Awaitable, Callable
+
+from app.blockchain.spec_gate import require_supported
+from app.config.settings import ChainSettings
+from app.core.errors import ChainUnavailable, RuntimeUnsupported
+
+Opener = Callable[[ChainSettings], Any]
+
+
+class SdkChainReader:
+    def __init__(self, settings: ChainSettings, opener: Opener | None = None) -> None:
+        self._settings = settings
+        self._opener = opener or _open_subtensor
+        self._context: Any = None
+        self._client: Any = None
+
+    async def connect(self) -> int:
+        self._context = self._opener(self._settings)
+        try:
+            self._client = await self._context.__aenter__()
+            spec = int(await self._guard(self._client.spec_version()))
+            require_supported(spec)
+            if not self._settings.allow_fast_blocks and await self._guard(self._client.is_fast_blocks()):
+                raise RuntimeUnsupported("fast-block runtime is disabled")
+            return spec
+        except Exception:
+            await self.close()
+            raise
+
+    async def close(self) -> None:
+        context, self._context, self._client = self._context, None, None
+        if context is not None:
+            await context.__aexit__(None, None, None)
+
+    async def block_time(self) -> float:
+        return float(await self._guard(self._client.block_time()))
+
+    async def finalized_headers(self):
+        async for header in self._client.blocks(finalized=True):
+            raw = header.raw or {}
+            yield {
+                "number": header.number,
+                "parent_hash": header.parent_hash,
+                "hash": raw.get("hash"),
+            }
+
+    async def spec_version(self) -> int:
+        return int(await self._guard(self._client.spec_version()))
+
+    async def finalized_height(self) -> int:
+        return int(await self._guard(self._client.finalized_block()))
+
+    async def block(self, height: int) -> dict:
+        info = await self._guard(self._client.block_info(height))
+        if info is None:
+            raise ChainUnavailable(f"block {height} was not returned")
+        header = dict(info.header)
+        header["number"] = info.number
+        header["hash"] = info.hash
+        if info.timestamp is not None:
+            header["timestamp_ms"] = int(info.timestamp.timestamp() * 1000)
+        header["extrinsics"] = list(info.extrinsics)
+        return header
+
+    async def events(self, height: int) -> list:
+        value = await self._guard(self._client.query(("System", "Events"), None, block=height))
+        return list(value or [])
+
+    async def storage(self, pallet: str, item: str, keys: list, height: int):
+        params = list(keys) if keys else None
+        return await self._guard(self._client.query((pallet, item), params, block=height))
+
+    async def runtime(self, api: str, method: str, params, height: int):
+        return await self._guard(self._client.runtime((api, method), params, block=height))
+
+    async def map(self, pallet: str, item: str, height: int) -> list:
+        value = await self._guard(self._client.query_map((pallet, item), None, block=height))
+        return list(value or [])
+
+    async def _guard(self, awaitable: Awaitable[Any]) -> Any:
+        try:
+            return await awaitable
+        except RuntimeUnsupported:
+            raise
+        except Exception as exc:
+            if _is_missing_storage(exc):
+                raise RuntimeUnsupported(str(exc)) from exc
+            if _is_transport(exc):
+                raise ChainUnavailable(str(exc)) from exc
+            raise
+
+
+def _open_subtensor(settings: ChainSettings):
+    import bittensor as bt
+
+    return bt.Subtensor(
+        settings.endpoint,
+        fallback_endpoints=list(settings.fallback_endpoints),
+        archive_endpoints=list(settings.archive_endpoints),
+        retry_forever=False,
+    )
+
+
+def _is_missing_storage(exc: BaseException) -> bool:
+    return type(exc).__name__ == "StorageFunctionNotFound"
+
+
+def _is_transport(exc: BaseException) -> bool:
+    if isinstance(exc, (OSError, ConnectionError, TimeoutError, asyncio.TimeoutError)):
+        return True
+    module = type(exc).__module__
+    return module.startswith("websockets") or module.startswith("bittensor._transport")

@@ -1,0 +1,13 @@
+{
+  "count": 1,
+  "sample_attr_type": "dict",
+  "sample": {
+    "origin_coldkey": "5CSUPH4zZcswS8WYrMU1ZpRMprgmNoF2cwKG4DCmiBr7o9Xz",
+    "destination_coldkey": "5GNvr71j6uCCXhFJMehSCUXpffhsSzYwHwL6x8N2Z8fvVG8d",
+    "origin_hotkey": "5D9mz4zcxUwAgHoYbZvL56PD2FMDrBtDzdRCd7bBBFqFUrne",
+    "destination_hotkey": "5HK5tp6t2S59DywmHRWPBVJeJ86T61KjurYqeooqj8sREpeN",
+    "origin_netuid": 9,
+    "destination_netuid": 9,
+    "amount": 216626
+  }
+}

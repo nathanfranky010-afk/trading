@@ -1,12 +1,33 @@
-"""Live collector command. Collection itself begins in Phase 06."""
+"""Live collector command. `--collect` runs the finalized loop."""
 
 from __future__ import annotations
 
-from app.workers.cli import load_worker_settings
+import asyncio
+import logging
+
+from app.config.loader import load_config
+from app.core.logging import configure_logging
+from app.workers.cli import build_parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_worker_settings("btis-live", argv, "live")
+    parser = build_parser("btis-live")
+    parser.add_argument(
+        "--collect",
+        action="store_true",
+        help="Subscribe to finalized blocks and write them",
+    )
+    args = parser.parse_args(argv)
+    settings = load_config(args.config, require_database=True)
+    configure_logging(settings.log.level, "live")
+    if not args.collect:
+        logging.getLogger("btis.workers").info(
+            "configuration accepted; pass --collect to open the chain"
+        )
+        return 0
+    from app.collectors.blocks.service import serve
+
+    asyncio.run(serve(settings))
     return 0
 
 

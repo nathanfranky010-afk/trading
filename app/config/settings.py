@@ -58,10 +58,49 @@ class ApiSettings(BaseModel):
         return value
 
 
+class CollectionSettings(BaseModel):
+    """Live and historical workers do not share a concurrency budget."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    live_concurrency: int = 1
+    backfill_concurrency: int = 1
+
+    @field_validator("live_concurrency", "backfill_concurrency")
+    @classmethod
+    def positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("concurrency must be >= 1")
+        return value
+
+
 class LogSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+
+class AnomalySettings(BaseModel):
+    """Severity bands from the market-calculations note. They are configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_points: int = 30
+    z_high: Decimal = Decimal("4")
+    z_critical: Decimal = Decimal("6")
+    cooldown_buckets: int = 1
+
+    @field_validator("z_high", "z_critical", mode="before")
+    @classmethod
+    def as_decimal(cls, value: object) -> Decimal:
+        return Decimal(str(value))
+
+    @field_validator("min_points", "cooldown_buckets")
+    @classmethod
+    def positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("anomaly window settings must be >= 1")
+        return value
 
 
 class SnapshotSettings(BaseModel):
@@ -186,9 +225,11 @@ class Settings(BaseModel):
     chain: ChainSettings
     api: ApiSettings = Field(default_factory=ApiSettings)
     log: LogSettings = Field(default_factory=LogSettings)
+    collection: CollectionSettings = Field(default_factory=CollectionSettings)
     snapshots: SnapshotSettings = Field(default_factory=SnapshotSettings)
     quotes: QuoteSettings = Field(default_factory=QuoteSettings)
     whales: WhaleSettings = Field(default_factory=WhaleSettings)
+    anomalies: AnomalySettings = Field(default_factory=AnomalySettings)
     btas: BtasSettings = Field(default_factory=BtasSettings)
     taostats_api_key: str | None = None
     coingecko_api_key: str | None = None

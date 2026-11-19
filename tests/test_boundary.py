@@ -7,8 +7,9 @@ FORBIDDEN = (
     "submit_call",
     "submit_signature",
     "submit_signed",
-    "import bittensor",
+    "prepare_call",
     ".execute(",
+    "bittensor.intents",
 )
 
 
@@ -17,9 +18,12 @@ def test_application_code_does_not_submit_transactions() -> None:
     offenders: list[str] = []
     for path in root.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
+        relative = path.relative_to(root)
         for token in FORBIDDEN:
             if token in text:
-                offenders.append(f"{path.relative_to(root)} contains {token}")
+                offenders.append(f"{relative} contains {token}")
+        if "import bittensor" in text and not str(relative).startswith("blockchain/"):
+            offenders.append(f"{relative} imports bittensor outside the chain adapter")
     assert offenders == []
 
 
