@@ -1,0 +1,12 @@
+---
+description: BTIS phase gates and read-only chain access
+alwaysApply: true
+---
+
+# BTIS
+
+- Read `docs/PROGRESS.md` before changing code. Implement only the approved phase.
+- Chain access is read-only. Do not sign, submit, or broadcast extrinsics.
+- Use the calls and formulas in `docs/BLOCKCHAIN_INTEGRATION.md` and `docs/MARKET_CALCULATIONS.md`. Do not invent RPC methods, storage items, or prices.
+- Store chain amounts as integers. NULL means the value was not observed.
+- Do not start PostgreSQL, drop databases, or install system packages unless the current request explicitly asks for that.

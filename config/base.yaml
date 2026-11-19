@@ -1,0 +1,26 @@
+# Non-secret defaults. Database URLs and API keys come from the environment.
+chain:
+  network: finney
+  endpoint: wss://entrypoint-finney.opentensor.ai:443
+  fallback_endpoints:
+    - wss://lite.chain.opentensor.ai:443
+    - wss://lite.sub.latent.to:443
+  archive_endpoints:
+    - wss://archive.chain.opentensor.ai:443
+    - wss://archive.sub.latent.to:443
+  retry_forever: false
+  allow_fast_blocks: false
+api:
+  host: 127.0.0.1
+  port: 8080
+log:
+  level: INFO
+snapshots:
+  interval_blocks: 1
+quotes:
+  sizes_tao: [1, 10, 100, 1000]
+whales:
+  absolute_tao: "1000"
+  reserve_fraction: "0.01"
+  percentile: "0.99"
+  price_impact: "0.02"

@@ -1,0 +1,202 @@
+"""Load config/base.yaml and overlay BTIS environment variables."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Mapping
+
+import yaml
+from pydantic import ValidationError
+
+from app.config.settings import Settings
+from app.core.errors import ConfigError
+
+_FORBIDDEN_ENV = {
+    "BT_WALLET",
+    "BT_WALLET_PASSWORD",
+    "BT_WALLET_PASSWORD_FILE",
+}
+_FORBIDDEN_YAML = {
+    "api_key",
+    "coingecko_api_key",
+    "coldkey_password",
+    "database_url",
+    "database_url_reader",
+    "hotkey_password",
+    "mnemonic",
+    "password",
+    "private_key",
+    "secret",
+    "secret_seed",
+    "seed",
+    "taostats_api_key",
+    "wallet_password",
+}
+_SECRET_ENV_SUFFIXES = ("_PRIVATE_KEY", "_MNEMONIC", "_SECRET_SEED")
+_SECRET_ENV_NAMES = {"PRIVATE_KEY", "SEED", "MNEMONIC", "SECRET_SEED", "WALLET_PASSWORD"}
+_DATABASE_SCHEMES = ("postgresql://", "postgresql+psycopg://")
+
+
+def project_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def default_config_path() -> Path:
+    override = os.environ.get("BTIS_CONFIG")
+    if override:
+        return Path(override)
+    cwd_candidate = Path.cwd() / "config" / "base.yaml"
+    if cwd_candidate.is_file():
+        return cwd_candidate
+    return project_root() / "config" / "base.yaml"
+
+
+def load_config(
+    path: Path | None = None,
+    *,
+    require_database: bool,
+    environ: Mapping[str, str] | None = None,
+    env_file: Path | None = None,
+) -> Settings:
+    """Build settings. `require_database` is true for worker commands."""
+    env = dict(os.environ if environ is None else environ)
+    file_values = _read_env_file(_env_file_path(env_file, env))
+    merged = dict(file_values)
+    for key, value in env.items():
+        if (
+            key in file_values
+            or key.startswith("BTIS_")
+            or key in {"TAOSTATS_API_KEY", "COINGECKO_API_KEY"}
+        ):
+            merged[key] = value
+
+    config_path = path if path is not None else _config_path_from(env)
+    raw = _load_yaml(config_path)
+    _reject_secret_yaml(raw)
+    _apply_env(raw, merged)
+    try:
+        settings = Settings.model_validate(raw)
+    except ValidationError as exc:
+        raise ConfigError(_validation_message(exc)) from exc
+    _require_database(settings, require_database)
+    return settings
+
+
+def _config_path_from(env: Mapping[str, str]) -> Path:
+    override = env.get("BTIS_CONFIG")
+    if override:
+        return Path(override)
+    return default_config_path()
+
+
+def _env_file_path(explicit: Path | None, env: Mapping[str, str]) -> Path | None:
+    if explicit is not None:
+        return explicit
+    named = env.get("BTIS_ENV_FILE")
+    if named:
+        return Path(named)
+    candidate = Path.cwd() / ".env"
+    if candidate.is_file():
+        return candidate
+    packaged = project_root() / ".env"
+    if packaged.is_file():
+        return packaged
+    return None
+
+
+def _load_yaml(path: Path) -> dict:
+    if not path.is_file():
+        raise ConfigError(f"config file not found: {path}")
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if loaded is None:
+        loaded = {}
+    if not isinstance(loaded, dict):
+        raise ConfigError(f"config root must be a mapping: {path}")
+    return loaded
+
+
+def _reject_secret_yaml(node: object, trail: str = "config") -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            name = str(key).lower()
+            if name in _FORBIDDEN_YAML:
+                raise ConfigError(
+                    f"refusing {trail}.{key}: put secrets in the environment, not YAML"
+                )
+            _reject_secret_yaml(value, f"{trail}.{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            _reject_secret_yaml(value, f"{trail}[{index}]")
+
+
+def _read_env_file(path: Path | None) -> dict[str, str]:
+    if path is None or not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :]
+        if "=" not in line:
+            raise ConfigError(f"invalid env file {path}:{line_number}")
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip("'").strip('"')
+        _reject_env_key(key, f"{path}:{line_number}")
+        values[key] = value
+    return values
+
+
+def _reject_env_key(key: str, where: str) -> None:
+    upper = key.upper()
+    if upper in _FORBIDDEN_ENV or upper in _SECRET_ENV_NAMES or upper.endswith(_SECRET_ENV_SUFFIXES):
+        raise ConfigError(f"refusing wallet or key material in {where}: {key}")
+
+
+def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
+    database = env.get("BTIS_DATABASE_URL", "").strip()
+    reader = env.get("BTIS_DATABASE_URL_READER", "").strip()
+    if database:
+        raw["database_url"] = _database_url(database, "BTIS_DATABASE_URL")
+    if reader:
+        raw["database_url_reader"] = _database_url(reader, "BTIS_DATABASE_URL_READER")
+    level = env.get("BTIS_LOG_LEVEL", "").strip()
+    if level:
+        raw.setdefault("log", {})
+        if not isinstance(raw["log"], dict):
+            raise ConfigError("log must be a mapping")
+        raw["log"]["level"] = level.upper()
+    fast = env.get("BTIS_ALLOW_FAST_BLOCKS", "").strip().lower()
+    if fast:
+        raw.setdefault("chain", {})
+        if not isinstance(raw["chain"], dict):
+            raise ConfigError("chain must be a mapping")
+        raw["chain"]["allow_fast_blocks"] = fast in {"1", "true", "yes"}
+    taostats = env.get("TAOSTATS_API_KEY", "").strip()
+    coingecko = env.get("COINGECKO_API_KEY", "").strip()
+    if taostats:
+        raw["taostats_api_key"] = taostats
+    if coingecko:
+        raw["coingecko_api_key"] = coingecko
+
+
+def _database_url(value: str, name: str) -> str:
+    if not value.startswith(_DATABASE_SCHEMES):
+        raise ConfigError(f"{name} must start with postgresql:// or postgresql+psycopg://")
+    return value
+
+
+def _require_database(settings: Settings, require_database: bool) -> None:
+    if require_database and not settings.database_url:
+        raise ConfigError("BTIS_DATABASE_URL is required for worker commands")
+
+
+def _validation_message(exc: ValidationError) -> str:
+    parts = []
+    for error in exc.errors():
+        location = ".".join(str(item) for item in error["loc"])
+        parts.append(f"{location}: {error['msg']}")
+    return "; ".join(parts) or "invalid configuration"
