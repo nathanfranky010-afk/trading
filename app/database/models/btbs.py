@@ -1,0 +1,244 @@
+"""BTBS simulation tables in schema btbs. They do not replace BTIS, BTAS, or BTSS rows."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Integer,
+    MetaData,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app.database.models.base import NAMING, RAO, RATIO, USD, nonnegative
+from app.database.models.schema import SubnetLifecycle
+
+
+class BtbsBase(DeclarativeBase):
+    metadata = MetaData(schema="btbs", naming_convention=NAMING)
+
+
+class BacktestRun(BtbsBase):
+    __tablename__ = "backtest_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('planned', 'running', 'completed', 'failed', 'cancelled')",
+            name="status_known",
+        ),
+        CheckConstraint(
+            "fidelity_label IN ('restricted-fixture-replay', 'unverified-warehouse')",
+            name="fidelity_known",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        CheckConstraint(
+            "supported_parser = false OR spec_version = 491",
+            name="parser_only_for_491",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    status: Mapped[str] = mapped_column(Text)
+    fidelity_label: Mapped[str] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    config_hash: Mapped[str] = mapped_column(Text)
+    code_commit: Mapped[str | None] = mapped_column(Text)
+    seed: Mapped[int | None] = mapped_column(BigInteger)
+    network: Mapped[str] = mapped_column(Text)
+    genesis_hash: Mapped[str | None] = mapped_column(Text)
+    spec_version: Mapped[int | None] = mapped_column(Integer)
+    supported_parser: Mapped[bool] = mapped_column(Boolean)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+    statement: Mapped[str] = mapped_column(Text)
+
+
+class BacktestDataManifest(BtbsBase):
+    __tablename__ = "backtest_data_manifests"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    source: Mapped[str] = mapped_column(Text)
+    dataset_version: Mapped[str] = mapped_column(Text)
+    coverage: Mapped[dict] = mapped_column(JSONB)
+    start_block: Mapped[int | None] = mapped_column(BigInteger)
+    end_block: Mapped[int | None] = mapped_column(BigInteger)
+    checksum: Mapped[str | None] = mapped_column(Text)
+
+
+class BacktestStrategyVersion(BtbsBase):
+    __tablename__ = "backtest_strategy_versions"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    strategy_id: Mapped[str] = mapped_column(Text)
+    version: Mapped[str] = mapped_column(Text)
+    parameter_snapshot: Mapped[dict] = mapped_column(JSONB)
+
+
+class BacktestOrder(BtbsBase):
+    __tablename__ = "backtest_orders"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('BUY', 'HOLD', 'REDUCE', 'SELL', 'NO_SIGNAL', 'BLOCKED')",
+            name="action_known",
+        ),
+        CheckConstraint(
+            "status IN ('intent', 'rejected', 'cancelled')",
+            name="status_known",
+        ),
+        CheckConstraint(
+            "status <> 'rejected' OR rejection_reason IS NOT NULL",
+            name="rejection_explained",
+        ),
+        nonnegative("requested_size_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    signal_id: Mapped[str] = mapped_column(Text)
+    lifecycle_id: Mapped[int | None] = mapped_column(ForeignKey(SubnetLifecycle.id, ondelete="RESTRICT"))
+    netuid: Mapped[int | None] = mapped_column(Integer)
+    as_of_block: Mapped[int] = mapped_column(BigInteger)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    action: Mapped[str] = mapped_column(Text)
+    requested_size_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    status: Mapped[str] = mapped_column(Text)
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    explanation: Mapped[str | None] = mapped_column(Text)
+
+
+class BacktestFill(BtbsBase):
+    __tablename__ = "backtest_fills"
+    __table_args__ = (
+        CheckConstraint("quality IN ('not_observed', 'fixture')", name="quality_known"),
+        CheckConstraint(
+            "quality <> 'not_observed' OR ("
+            "quantity_rao IS NULL AND price_rao IS NULL AND fee_rao IS NULL)",
+            name="unobserved_fill_empty",
+        ),
+        nonnegative("quantity_rao"),
+        nonnegative("price_rao"),
+        nonnegative("fee_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_orders.id", ondelete="RESTRICT"))
+    quantity_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    price_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    fee_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    fee_asset: Mapped[str | None] = mapped_column(Text)
+    quality: Mapped[str] = mapped_column(Text)
+    pool_block: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class BacktestLedgerEntry(BtbsBase):
+    __tablename__ = "backtest_ledger_entries"
+    __table_args__ = (
+        CheckConstraint("(debit_rao IS NULL) <> (credit_rao IS NULL)", name="one_side"),
+        nonnegative("debit_rao"),
+        nonnegative("credit_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("btbs.backtest_orders.id", ondelete="RESTRICT"))
+    asset: Mapped[str] = mapped_column(Text)
+    debit_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    credit_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    event_ref: Mapped[str | None] = mapped_column(Text)
+
+
+class BacktestPosition(BtbsBase):
+    __tablename__ = "backtest_positions"
+    __table_args__ = (
+        nonnegative("quantity_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    lifecycle_id: Mapped[int | None] = mapped_column(ForeignKey(SubnetLifecycle.id, ondelete="RESTRICT"))
+    quantity_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    realized_pnl_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    unrealized_pnl_rao: Mapped[Decimal | None] = mapped_column(RAO)
+
+
+class BacktestEquityPoint(BtbsBase):
+    __tablename__ = "backtest_equity_points"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tao_equity_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    usd_equity: Mapped[Decimal | None] = mapped_column(USD)
+
+
+class BacktestMetric(BtbsBase):
+    __tablename__ = "backtest_metrics"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(Text)
+    definition_version: Mapped[str] = mapped_column(Text)
+    value: Mapped[Decimal | None] = mapped_column(RATIO)
+    applicable: Mapped[bool] = mapped_column(Boolean)
+
+
+class BacktestValidationFold(BtbsBase):
+    __tablename__ = "backtest_validation_folds"
+    __table_args__ = (
+        UniqueConstraint("run_id", "fold_index", name="uq_backtest_validation_folds_fold"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    fold_index: Mapped[int] = mapped_column(Integer)
+    train_start_block: Mapped[int | None] = mapped_column(BigInteger)
+    train_end_block: Mapped[int | None] = mapped_column(BigInteger)
+    test_start_block: Mapped[int | None] = mapped_column(BigInteger)
+    test_end_block: Mapped[int | None] = mapped_column(BigInteger)
+    parameters: Mapped[dict] = mapped_column(JSONB)
+
+
+class BacktestOptimizationTrial(BtbsBase):
+    __tablename__ = "backtest_optimization_trials"
+    __table_args__ = (
+        UniqueConstraint("run_id", "trial_index", name="uq_backtest_optimization_trials_trial"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    trial_index: Mapped[int] = mapped_column(Integer)
+    config_hash: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[dict | None] = mapped_column(JSONB)
+    failed: Mapped[bool] = mapped_column(Boolean)
+
+
+class BacktestWarning(BtbsBase):
+    __tablename__ = "backtest_warnings"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    code: Mapped[str] = mapped_column(Text)
+    detail: Mapped[str] = mapped_column(Text)
+
+
+class BacktestArtifact(BtbsBase):
+    __tablename__ = "backtest_artifacts"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("btbs.backtest_runs.id", ondelete="RESTRICT"))
+    kind: Mapped[str] = mapped_column(Text)
+    uri: Mapped[str] = mapped_column(Text)
+    checksum: Mapped[str | None] = mapped_column(Text)

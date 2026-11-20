@@ -70,7 +70,7 @@ def test_btas_tables_round_trip_and_downgrade() -> None:
     try:
         with engine.begin() as connection:
             revision = connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one()
-            assert revision == "0004_btss_schema"
+            assert revision == "0005_btbs_schema"
             lifecycle_id = connection.execute(
                 text(
                     "SELECT id FROM btis.subnet_lifecycles "

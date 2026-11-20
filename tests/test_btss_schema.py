@@ -37,7 +37,7 @@ def test_btss_schema_round_trip() -> None:
     try:
         with engine.connect() as connection:
             revision = connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one()
-            assert revision == "0004_btss_schema"
+            assert revision == "0005_btbs_schema"
             connection.rollback()
             transaction = connection.begin()
             lifecycle_id = connection.execute(

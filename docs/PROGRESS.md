@@ -1,5 +1,46 @@
 # Progress
 
+## Phase 01 re-verification — 2026-11-20
+
+Status: **accepted** when Phase 02 was requested. No application code was changed in that review.
+
+The repository already contains the later BTIS phases plus BTAS, BTSS, and BTBS. This pass re-checked the installed SDK and one read-only Finney session. Live spec is **492**, finalized block **9,544,331**, block time **12.0** seconds, at 2026-11-20T00:48:48Z. `SubnetTAO` for netuid 1 is present. `SubnetGammaPrice` is present on chain and absent from the generated SDK catalog. The parser set remains `{491}`. The write-up is `docs/PHASE01_REVIEW.md`.
+
+`BTIS/.venv/bin/pytest` was not run. This pass has no new test.
+
+| Criterion | Met |
+| --- | --- |
+| SDK interfaces checked on the installed package | Yes |
+| Live read-only session recorded | Yes |
+| No implementation change | Yes |
+| Approval before any further change | Accepted when Phase 02 was requested |
+
+## Phase 02 — Project initialization and configuration
+
+Status: **waiting for approval** before Phase 03.
+
+The initializer is already in the tree: `pyproject.toml` pins `bittensor==11.3.0`, `app/config` loads YAML and `BTIS_*` variables, wallet material is rejected, and `.env.example` lists the public variables. This pass did not add a package or an Alembic revision. Revisions `0001` through `0005` remain from the later work already in the tree.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest tests/test_config.py tests/test_logging.py tests/test_workers.py
+```
+
+Result: **20 passed in 0.15s**. No failures. The run does not open a chain socket. `--help` returns before a database URL is required. A worker command without `BTIS_DATABASE_URL` fails.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Import and config tests run, with the count recorded | Yes. 20 passed |
+| A missing database URL fails worker commands and `--help` does not need one | Yes |
+| No chain socket in this run | Yes |
+| Alembic left untouched | Yes. Existing revisions were not added or removed |
+| Approval to start Phase 03 | Waiting |
+
 ## Phase 01 — Requirements and architecture design
 
 Status: **waiting for approval**. No application code, migration, or service was created.

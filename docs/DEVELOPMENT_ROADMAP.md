@@ -4,7 +4,7 @@ Each phase ends with documentation, tests that the phase itself introduced, and 
 
 ## Phase 01 — Requirements and architecture design
 
-Status: accepted when implementation was requested.
+Status: accepted when implementation was requested. Re-verified on 2026-11-20 in `docs/PHASE01_REVIEW.md` and accepted when Phase 02 was requested.
 
 Exit criteria:
 
@@ -16,7 +16,7 @@ Exit criteria:
 
 ## Phase 02 — Project initialization and configuration
 
-Status: submitted for review. Depends on Phase 01, which was accepted when implementation was requested.
+Status: re-checked on 2026-11-20. Config, logging, and worker tests: 20 passed. Existing Alembic revisions were left in place. Waiting for approval before Phase 03.
 
 Work: virtualenv, `pyproject.toml` pins, package tree, YAML loader, `.env.example`, `.gitignore`, Cursor rules, logging setup, `ConfigError` on wallet secrets.
 

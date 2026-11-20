@@ -16,7 +16,16 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.btbs_page import render_btbs
+from app.api.btbs_read import equity as btbs_equity
+from app.api.btbs_read import list_runs as btbs_runs
+from app.api.btbs_read import manifests as btbs_manifests
+from app.api.btbs_read import metrics as btbs_metrics
+from app.api.btbs_read import run_row as btbs_run
+from app.api.btbs_read import trades as btbs_trades
+from app.api.btbs_read import warnings as btbs_warnings
 from app.api.btss_page import render_btss
+from app.api.btss_read import dump_row
 from app.api.btss_read import (
     ACTIONS,
     STATUSES,
@@ -429,6 +438,84 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         )
         return HTMLResponse(body, status_code=status)
 
+    @app.get("/v1/backtests")
+    def backtests(
+        limit: int = Query(100, ge=1, le=1000),
+        cursor: str | None = None,
+        sort: str = "id",
+        started_from: str | None = None,
+        started_to: str | None = None,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if sort != "id":
+            return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
+        decoded = _cursor(cursor)
+        if isinstance(decoded, JSONResponse):
+            return decoded
+        cursor_id = None
+        if decoded is not None:
+            try:
+                cursor_id = int(decoded)
+            except ValueError:
+                return error(400, "invalid_argument", "Cursor is not readable")
+        start = _time(started_from)
+        if isinstance(start, JSONResponse):
+            return start
+        end = _time(started_to)
+        if isinstance(end, JSONResponse):
+            return end
+        rows, nxt = btbs_runs(session, limit=limit, cursor_id=cursor_id, started_from=start, started_to=end)
+        return JSONResponse(
+            {
+                "rows": [dump_row(row) for row in rows],
+                "next_cursor": None if nxt is None else _encode_cursor(str(nxt)),
+                "simulation": True,
+            }
+        )
+
+    @app.get("/v1/backtests/compare")
+    def compare_backtests(left: int, right: int, session: Session = Depends(sessions)) -> JSONResponse:
+        first = btbs_run(session, left)
+        second = btbs_run(session, right)
+        if first is None or second is None:
+            return error(404, "not_found", "Run was not found")
+        return JSONResponse({"simulation": True, "ranked": None, "runs": [dump_row(first), dump_row(second)]})
+
+    @app.get("/v1/backtests/{run_id}")
+    def backtest_detail(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+        row = btbs_run(session, run_id)
+        if row is None:
+            return error(404, "not_found", "Run was not found")
+        payload = dump_row(row)
+        payload["simulation"] = True
+        return JSONResponse(payload)
+
+    @app.get("/v1/backtests/{run_id}/metrics")
+    def backtest_metrics(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+        return _btbs_child(session, run_id, btbs_metrics)
+
+    @app.get("/v1/backtests/{run_id}/equity")
+    def backtest_equity(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+        return _btbs_child(session, run_id, btbs_equity)
+
+    @app.get("/v1/backtests/{run_id}/trades")
+    def backtest_trades(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+        if btbs_run(session, run_id) is None:
+            return error(404, "not_found", "Run was not found")
+        return JSONResponse({"rows": btbs_trades(session, run_id), "next_cursor": None, "simulation": True})
+
+    @app.get("/v1/backtests/{run_id}/warnings")
+    def backtest_warnings(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+        return _btbs_child(session, run_id, btbs_warnings)
+
+    @app.get("/v1/backtests/{run_id}/manifest")
+    def backtest_manifest(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+        return _btbs_child(session, run_id, btbs_manifests)
+
+    @app.get("/btbs", response_class=HTMLResponse)
+    def btbs_page(session: Session = Depends(sessions)) -> HTMLResponse:
+        return HTMLResponse(render_btbs(session))
+
     @app.get("/v1/coverage")
     def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:
         if consistent and session.scalars(
@@ -450,6 +537,18 @@ def _signal_children(session: Session, signal_id: str, loader: Callable[..., Any
     if rows is None:
         return error(404, "not_found", "Signal was not found")
     return JSONResponse({"rows": [dump_row(row) for row in rows], "next_cursor": None})
+
+
+def _btbs_child(session: Session, run_id: int, loader: Callable[..., Any]) -> JSONResponse:
+    if btbs_run(session, run_id) is None:
+        return error(404, "not_found", "Run was not found")
+    return JSONResponse(
+        {"rows": [dump_row(row) for row in loader(session, run_id)], "next_cursor": None, "simulation": True}
+    )
+
+
+def _encode_cursor(value: str) -> str:
+    return base64.urlsafe_b64encode(json.dumps({"v": value}).encode()).decode()
 
 
 def _time(value: str | None) -> datetime | None | JSONResponse:

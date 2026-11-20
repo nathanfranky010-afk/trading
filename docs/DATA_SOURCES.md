@@ -1,5 +1,22 @@
 # Data sources
 
+## Re-verification — 2026-11-20T00:48:48Z
+
+Read-only `Subtensor("finney", retry_forever=False)`. SDK `bittensor` 11.3.0. No wallet and no extrinsic.
+
+| Check | Result |
+| --- | --- |
+| Spec | 492 |
+| Finalized block | 9,544,331 |
+| Block time | 12.0 seconds |
+| Fast blocks | false |
+| `SubnetTAO` netuid 1 | integer, present |
+| `SubnetGammaPrice` netuid 1 | present, and still absent from the generated catalog |
+| `sim_swap_*` | not called |
+| Genesis hash from the node | not read. The SDK constant `FINNEY_GENESIS_HASH` is `0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03` |
+
+The 2026-11-19 notes below remain the record of the spec 491 session. They are not the current head.
+
 Verification window: 2026-11-19, about 14:37–14:40 UTC. Chain endpoint `wss://entrypoint-finney.opentensor.ai:443`. SDK `bittensor` 11.3.0. No wallet was loaded and no extrinsic was submitted.
 
 ## Source catalog
