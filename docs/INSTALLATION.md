@@ -1,6 +1,6 @@
 # Installation
 
-Phase 02 created `BTIS/.venv` and installed the project there. PostgreSQL was not started. The system Python was not modified.
+The virtualenv is `.venv` at the repository root. PostgreSQL was not started by this install. The system Python was not modified.
 
 ## Observed machine
 
@@ -19,7 +19,7 @@ Phase 02 created `BTIS/.venv` and installed the project there. PostgreSQL was no
 
 ## Phase 02 setup
 
-Completed. The virtualenv is `BTIS/.venv`. It has Pydantic 2.14.4, PyYAML 6.0.3, SQLAlchemy 2.0.58, Alembic 1.20.1, FastAPI 0.162.5, Pytest 9.2.0, and `bittensor` 11.3.0 with `bittensor-core` 0.1.9. Pins live in `pyproject.toml`. `.env.example`, `.gitignore`, and `.cursor/rules/btis.mdc` are in place.
+Completed. The virtualenv is `.venv` at the repository root. It has Pydantic 2.14.4, PyYAML 6.0.3, SQLAlchemy 2.0.58, Alembic 1.20.1, FastAPI 0.162.5, Pytest 9.2.0, and `bittensor` 11.3.0 with `bittensor-core` 0.1.9. Pins live in `pyproject.toml`. `.env.example`, `.gitignore`, and `.cursor/rules/btis.mdc` are in place.
 
 Recreate the environment with:
 

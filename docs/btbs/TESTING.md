@@ -6,7 +6,7 @@ From the repository root, with `PYTHONPATH` set to that root and `BTIS_TEST_DATA
 
 ```text
 unset BTIS_LIVE_TESTS
-BTIS/.venv/bin/pytest
+.venv/bin/pytest
 ```
 
 Phase 15 result: **183 passed, 1 skipped, 1 warning in 8.03s**. The skip is the live chain test. The warning is the Starlette note that `httpx2` is not installed.

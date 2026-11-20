@@ -5,7 +5,7 @@ Phase 01 has no BTSS tests. The audit queries were read-only SQL, not pytest.
 The last recorded application suite, from BTAS Phase 12, is:
 
 ```text
-BTIS/.venv/bin/pytest
+.venv/bin/pytest
 ```
 
 Result recorded in `BTIS/docs/btas/PROGRESS.md`: **58 passed, 1 warning in 4.61s**. That suite does not open a chain socket. It does not prove the warehouse contents, and it does not exercise a strategy.

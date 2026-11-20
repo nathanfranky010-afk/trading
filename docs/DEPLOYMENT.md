@@ -41,7 +41,7 @@ Phase 14 ships the timer and a documented operator response. It does not send ma
 
 ## Backup and recovery
 
-- Nightly `pg_dump -Fc` of database `btis` to a local directory outside the PostgreSQL data directory, retained 7 days.
+- Nightly `pg_dump -Fc` of database `btis` to a local directory outside the PostgreSQL data directory, retained 7 days. `scripts/backup_btis.sh` prints `pg_dump -Fc --dbname=<name>` and does not execute it. A run on 2026-11-20 printed `pg_dump -Fc --dbname=btis_test`. Set `BTIS_BACKUP_EXECUTE=1` to run the dump. The units under `deployment/systemd/` are not enabled.
 - Restore drill documented in Phase 14: create a scratch database, restore, run the reconciliation SQL that checks block parent hashes are a single chain.
 - Collector recovery is the checkpoint, not the backup. A restored database resumes from `collection_checkpoints`.
 - Partition detach is the retention tool. Default retention: raw events and extrinsics kept; no automatic drop in the first release. A later change needs approval because it destroys history.

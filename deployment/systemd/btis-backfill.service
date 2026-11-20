@@ -1,0 +1,16 @@
+[Unit]
+Description=BTIS historical backfill
+After=postgresql.service
+
+[Service]
+WorkingDirectory=/home/nathan/Documents/Trading
+Environment=PYTHONPATH=/home/nathan/Documents/Trading
+EnvironmentFile=/etc/btis/btis.env
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.workers.backfill
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=30
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

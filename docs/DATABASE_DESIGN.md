@@ -2,7 +2,7 @@
 
 Target engine: PostgreSQL 14, the version installed on this machine. The design uses declarative range partitioning, `jsonb`, `timestamptz`, and `NUMERIC`, all available in 14. It does not depend on PostgreSQL 15+ features such as `NULL`s-not-distinct unique constraints or `MERGE`.
 
-Database name: `btis`. Schema: `btis`. Phase 03 creates these after approval. The cluster is currently stopped, and this phase does not start it.
+Database name: `btis`. Schema: `btis`. The tables exist through Alembic. On 2026-11-20 the local cluster on port 5432 was accepting connections. Production `btis` was not migrated by the Phase 03 re-check. The test run used `btis_test`.
 
 ## Physical rules
 

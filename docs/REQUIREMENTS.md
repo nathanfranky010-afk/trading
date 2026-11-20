@@ -32,7 +32,7 @@ Build a production-grade, read-only system that discovers Bittensor subnets, ing
 The original Phase 01 notes below described an empty workspace. Re-checked on 2026-11-20 without changing code:
 
 - Ubuntu, x86_64, Python 3.10.12.
-- `BTIS/.venv`: `bittensor` 11.3.0, `bittensor-core` 0.1.9, SQLAlchemy 2.0.58, Alembic 1.20.1, FastAPI 0.162.5, Pytest 9.2.0, psycopg 3.3.9, Pydantic 2.14.4, Pandas 2.3.3, NumPy 2.2.6.
+- `.venv` at the repository root: `bittensor` 11.3.0, `bittensor-core` 0.1.9, SQLAlchemy 2.0.58, Alembic 1.20.1, FastAPI 0.162.5, Pytest 9.2.0, psycopg 3.3.9, Pydantic 2.14.4, Pandas 2.3.3, NumPy 2.2.6.
 - PostgreSQL on `127.0.0.1:5432` was accepting connections. No database was queried.
 - The live Finney head is spec 492. The typed parser set remains `{491}`.
 

@@ -1,6 +1,6 @@
 # Runbook
 
-Run the suite from the repository root. Export `BTIS_TEST_DATABASE_URL` from `BTIS/.env`, set `PYTHONPATH` to the repository root, and unset `BTIS_LIVE_TESTS`. Then run `BTIS/.venv/bin/pytest`. The database name must end in `_test`.
+Run the suite from the repository root. Export `BTIS_TEST_DATABASE_URL` from `.env`, set `PYTHONPATH` to the repository root, and unset `BTIS_LIVE_TESTS`. Then run `.venv/bin/pytest`. The database name must end in `_test`.
 
 Leave production `btis` on its current revision. The suite upgrades and downgrades `btis_test`. Do not point the suite at the production URL.
 

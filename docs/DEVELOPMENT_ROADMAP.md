@@ -16,7 +16,7 @@ Exit criteria:
 
 ## Phase 02 — Project initialization and configuration
 
-Status: re-checked on 2026-11-20. Config, logging, and worker tests: 20 passed. Existing Alembic revisions were left in place. Waiting for approval before Phase 03.
+Status: re-checked on 2026-11-20. Schema and partition tests: 5 passed on `btis_test`. Production `btis` was not migrated. Waiting for approval before Phase 04.
 
 Work: virtualenv, `pyproject.toml` pins, package tree, YAML loader, `.env.example`, `.gitignore`, Cursor rules, logging setup, `ConfigError` on wallet secrets.
 

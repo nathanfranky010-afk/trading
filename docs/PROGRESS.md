@@ -17,7 +17,7 @@ The repository already contains the later BTIS phases plus BTAS, BTSS, and BTBS.
 
 ## Phase 02 — Project initialization and configuration
 
-Status: **waiting for approval** before Phase 03.
+Status: **accepted** when Phase 03 was requested.
 
 The initializer is already in the tree: `pyproject.toml` pins `bittensor==11.3.0`, `app/config` loads YAML and `BTIS_*` variables, wallet material is rejected, and `.env.example` lists the public variables. This pass did not add a package or an Alembic revision. Revisions `0001` through `0005` remain from the later work already in the tree.
 
@@ -39,7 +39,52 @@ Result: **20 passed in 0.15s**. No failures. The run does not open a chain socke
 | A missing database URL fails worker commands and `--help` does not need one | Yes |
 | No chain socket in this run | Yes |
 | Alembic left untouched | Yes. Existing revisions were not added or removed |
-| Approval to start Phase 03 | Waiting |
+| Approval to start Phase 03 | Accepted when Phase 03 was requested |
+
+## Phase 03 — PostgreSQL infrastructure
+
+Status: **waiting for approval** before Phase 04.
+
+The schema, roles, and partition helper are already in the tree. `migrations/versions/0001_initial_schema.py` builds schema `btis`. Later revisions add `btas`, `btss`, and `btbs`. `app/database/partitions.py` creates the anchor block range plus the next two, and the anchor month plus the next two. This pass did not start PostgreSQL, did not drop a database, and did not migrate production `btis`.
+
+### Tests
+
+Command, from the repository root, with `PYTHONPATH` set to that root, the test database URL exported, and without the live flag:
+
+```text
+BTIS/.venv/bin/pytest tests/test_schema.py tests/test_partitions.py
+```
+
+Result: **5 passed in 2.58s**. No failures. The schema test upgrades `btis_test`, round-trips a 20-digit rao value and a `u128` volume counter, keeps a NULL reserve as NULL, ignores a second insert of the same `(block_number, event_index)`, rejects an insert from `btis_reader`, downgrades to base, and upgrades to head again.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| Upgrade and downgrade on `btis_test` | Yes |
+| 20-digit rao and `u128` volume round-trip | Yes |
+| A repeated event inserts nothing | Yes |
+| A NULL reserve stays NULL | Yes |
+| `btis_reader` cannot insert | Yes |
+| Production `btis` was not migrated | Yes |
+| Approval to start Phase 04 | Waiting |
+
+## Completeness check — 2026-11-20
+
+The BTIS phases through the read API, processing, and health sampler are already implemented. This pass did not add a spec 492 parser, did not open the chain, and did not migrate production.
+
+Code added for the pieces that were only named:
+
+- `app/collectors/market`, `app/features`, and `app/analytics/anomalies` now export the existing market, feature, and anomaly functions.
+- `deployment/systemd/` has the four unit files. They are not enabled. `btis-live` uses `--collect`. `btis-api` binds `127.0.0.1`.
+- `scripts/backup_btis.sh` prints the `pg_dump` command. It ran as a dry run for `btis_test` and did not execute `pg_dump`.
+
+Left as they are, because the behavior is already specified:
+
+- `btis-backfill` and `btis-analytics` load configuration and return. The job and analytics functions stay library calls. A default command does not open the chain or write a checkpoint.
+- The one-hour soak was not started. The live head is spec 492, and the parser set is `{491}`.
+
+`BTIS/.venv/bin/pytest tests/test_deployment.py` completed with **3 passed**.
 
 ## Phase 01 — Requirements and architecture design
 

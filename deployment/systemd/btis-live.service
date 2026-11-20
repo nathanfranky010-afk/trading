@@ -1,0 +1,16 @@
+[Unit]
+Description=BTIS finalized-block collector
+After=postgresql.service
+# spec 492 is unsupported. --collect exits until a parser for that spec exists.
+
+[Service]
+WorkingDirectory=/home/nathan/Documents/Trading
+Environment=PYTHONPATH=/home/nathan/Documents/Trading
+EnvironmentFile=/etc/btis/btis.env
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.workers.live --collect
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
