@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from datetime import timezone
 from decimal import Decimal, InvalidOperation
 
@@ -13,6 +14,7 @@ from app.analytics.pipeline import INGESTION, STATUSES as FAILURE_STATES, latest
 from app.api.layout import (
     RESEARCH_LABEL,
     badge,
+    decimal,
     number,
     page,
     section,
@@ -22,7 +24,9 @@ from app.api.layout import (
     tao,
     text,
     when,
+    withheld,
 )
+from app.auth.service import CURRENT
 from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.database.models import (
     CapitalFlow,
@@ -33,6 +37,7 @@ from app.database.models import (
     MarketOverview,
     MarketRegime,
     OpportunityScore,
+    ScoreComponent,
     Subnet,
     SubnetAnalysisSnapshot,
     SubnetCorrelation,
@@ -59,14 +64,17 @@ PASS_STREAMS = {
     "analytics_flows": "Capital flow",
     "analytics_whales": "Whales",
     "analytics_anomalies": "Anomalies",
+    "analytics_regimes": "Regimes",
+    "analytics_correlations": "Correlations",
+    "analytics_scores": "Scores",
 }
 WINDOWS = ("5m", "15m", "1h", "4h", "24h", "7d", "30d")
 SORTS = {"rank": "Rank", "score": "Score"}
 
 PENDING_METHODS = {
-    STREAMS["scores"]: "No approved method turns raw measurements into 0–100 factor scores. No pass computes scores.",
-    STREAMS["regimes"]: "No numeric regime rule is approved. No pass assigns regime labels.",
-    STREAMS["correlations"]: "btas.correlation_min_observations is not set. No pass computes correlations.",
+    STREAMS["scores"]: "btas.scoring is not set in the configuration, so no pass computes scores.",
+    STREAMS["regimes"]: "btas.regime is not set in the configuration, so no pass assigns regime labels.",
+    STREAMS["correlations"]: "btas.correlation is not set in the configuration, so no pass computes correlations.",
     STREAMS["liquidity"]: "Quote sizes are unresolved: quotes.sizes_tao and btas.quote_sizes_tao differ. No pass stores runtime quotes.",
 }
 PENDING_TITLES = {
@@ -143,11 +151,11 @@ class _View:
         session = self.session
         if session.get(CollectionCheckpoint, stream) is not None:
             return True, ""
-        if stream in PENDING_METHODS:
+        state = latest_status(session, stream)
+        if state is None and stream in PENDING_METHODS:
             if stream not in self.waiting:
                 self.waiting.append(stream)
             return False, ""
-        state = latest_status(session, stream)
         if state is not None and state[0] in FAILURE_STATES:
             return False, section(title, state_block(409, state[0], f"{stream}: {state[1] or 'no detail'}"))
         return False, section(
@@ -181,9 +189,14 @@ class _View:
         if not ready:
             return blocked
         order = OpportunityScore.rank if sort == "rank" else OpportunityScore.score.desc()
-        rows = self.session.scalars(
-            select(OpportunityScore).where(OpportunityScore.score.is_not(None)).order_by(order).limit(100)
-        ).all()
+        latest = self.session.scalars(select(func.max(OpportunityScore.as_of_block))).first()
+        at_latest = select(OpportunityScore).where(OpportunityScore.as_of_block == latest)
+        rows = self.session.scalars(at_latest.where(OpportunityScore.score.is_not(None)).order_by(order).limit(100)).all()
+        reasons: dict[str, int] = {}
+        for row in self.session.scalars(at_latest.where(OpportunityScore.score.is_(None))):
+            key = (row.excluded_reason or "unknown").split(":")[0]
+            reasons[key] = reasons.get(key, 0) + 1
+        excluded = ", ".join(f"{html.escape(key)} {count}" for key, count in sorted(reasons.items(), key=lambda item: -item[1]))
         kept = []
         held = 0
         for row in rows:
@@ -195,19 +208,24 @@ class _View:
                 held += 1
                 continue
             kept.append((row, reserve))
-        note = f"<p class=\"note\">Withheld by the reserve filter: {held}.</p>"
+        note = (
+            f'<p class="note">As-of block {number(latest)}. Withheld by the reserve filter: {held}.'
+            + (f" Excluded by the method: {excluded}." if excluded else "")
+            + "</p>"
+        )
         if not kept:
             return section("Rankings", _empty(STREAMS["scores"]) + note)
         return section(
             "Rankings",
             note
             + table(
-                ["Rank", "Subnet", "Score", "As-of block", "Reserve (TAO)"],
-                [[text(row.rank), self.subnet(row.lifecycle_id), text(row.score), number(row.as_of_block), tao(reserve)] for row, reserve in kept],
-                numeric={0, 2, 3, 4},
+                ["Rank", "Subnet", "Score", "Reserve (TAO)"],
+                [[text(row.rank), self.subnet(row.lifecycle_id), decimal(row.score, 1, signed=False), tao(reserve)] for row, reserve in kept],
+                numeric={0, 2, 3},
                 scroll=True,
             ),
-            "Root is excluded. Score is 0–100.",
+            "Research priority from 0 to 100, not a probability. Factor scores are percentile ranks among eligible subnets "
+            "at the same block. Root is excluded.",
         )
 
     def spot(self, lifecycle_id: int) -> str:
@@ -333,35 +351,95 @@ class _View:
         ready, blocked = self._gate("Correlations", STREAMS["correlations"])
         if not ready:
             return blocked
+        latest = self.session.scalars(
+            select(func.max(SubnetCorrelation.as_of_block)).where(SubnetCorrelation.window == self.window)
+        ).first()
+        if latest is None:
+            stored = sorted(set(self.session.scalars(select(SubnetCorrelation.window).distinct())))
+            hint = f" Stored windows: {', '.join(stored)}." if stored else ""
+            return section("Correlations", _empty(STREAMS["correlations"]) + f'<p class="note">Window {html.escape(self.window)} has no rows.{hint}</p>')
         rows = self.session.scalars(
-            select(SubnetCorrelation).where(SubnetCorrelation.window == self.window).order_by(SubnetCorrelation.as_of_block.desc()).limit(50)
+            select(SubnetCorrelation).where(SubnetCorrelation.window == self.window, SubnetCorrelation.as_of_block == latest)
         ).all()
-        if not rows:
-            return section("Correlations", _empty(STREAMS["correlations"]))
+        pairs: dict[tuple[int, int], dict[str, SubnetCorrelation]] = {}
+        for row in rows:
+            pairs.setdefault((row.lifecycle_a, row.lifecycle_b), {})[row.method] = row
+        published = [(key, methods) for key, methods in pairs.items() if any(row.coefficient is not None for row in methods.values())]
+        published.sort(key=lambda item: -abs(_coefficient(item[1], "spearman") or _coefficient(item[1], "pearson") or 0))
+        counts = [row.observations for row in rows if row.coefficient is not None and row.observations]
+        band = f"{2 / math.sqrt(min(counts)):.2f}" if counts else None
+        note = (
+            f'<p class="note">As-of block {number(latest)}. {len(published)} of {len(pairs)} pairs passed the observation and activity minimums.'
+            + (f" With these sample sizes, |coefficient| below about {band} cannot be told apart from zero, and about 5% of pairs "
+               "cross that line by chance." if band else "")
+            + "</p>"
+        )
+        if not published:
+            return section("Correlations", note)
         return section(
             "Correlations",
-            table(
-                ["As-of block", "Pair", "Method", "Coefficient"],
-                [[number(row.as_of_block), f"{self.subnet(row.lifecycle_a)} / {self.subnet(row.lifecycle_b)}", text(row.method), text(row.coefficient)] for row in rows],
-                numeric={0, 3},
+            note
+            + table(
+                ["Pair", "Spearman", "Pearson", "Returns"],
+                [
+                    [
+                        f"{self.subnet(a)} / {self.subnet(b)}",
+                        decimal(_coefficient(methods, "spearman")),
+                        decimal(_coefficient(methods, "pearson")),
+                        number(next(iter(methods.values())).observations),
+                    ]
+                    for (a, b), methods in published[:25]
+                ],
+                numeric={1, 2, 3},
                 scroll=True,
             ),
+            "Strongest 25 pairs by Spearman, which resists single-bucket spikes. Returns of TAO-quoted spot prices.",
         )
 
     def regimes(self) -> str:
         ready, blocked = self._gate("Regimes", STREAMS["regimes"])
         if not ready:
             return blocked
-        rows = self.session.scalars(select(MarketRegime).order_by(MarketRegime.as_of_block.desc()).limit(20)).all()
+        latest = self.session.scalars(select(func.max(MarketRegime.as_of_block))).first()
+        rows = self.session.scalars(select(MarketRegime).where(MarketRegime.as_of_block == latest)).all()
         if not rows:
             return section("Regimes", _empty(STREAMS["regimes"]))
+        overall = next((row for row in rows if row.scope == "global"), None)
+        subnets = sorted((row for row in rows if row.scope == "subnet"), key=lambda row: -_regime_t(row))
+        counts: dict[str, int] = {}
+        for row in subnets:
+            counts[row.label] = counts.get(row.label, 0) + 1
+        headline = (
+            '<div class="summary">'
+            + (
+                f'<div class="stat"><b>{badge(overall.label)}</b><span>Market (alpha vs TAO)</span></div>'
+                if overall is not None
+                else ""
+            )
+            + "".join(f'<div class="stat"><b>{count}</b><span>{html.escape(label)}</span></div>' for label, count in sorted(counts.items()))
+            + "</div>"
+        )
         return section(
             "Regimes",
-            table(
-                ["As-of block", "Scope", "Label", "Evidence"],
-                [[number(row.as_of_block), text(row.scope), text(row.label), text(row.evidence)] for row in rows],
-                numeric={0},
+            f'<p class="note">As-of block {number(latest)}.</p>'
+            + headline
+            + table(
+                ["Subnet", "Label", "Trend t", "Volatility", "Reason"],
+                [
+                    [
+                        self.subnet(row.lifecycle_id),
+                        text(row.label),
+                        decimal(_evidence_decimal(row, "t")),
+                        text(row.volatility_label) if row.volatility_label else withheld(),
+                        text((row.evidence or {}).get("reason")),
+                    ]
+                    for row in subnets
+                ],
+                numeric={2},
+                scroll=True,
             ),
+            "Bullish or bearish when |t| ≥ 2 (24h drift over its own noise); sideways when |t| < 1; high volatility when "
+            "volatility is at least twice its 7-day baseline. A label describes the past window and does not predict the next one.",
         )
 
     def anomalies(self, lifecycle_id: int | None) -> str:
@@ -380,7 +458,7 @@ class _View:
             label
             + table(
                 ["UTC bucket", "Subnet", "Method", "Observed", "State"],
-                [[when(row.bucket_start), self.subnet(row.lifecycle_id), text(row.method), text(row.observed_value), text(row.status)] for row in rows],
+                [[when(row.bucket_start), self.subnet(row.lifecycle_id), text(row.method), decimal(row.observed_value), text(row.status)] for row in rows],
                 numeric={3},
                 scroll=True,
             ),
@@ -395,12 +473,39 @@ class _View:
         ).all()
         if not rows:
             return section("Score history", _empty(STREAMS["scores"]))
+        newest = rows[0]
+        parts = self.session.scalars(
+            select(ScoreComponent).where(
+                ScoreComponent.lifecycle_id == lifecycle_id,
+                ScoreComponent.as_of_block == newest.as_of_block,
+                ScoreComponent.score_version == newest.score_version,
+            )
+        ).all()
+        components = (
+            table(
+                ["Factor", "Weight %", "Factor score", "Contribution", "Raw value"],
+                [
+                    [
+                        text(part.factor.replace("_", " ")),
+                        number(part.weight_pct),
+                        decimal(part.factor_score, 1, signed=False),
+                        decimal(part.contribution, 2, signed=False),
+                        text((part.evidence or {}).get("raw") or (part.evidence or {}).get("label")),
+                    ]
+                    for part in parts
+                ],
+                numeric={1, 2, 3},
+            )
+            if parts
+            else ""
+        )
         return section(
             "Score history",
-            table(
-                ["As-of block", "Score", "Exclusion"],
-                [[number(row.as_of_block), text(row.score), text(row.excluded_reason)] for row in rows],
-                numeric={0, 1},
+            (f'<p class="note">Components at block {number(newest.as_of_block)}.</p>' + components if components else "")
+            + table(
+                ["As-of block", "Score", "Rank", "Exclusion"],
+                [[number(row.as_of_block), decimal(row.score, 1, signed=False), text(row.rank), text(row.excluded_reason)] for row in rows],
+                numeric={0, 1, 2},
                 scroll=True,
             ),
         )
@@ -524,11 +629,15 @@ def _passes(session: Session) -> str:
         f'<div class="stat"><b>{current} / {len(PASS_STREAMS)}</b><span>Passes current</span></div>'
         "</div>"
     )
-    details = (
-        f'<details{" open" if attention else ""}><summary>Pass status</summary>'
-        + table(["Dataset", "Checkpoint block", "Last pass", "Detail"], rows, numeric={1})
-        + "</details>"
-    )
+    principal = CURRENT.get()
+    if principal is not None and principal.is_admin:
+        details = (
+            f'<details{" open" if attention else ""}><summary>Pass status</summary>'
+            + table(["Dataset", "Checkpoint block", "Last pass", "Detail"], rows, numeric={1})
+            + "</details>"
+        )
+    else:
+        details = '<p class="note">Per-pass detail is shown to admins.</p>'
     return f"<section>{summary}{''.join(notes)}{details}</section>"
 
 
@@ -570,6 +679,24 @@ def _flow_rows(session: Session, lifecycle_id: int, window: str) -> list[Capital
         .order_by(CapitalFlow.bucket_start.desc())
         .limit(24)
     ).all()
+
+
+def _coefficient(methods: dict[str, SubnetCorrelation], method: str) -> Decimal | None:
+    row = methods.get(method)
+    return None if row is None else row.coefficient
+
+
+def _evidence_decimal(row: MarketRegime, key: str) -> Decimal | None:
+    value = (row.evidence or {}).get(key)
+    try:
+        return None if value is None else Decimal(str(value))
+    except InvalidOperation:
+        return None
+
+
+def _regime_t(row: MarketRegime) -> Decimal:
+    value = _evidence_decimal(row, "t")
+    return Decimal("-1e9") if value is None else value
 
 
 def _latest_reserve(session: Session, lifecycle_id: int) -> Decimal | None:

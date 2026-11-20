@@ -29,6 +29,7 @@ whales:
   price_impact: "0.02"
 anomalies:
   min_points: 30
+  min_active_returns: 10
   z_high: "4"
   z_critical: "6"
   cooldown_buckets: 1
@@ -43,6 +44,40 @@ btas:
     subnet_fundamentals: 10
     market_regime: 5
   quote_sizes_tao: []
-  correlation_min_observations: null
+  scoring:
+    lookback: 24h
+    every_buckets: 12
+    min_universe: 20
+    min_bucket_coverage: "1.0"
+    max_spot_age_blocks: 5
+    min_active_returns: 24
+    min_reserve_tao: "100"
+    quality_gate: true
+    regime_factor: {bullish: 100, sideways: 50, high_volatility: 25, bearish: 0, ambiguous: 0}
+  correlation:
+    windows: {24h: 5m, 7d: 1h, 30d: 1h}
+    every_buckets: {24h: 12, 7d: 288, 30d: 288}
+    methods: [pearson, spearman]
+    min_coverage: "0.8"
+    min_observations_floor: 30
+    min_active_fraction: "0.2"
+    universe_top_by_reserve: 50
+  regime:
+    lookback: 24h
+    every_buckets: 12
+    min_coverage: "0.9"
+    min_active_returns: 24
+    max_spot_age_blocks: 5
+    t_trend: "2.0"
+    t_flat: "1.0"
+    vol_baseline_windows: 7
+    vol_high_ratio: "2.0"
+    global_min_reserve_share: "0.9"
   alert_cooldown_seconds: null
   schedule_seconds: null
+auth:
+  session_hours: 12
+  secure_cookie: false
+  login_attempts: 5
+  lockout_minutes: 15
+  token_days: 90

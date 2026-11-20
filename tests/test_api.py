@@ -42,7 +42,7 @@ def test_service_binds_to_localhost() -> None:
         environ={"BTIS_DATABASE_URL_READER": "postgresql+psycopg://btis_reader@127.0.0.1:5432/btis_test"},
         env_file=project_root() / "missing.env",
     )
-    app = create_app(reader)
+    app = create_app(reader, auth=None)
     assert app.state.engine.url.username == "btis_reader"
     app.state.engine.dispose()
 
@@ -68,7 +68,7 @@ def test_pagination_unknown_sort_not_found_and_execution_candles() -> None:
     transaction = connection.begin()
     hide_committed(connection)
     session = Session(bind=connection)
-    app = create_app()
+    app = create_app(auth=None)
     app.state.session_factory = lambda: session
     app.state.close_sessions = False
     try:

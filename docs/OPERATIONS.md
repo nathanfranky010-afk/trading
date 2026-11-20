@@ -18,6 +18,44 @@ python -m app.workers.backfill
 
 Subnet discovery is `read_subnet_observations` plus `apply_discovery` at a block that is already stored. Pool rows for that block are attached afterward with `attach_pools`. Both write only to the database named by `BTIS_DATABASE_URL`.
 
+## Web apps and sign-in
+
+Both web apps require a signed-in user. Neither starts without `BTIS_AUTH_SECRET` (32+ characters) in `.env`. Changing the secret signs everyone out.
+
+| App | Command | Database |
+| --- | --- | --- |
+| Research pages (Home, Analytics, Signals, Simulations) | `uvicorn app.api.research:app --port 8766` | `BTIS_RESEARCH_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL` |
+| Warehouse JSON API | `uvicorn app.api.main:app --port 8080` | `BTIS_DATABASE_URL_READER` |
+
+In VS Code, **Terminal → Run Build Task** (Ctrl+Shift+B) starts the research pages with reload. The Run and Debug panel has the same app under a debugger, plus the warehouse API and the safe test subset. The tasks in `.vscode/tasks.json` add users, create tokens, migrate `btis_test`, and run the tests.
+
+Roles:
+
+- `viewer` opens every page and every read route.
+- `admin` can also open `/docs`, `/redoc`, `/openapi.json`, `/admin` (create and revoke API tokens), and the pass-status table on Analytics.
+
+Pages use a session cookie (HttpOnly, SameSite=strict, 12 hours by default). `/v1/*` and the warehouse routes also accept `Authorization: Bearer btis_...`. A request with no credentials gets a redirect to `/login` on pages and a 401 on JSON routes. `/health` on the warehouse API stays public. After `auth.login_attempts` failed sign-ins, the username and the client address are each locked for `auth.lockout_minutes`. The counter lives in the process and resets on restart. The policy is the `auth:` block in `config/base.yaml`. Set `secure_cookie: true` when the app is served over HTTPS.
+
+Accounts live in the `auth` schema (migration `0006_auth_schema`). Manage them with `python -m app.workers.users` (`btis-users` after `pip install -e .`). It targets the research database by default, and `--database main` targets `BTIS_DATABASE_URL`.
+
+```text
+python -m app.workers.users add denise --role admin     # prompts for the password twice
+python -m app.workers.users passwd denise               # new password, signs out sessions
+python -m app.workers.users role denise viewer
+python -m app.workers.users disable denise              # blocks sign-in and tokens
+python -m app.workers.users enable denise
+python -m app.workers.users signout denise              # ends every session
+python -m app.workers.users remove denise
+python -m app.workers.users list
+python -m app.workers.users token create denise --name notebook [--days 30]
+python -m app.workers.users token list
+python -m app.workers.users token revoke 3
+```
+
+Passwords need at least 12 characters and are stored as scrypt hashes. Only the SHA-256 hash of a token is stored, so a token is shown once when it is created.
+
+The warehouse API reads accounts through `BTIS_DATABASE_URL_READER`. That database needs migration 0006 and at least one user before signed-in requests succeed. Until then they return 503 `not_ready`.
+
 ## Analytics pass
 
 | Stream | Source | Written when |

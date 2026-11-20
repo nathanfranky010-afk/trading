@@ -175,10 +175,12 @@ Wallet rotation is the set of coldkeys whose `alpha_buy` and `alpha_sell` in the
 
 Inputs are the `NUMERIC` series above. Windows are configurable. Defaults, to be confirmed in Phase 11, are a 24-hour rolling window on 5-minute buckets:
 
-- z-score: `(x - mean) / std`, suppressed when `std = 0` or the window is shorter than 30 points
+- z-score: `(x - mean) / std`, where `mean` and the population `std` come from the previous 30 returns and exclude `x` (approved 2026-11-20, parameter `"baseline": "prior"`). Suppressed when `std = 0`, when fewer than 30 prior points exist, when any of them is NULL, or when fewer than `anomalies.min_active_returns` (default 10) of them are non-zero. A window that includes `x` caps `|z|` at `sqrt(n - 1)`, which is 5.385 for 30 points, so that form cannot reach the critical band
 - MAD score: `(x - median) / (1.4826 * MAD)`, same minimum
 - percent change against the previous close
 - volume ratio against the median execution volume
+
+Log return, used by `btas-regime-v2`: `ln(C_t / C_(t-1))` of consecutive 5-minute spot closes. NULL when either close is missing or not positive.
 
 Severity bands are parameters, not constants baked into code. A suggested starting set is `|z| >= 4` high and `|z| >= 6` critical, stored in YAML.
 

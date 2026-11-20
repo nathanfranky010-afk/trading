@@ -5,7 +5,11 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+DURATION_SECONDS = {"5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "24h": 86_400, "7d": 604_800, "30d": 2_592_000}
+BUCKET_SECONDS = 300
+REGIME_LABELS = ("bullish", "sideways", "high_volatility", "bearish", "ambiguous")
 
 NetworkName = Literal["finney", "test", "archive", "local", "devnet"]
 
@@ -58,6 +62,32 @@ class ApiSettings(BaseModel):
         return value
 
 
+class AuthSettings(BaseModel):
+    """Sign-in policy. The signing secret comes from BTIS_AUTH_SECRET only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_hours: int = 12
+    secure_cookie: bool = False
+    login_attempts: int = 5
+    lockout_minutes: int = 15
+    token_days: int = 90
+
+    @field_validator("session_hours")
+    @classmethod
+    def session_bounds(cls, value: int) -> int:
+        if not 1 <= value <= 168:
+            raise ValueError("auth.session_hours must be 1-168")
+        return value
+
+    @field_validator("login_attempts", "lockout_minutes", "token_days")
+    @classmethod
+    def positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("auth limits must be >= 1")
+        return value
+
+
 class CollectionSettings(BaseModel):
     """Live and historical workers do not share a concurrency budget."""
 
@@ -86,6 +116,7 @@ class AnomalySettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     min_points: int = 30
+    min_active_returns: int = 10
     z_high: Decimal = Decimal("4")
     z_critical: Decimal = Decimal("6")
     cooldown_buckets: int = 1
@@ -101,6 +132,12 @@ class AnomalySettings(BaseModel):
         if value < 1:
             raise ValueError("anomaly window settings must be >= 1")
         return value
+
+    @model_validator(mode="after")
+    def active_within_window(self) -> AnomalySettings:
+        if not 0 <= self.min_active_returns <= self.min_points:
+            raise ValueError("anomalies.min_active_returns must be between 0 and min_points")
+        return self
 
 
 class SnapshotSettings(BaseModel):
@@ -149,8 +186,129 @@ class WhaleSettings(BaseModel):
         return Decimal(str(value))
 
 
+def _decimal(value: object) -> Decimal:
+    return Decimal(str(value))
+
+
+def _buckets(duration: str, name: str) -> int:
+    if duration not in DURATION_SECONDS:
+        raise ValueError(f"{name} must be one of {sorted(DURATION_SECONDS)}")
+    return DURATION_SECONDS[duration] // BUCKET_SECONDS
+
+
+class ScoringSettings(BaseModel):
+    """`btas-score-pctrank-v1`, METHODS_PROPOSAL.md section 3."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lookback: str = "24h"
+    every_buckets: int = 12
+    min_universe: int = 20
+    min_bucket_coverage: Decimal = Decimal("1.0")
+    max_spot_age_blocks: int = 5
+    min_active_returns: int = 24
+    min_reserve_tao: Decimal = Decimal("100")
+    quality_gate: bool = True
+    regime_factor: dict[str, int] = Field(
+        default_factory=lambda: {"bullish": 100, "sideways": 50, "high_volatility": 25, "bearish": 0, "ambiguous": 0}
+    )
+
+    @field_validator("min_bucket_coverage", "min_reserve_tao", mode="before")
+    @classmethod
+    def as_decimal(cls, value: object) -> Decimal:
+        return _decimal(value)
+
+    @model_validator(mode="after")
+    def bounds(self) -> ScoringSettings:
+        _buckets(self.lookback, "btas.scoring.lookback")
+        if self.every_buckets < 1 or self.min_universe < 2 or self.max_spot_age_blocks < 0 or self.min_active_returns < 0:
+            raise ValueError("btas.scoring counts are out of range")
+        if not Decimal(0) < self.min_bucket_coverage <= Decimal(1) or self.min_reserve_tao < 0:
+            raise ValueError("btas.scoring coverage must be in (0, 1] and the reserve >= 0")
+        if set(self.regime_factor) != set(REGIME_LABELS) or any(not 0 <= value <= 100 for value in self.regime_factor.values()):
+            raise ValueError(f"btas.scoring.regime_factor must map {list(REGIME_LABELS)} to 0-100")
+        return self
+
+    @property
+    def lookback_buckets(self) -> int:
+        return _buckets(self.lookback, "btas.scoring.lookback")
+
+
+class CorrelationSettings(BaseModel):
+    """`btas-correlation-v2`, METHODS_PROPOSAL.md section 4."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    windows: dict[str, str] = Field(default_factory=lambda: {"24h": "5m", "7d": "1h", "30d": "1h"})
+    every_buckets: dict[str, int] = Field(default_factory=lambda: {"24h": 12, "7d": 288, "30d": 288})
+    methods: list[str] = Field(default_factory=lambda: ["pearson", "spearman"])
+    min_coverage: Decimal = Decimal("0.8")
+    min_observations_floor: int = 30
+    min_active_fraction: Decimal = Decimal("0.2")
+    universe_top_by_reserve: int = 50
+
+    @field_validator("min_coverage", "min_active_fraction", mode="before")
+    @classmethod
+    def as_decimal(cls, value: object) -> Decimal:
+        return _decimal(value)
+
+    @model_validator(mode="after")
+    def bounds(self) -> CorrelationSettings:
+        if not self.windows or set(self.windows) != set(self.every_buckets):
+            raise ValueError("btas.correlation.windows and every_buckets must name the same windows")
+        for window, interval in self.windows.items():
+            if DURATION_SECONDS.get(window, 0) <= DURATION_SECONDS.get(interval, 10**9) or DURATION_SECONDS[window] % DURATION_SECONDS[interval]:
+                raise ValueError(f"btas.correlation window {window} must be a multiple of its interval {interval}")
+        if any(count < 1 for count in self.every_buckets.values()):
+            raise ValueError("btas.correlation.every_buckets must be >= 1")
+        if not self.methods or set(self.methods) - {"pearson", "spearman"}:
+            raise ValueError("btas.correlation.methods must be pearson and/or spearman")
+        if not Decimal(0) < self.min_coverage <= Decimal(1) or not Decimal(0) <= self.min_active_fraction <= Decimal(1):
+            raise ValueError("btas.correlation fractions must be in [0, 1]")
+        if self.min_observations_floor < 2 or self.universe_top_by_reserve < 2:
+            raise ValueError("btas.correlation needs at least 2 observations and 2 subnets")
+        return self
+
+
+class RegimeSettings(BaseModel):
+    """`btas-regime-v2`, METHODS_PROPOSAL.md section 5."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lookback: str = "24h"
+    every_buckets: int = 12
+    min_coverage: Decimal = Decimal("0.9")
+    min_active_returns: int = 24
+    max_spot_age_blocks: int = 5
+    t_trend: Decimal = Decimal("2.0")
+    t_flat: Decimal = Decimal("1.0")
+    vol_baseline_windows: int = 7
+    vol_high_ratio: Decimal = Decimal("2.0")
+    global_min_reserve_share: Decimal = Decimal("0.9")
+
+    @field_validator("min_coverage", "t_trend", "t_flat", "vol_high_ratio", "global_min_reserve_share", mode="before")
+    @classmethod
+    def as_decimal(cls, value: object) -> Decimal:
+        return _decimal(value)
+
+    @model_validator(mode="after")
+    def bounds(self) -> RegimeSettings:
+        _buckets(self.lookback, "btas.regime.lookback")
+        if self.every_buckets < 1 or self.min_active_returns < 0 or self.vol_baseline_windows < 1 or self.max_spot_age_blocks < 0:
+            raise ValueError("btas.regime counts are out of range")
+        if not Decimal(0) < self.t_flat <= self.t_trend or self.vol_high_ratio <= Decimal(1):
+            raise ValueError("btas.regime needs 0 < t_flat <= t_trend and vol_high_ratio > 1")
+        if not Decimal(0) < self.min_coverage <= Decimal(1) or not Decimal(0) < self.global_min_reserve_share <= Decimal(1):
+            raise ValueError("btas.regime fractions must be in (0, 1]")
+        return self
+
+    @property
+    def lookback_buckets(self) -> int:
+        return _buckets(self.lookback, "btas.regime.lookback")
+
+
 class BtasSettings(BaseModel):
-    """Research configuration. Unset knobs stay None until a method is approved."""
+    """Research configuration. A method block left unset (None) keeps that pass reporting method_not_configured."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -169,7 +327,9 @@ class BtasSettings(BaseModel):
         }
     )
     quote_sizes_tao: list[Decimal] = Field(default_factory=list)
-    correlation_min_observations: int | None = None
+    scoring: ScoringSettings | None = None
+    correlation: CorrelationSettings | None = None
+    regime: RegimeSettings | None = None
     alert_cooldown_seconds: int | None = None
     schedule_seconds: int | None = None
 
@@ -207,7 +367,7 @@ class BtasSettings(BaseModel):
             raise ValueError("btas.quote_sizes_tao values must be > 0")
         return sizes
 
-    @field_validator("correlation_min_observations", "alert_cooldown_seconds", "schedule_seconds")
+    @field_validator("alert_cooldown_seconds", "schedule_seconds")
     @classmethod
     def unset_or_positive(cls, value: int | None) -> int | None:
         if value is not None and value < 1:
@@ -231,8 +391,17 @@ class Settings(BaseModel):
     whales: WhaleSettings = Field(default_factory=WhaleSettings)
     anomalies: AnomalySettings = Field(default_factory=AnomalySettings)
     btas: BtasSettings = Field(default_factory=BtasSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
+    auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None
     coingecko_api_key: str | None = None
+
+    @field_validator("auth_secret")
+    @classmethod
+    def long_secret(cls, value: str | None) -> str | None:
+        if value is not None and len(value) < 32:
+            raise ValueError("BTIS_AUTH_SECRET must be at least 32 characters")
+        return value
 
     @property
     def taostats_enabled(self) -> bool:

@@ -64,7 +64,7 @@ def test_routes_use_the_error_document_and_reader_rows() -> None:
             hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             session.connection().exec_driver_sql("DELETE FROM btis.collection_checkpoints")
-            client = TestClient(create_app(lambda: session, close_sessions=False))
+            client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
             blocked = client.get("/v1/market/overview", params={"window": "5m"})
             assert blocked.status_code == 503
             assert blocked.json()["error"]["code"] == "not_ready"

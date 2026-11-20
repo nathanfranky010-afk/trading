@@ -37,7 +37,7 @@ def test_dashboard_states() -> None:
             transaction = connection.begin()
             session = Session(bind=connection)
             session.connection().exec_driver_sql("DELETE FROM btis.collection_checkpoints")
-            client = TestClient(create_app(lambda: session, close_sessions=False))
+            client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
             blocked = client.get("/dashboard")
             assert blocked.status_code == 503
             assert "not_ready" in blocked.text

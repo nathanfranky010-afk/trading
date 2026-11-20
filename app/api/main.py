@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from app.api.service import create_app
+from app.auth.service import Authenticator
 from app.config.loader import load_config
 
-app = create_app(load_config(require_database=False))
+settings = load_config(require_database=False)
+app = create_app(settings, auth=Authenticator.from_settings(settings))

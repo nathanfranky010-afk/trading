@@ -19,28 +19,63 @@ from sqlalchemy.pool import NullPool
 from app.config.loader import load_config, project_root
 from app.config.settings import AnomalySettings
 from app.database.models import DataQualityIssue, MarketAnomaly, SubnetLifecycle
-from app.processing.anomalies import mad_score, percent_change, record_return, volume_ratio, zscore
+from app.processing.anomalies import (
+    mad_score,
+    percent_change,
+    prior_zscore,
+    record_return,
+    score_return,
+    volume_ratio,
+    zscore,
+)
 
 WHEN = datetime(2026, 11, 19, 14, 35, tzinfo=timezone.utc)
 SETTINGS = AnomalySettings()
 
 
+def _baseline() -> list[Decimal]:
+    return [Decimal(1), Decimal(-1)] * 15
+
+
 def _shock() -> list[Decimal]:
-    return [Decimal(1)] * 29 + [Decimal(100)]
+    return _baseline() + [Decimal(100)]
 
 
 def test_scores_follow_the_documented_rules() -> None:
-    assert zscore(_shock(), min_points=30) is not None
-    assert abs(zscore(_shock(), min_points=30)) >= SETTINGS.z_high
+    flat_then_move = [Decimal(1)] * 29 + [Decimal(100)]
+    # The current value sits inside its own window, so |z| cannot exceed sqrt(29).
+    assert abs(zscore(flat_then_move, min_points=30) - Decimal(29).sqrt()) < Decimal("1e-20")
     assert zscore([Decimal(1)] * 30, min_points=30) is None
-    assert zscore(_shock()[:29], min_points=30) is None
-    assert zscore(_shock()[:-1] + [None], min_points=30) is None
+    assert zscore(flat_then_move[:29], min_points=30) is None
+    assert zscore(flat_then_move[:-1] + [None], min_points=30) is None
     assert percent_change(Decimal(15), Decimal(10)) == Decimal("0.5")
     assert percent_change(None, Decimal(10)) is None
     assert volume_ratio(Decimal(10), [Decimal(2), Decimal(4)]) == Decimal(10) / Decimal(3)
     window = [Decimal(point) for point in range(1, 30)] + [Decimal(1000)]
     assert mad_score(window, min_points=30) is not None
     assert mad_score([Decimal(1)] * 10, min_points=30) is None
+
+
+def test_prior_zscore_excludes_the_scored_value_from_its_baseline() -> None:
+    # Prior mean 0, population std 1, so z equals the scored value.
+    assert prior_zscore(_baseline() + [Decimal(5)], min_points=30) == Decimal(5)
+    assert prior_zscore(_baseline() + [Decimal(7)], min_points=30) == Decimal(7) > Decimal(29).sqrt()
+    assert prior_zscore(_baseline() + [Decimal(-2)], min_points=30, min_active=30) == Decimal(-2)
+    assert prior_zscore(_baseline(), min_points=30) is None
+    assert prior_zscore([Decimal(0)] * 30 + [Decimal(1)], min_points=30) is None
+    assert prior_zscore(_baseline()[:-1] + [None, Decimal(5)], min_points=30) is None
+    nine_active = [Decimal(1)] * 9 + [Decimal(0)] * 21
+    assert prior_zscore(nine_active + [Decimal(9)], min_points=30, min_active=10) is None
+    assert prior_zscore(nine_active + [Decimal(9)], min_points=30, min_active=9) is not None
+
+
+def test_a_flat_baseline_opens_no_shock_and_critical_is_reachable() -> None:
+    assert score_return([Decimal(1)] * 30 + [Decimal(100)], SETTINGS) is None
+    shock = score_return(_shock(), SETTINGS)
+    assert shock.observed_value == Decimal(100)
+    assert shock.severity == "critical"
+    assert shock.parameters["baseline"] == "prior"
+    assert shock.parameters["min_active_returns"] == 10
 
 
 def _database_url() -> str:

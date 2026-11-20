@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.btbs_page import render_btbs
@@ -40,6 +40,8 @@ from app.api.btss_read import (
     versions as strategy_versions,
 )
 from app.api import layout
+from app.api.auth_web import install_auth
+from app.auth.service import Authenticator
 from app.api.dashboard import render_dashboard
 from app.api.home import render_home
 from app.database.models import (
@@ -73,8 +75,15 @@ STREAMS = {
 }
 
 
-def create_app(session_factory: Callable[[], Session], *, close_sessions: bool = True) -> FastAPI:
+def create_app(
+    session_factory: Callable[[], Session],
+    *,
+    auth: Authenticator | None,
+    close_sessions: bool = True,
+) -> FastAPI:
+    """`auth=None` turns sign-in off and is meant for the test suite only."""
     app = FastAPI(title="BTAS")
+    install_auth(app, auth, session_factory, close_sessions=close_sessions, pages=True)
 
     def sessions() -> Iterator[Session]:
         session = session_factory()
@@ -279,9 +288,10 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         gate = require(session, consistent, STREAMS["scores"])
         if isinstance(gate, JSONResponse):
             return gate
+        latest = session.scalars(select(func.max(OpportunityScore.as_of_block))).first()
         rows = session.scalars(
             select(OpportunityScore)
-            .where(OpportunityScore.score.is_not(None))
+            .where(OpportunityScore.score.is_not(None), OpportunityScore.as_of_block == latest)
             .order_by(OpportunityScore.rank)
             .limit(limit)
         ).all()
@@ -303,7 +313,13 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         ).first()
         if row is None:
             return error(404, "not_found", f"No score for lifecycle {lifecycle_id}")
-        parts = session.scalars(select(ScoreComponent).where(ScoreComponent.lifecycle_id == lifecycle_id)).all()
+        parts = session.scalars(
+            select(ScoreComponent).where(
+                ScoreComponent.lifecycle_id == lifecycle_id,
+                ScoreComponent.as_of_block == row.as_of_block,
+                ScoreComponent.score_version == row.score_version,
+            )
+        ).all()
         return JSONResponse({"row": _dump(row), "components": [_dump(part) for part in parts], "coverage": _coverage(gate)})
 
     @app.get("/v1/alerts")

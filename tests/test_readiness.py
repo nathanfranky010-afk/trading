@@ -83,7 +83,7 @@ def test_analytics_without_pools_stays_not_ready() -> None:
         session.flush()
         result = publish_analytics(session)
         assert result.streams == ()
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/dashboard")
         assert page.status_code == 503
         assert "not_ready" in page.text
@@ -106,7 +106,7 @@ def test_analytics_publish_makes_the_dashboard_ready() -> None:
         assert overview is not None and overview.last_block == 11
         ingestion = session.get(CollectionCheckpoint, "live_blocks")
         assert ingestion is not None and ingestion.last_block == 11
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/dashboard")
         assert page.status_code == 200
         assert "not_ready" not in page.text
@@ -124,7 +124,7 @@ def test_strategies_without_ingestion_store_nothing() -> None:
     try:
         assert publish_strategies(session, research_registry()) == 0
         assert session.get(StrategyCheckpoint, CONSUMER) is None
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/btss")
         assert page.status_code == 503
         transaction.rollback()
@@ -147,7 +147,7 @@ def test_strategies_publish_blocks_a_missing_history_and_keeps_execution_off() -
         assert all(row.validation_status == "UNVALIDATED" for row in rows)
         assert any(row.action == "HOLD" for row in rows)
         assert any(row.action == "BLOCKED" for row in rows)
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/btss")
         assert page.status_code == 200
         assert "not_ready" not in page.text

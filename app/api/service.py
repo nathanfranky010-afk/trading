@@ -9,7 +9,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
+from app.api.auth_web import install_auth
 from app.api.serialize import decode_cursor, encode_cursor, rao, ratio, utc
+from app.auth.service import Authenticator
 from app.config.settings import Settings
 from app.core.errors import QualityError
 from app.database.models import (
@@ -56,7 +58,8 @@ def bind_address(settings: Settings) -> tuple[str, int]:
     return settings.api.host, settings.api.port
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, auth: Authenticator | None) -> FastAPI:
+    """`auth=None` turns sign-in off and is meant for the test suite only. /health stays public."""
     app = FastAPI(title="BTIS", version="0.1.0", docs_url="/docs", openapi_url="/openapi.json")
     app.state.settings = settings
     app.state.close_sessions = True
@@ -64,6 +67,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_engine(settings.database_url_reader)
         app.state.engine = engine
         app.state.session_factory = lambda: Session(engine)
+
+    def auth_session() -> Session:
+        factory = getattr(app.state, "session_factory", None)
+        if factory is None:
+            raise ApiError(503, "not_ready", "BTIS_DATABASE_URL_READER is not set")
+        return factory()
+
+    install_auth(app, auth, auth_session, pages=False, public=("/health",))
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, exc: ApiError) -> JSONResponse:

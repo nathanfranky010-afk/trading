@@ -51,7 +51,7 @@ def test_backtest_routes_are_read_only() -> None:
         with engine.connect() as connection:
             transaction = connection.begin()
             session = Session(bind=connection)
-            client = TestClient(create_app(lambda: session, close_sessions=False))
+            client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
             empty = client.get("/btbs")
             assert empty.status_code == 200
             assert "No stored runs." in empty.text

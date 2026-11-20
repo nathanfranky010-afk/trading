@@ -6,6 +6,8 @@ import html
 from datetime import datetime, timezone
 from decimal import Decimal
 
+from app.auth.service import CURRENT
+
 RESEARCH_LABEL = "Research signals. Not trading instructions."
 RAO_PER_TAO = Decimal(1_000_000_000)
 
@@ -37,6 +39,8 @@ header .brand{font-weight:700}
 header nav a{color:var(--muted);text-decoration:none;margin-right:1rem;padding:.2rem 0}
 header nav a.active{color:var(--fg);border-bottom:2px solid var(--accent)}
 header .label{margin-left:auto;color:var(--muted);font-size:12px}
+header .label+.label{margin-left:1rem}
+header .label a{color:var(--accent)}
 main{max-width:1200px;margin:0 auto;padding:1.25rem 1.5rem 3rem}
 h1{font-size:20px;margin:0 0 1rem}
 h2{font-size:15px;margin:0 0 .6rem}
@@ -85,15 +89,24 @@ ul.plain li:last-child{border-bottom:0}
 
 
 def page(title: str, body: str, *, active: str) -> str:
+    principal = CURRENT.get()
+    signed_in = principal is not None and principal.via != "disabled"
+    nav = NAV + ((("/admin", "Admin"),) if signed_in and principal.is_admin else ())
     links = "".join(
-        f'<a href="{href}"{_cls("active", href == active)}>{html.escape(name)}</a>' for href, name in NAV
+        f'<a href="{href}"{_cls("active", href == active)}>{html.escape(name)}</a>' for href, name in nav
+    )
+    account = (
+        f'<span class="label">{html.escape(principal.username)} · {html.escape(principal.role)} · '
+        '<a href="/logout">Sign out</a></span>'
+        if signed_in
+        else ""
     )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>{html.escape(title)}</title><style>{STYLE}</style></head><body>"
         f'<header><span class="brand">Bittensor research</span><nav>{links}</nav>'
-        f'<span class="label">{html.escape(RESEARCH_LABEL)}</span></header>'
+        f'<span class="label">{html.escape(RESEARCH_LABEL)}</span>{account}</header>'
         f"<main><h1>{html.escape(title)}</h1>{body}</main></body></html>"
     )
 
@@ -165,6 +178,14 @@ def number(value: int | None) -> str:
     if value is None:
         return withheld()
     return f"{int(value):,}"
+
+
+def decimal(value: Decimal | float | None, places: int = 2, *, signed: bool = True) -> str:
+    """Rounded for reading; the stored value stays in the tooltip."""
+    if value is None:
+        return withheld()
+    sign = "+" if signed else ""
+    return f'<span title="{html.escape(str(value))}">{Decimal(str(value)):{sign},.{places}f}</span>'
 
 
 def badge(value: str, tone: str = "") -> str:

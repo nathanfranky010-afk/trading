@@ -51,7 +51,7 @@ def test_signal_routes_are_read_only() -> None:
                 "strategy_checkpoints",
             ):
                 session.connection().exec_driver_sql(f"DELETE FROM btss.{table}")
-            client = TestClient(create_app(lambda: session, close_sessions=False))
+            client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
             missing = client.get("/v1/signals")
             assert missing.status_code == 503
             assert missing.json()["error"]["code"] == "not_ready"

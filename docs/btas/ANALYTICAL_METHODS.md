@@ -16,7 +16,11 @@ These stay the source of truth. BTAS calls the existing functions.
 | Relative strength | same | NULL when any open AMM lifecycle in the universe was not scanned, or when total net flow is 0 |
 | SMA | `features-spec491-v1` | Mean of the last `length` closes. NULL before warm-up |
 | Simple return | same | Percent change against the previous close |
-| Anomaly z-score and MAD | anomaly settings | NULL below 30 points, on any NULL, or when the scale is 0 |
+| Anomaly z-score and MAD | anomaly settings | z-score of the current return against the previous 30 returns (`prior_zscore`). NULL on a short window, any NULL, a zero scale, or fewer than `min_active_returns` (10) non-zero prior returns |
+| Log return | `btas-regime-v2` | `ln(C_t / C_(t-1))` of 5m spot closes. NULL when either close is missing or not positive |
+| Opportunity score | `btas-score-pctrank-v1` | `SCORING_MODEL.md` and `METHODS_PROPOSAL.md` section 3 |
+| Pearson and Spearman | `btas-correlation-v2` | Simple returns of spot closes aligned by bucket. Windows 24h on 5m, 7d and 30d on 1h. NULL below `max(30, ceil(0.8 * n_expected))` pairs, below `ceil(0.2 * n_expected)` non-zero returns on either side, or at zero variance. The reason is in `evidence` |
+| Regime labels | `btas-regime-v2` | `t = G / (sigma * sqrt(k))` on 24h of 5m log returns, rules in `METHODS_PROPOSAL.md` section 5. `confidence` stays NULL: `t` is a trend statistic, not a probability |
 | Pool reserves | dynamic info | `tao_in`, `alpha_in`, `alpha_out` are reserves and outstanding alpha, not injections. Injections are `*_emission` |
 
 ## Specified by the mission, method still open
@@ -29,10 +33,7 @@ The mission requires these results. The calculation is not approved yet, so no p
 | Realized volatility, momentum beyond flow momentum | No window, annualization, or return definition |
 | Trend, breakout, support and resistance | No explicit method |
 | Flow acceleration baselines and liquidity normalization | Flow momentum and acceleration already exist as differences of `user_net_tao_rao`. A historical baseline and a reserve divisor are not specified |
-| Pearson and Spearman | Input is aligned returns, not price levels. Minimum observations and the missing-pair policy are not chosen |
-| Regime labels | The label set is fixed in `DATA_CONTRACTS.md`. The numeric rules that choose a label are not |
-| Factor scores inside the 0–100 weight formula | The weight table is specified in `SCORING_MODEL.md`. Robust normalization and outlier handling are not |
-| Fundamentals | Only values with a recorded source. No vendor is approved. Taostats has no key |
+| Fundamentals beyond chain emission | The score uses `tao_in_emission_rao` only. No vendor is approved. Taostats has no key |
 
 ## Phase 04 indicators
 

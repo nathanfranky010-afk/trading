@@ -150,7 +150,7 @@ def test_no_ingestion_checkpoint_runs_nothing_and_stays_not_ready() -> None:
     try:
         session = Session(bind=connection)
         assert run_pipeline(session, _settings()) == []
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/dashboard")
         assert page.status_code == 503
         assert "not_ready" in page.text
@@ -311,7 +311,7 @@ def test_failed_module_keeps_its_checkpoint_and_records_the_error(monkeypatch) -
         assert session.get(CollectionCheckpoint, FLOWS) is None
         assert _count(session, CapitalFlow) == 0
         assert latest_status(session, FLOWS) == ("processing_failed", "ValueError: fixture failure")
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/dashboard")
         assert page.status_code == 200
         assert "processing_failed" in page.text
@@ -327,12 +327,14 @@ def test_dashboard_states_and_lifecycle_selection() -> None:
     try:
         session = Session(bind=connection)
         lifecycle = _store(session)
-        client = TestClient(create_app(lambda: session, close_sessions=False))
+        client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         assert client.get("/dashboard").status_code == 503
         run_pipeline(session, _settings(), now=START + timedelta(hours=1))
         page = client.get("/dashboard")
         assert page.status_code == 200
-        assert "method_not_configured" in page.text
+        assert "method_not_configured" not in page.text
+        for stream in ("analytics_regimes", "analytics_correlations", "analytics_scores"):
+            assert latest_status(session, stream)[0] == "insufficient_history"
         assert "insufficient_history" in page.text
         assert "coverage_gap" in page.text
         assert f'<option value="{lifecycle.id}">netuid 901' in page.text

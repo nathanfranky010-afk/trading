@@ -10,6 +10,7 @@ from typing import Callable
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.analytics import derived
 from app.analytics.market import WINDOW_SECONDS
 from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.config.settings import Settings
@@ -47,6 +48,9 @@ CANDLES = "analytics_candles"
 FLOWS = "analytics_flows"
 WHALES = "analytics_whales"
 ANOMALIES = "analytics_anomalies"
+REGIMES = "analytics_regimes"
+CORRELATIONS = "analytics_correlations"
+SCORES = "analytics_scores"
 HEALTH_PREFIX = "btas:"
 STAKE_EVENTS = ("StakeAdded", "StakeRemoved")
 
@@ -95,23 +99,28 @@ def run_pipeline(session: Session, settings: Settings, *, now: datetime | None =
     first = session.scalars(select(Block.block_number).order_by(Block.block_number).limit(1)).first()
     if first is None:
         return []
-    modules: tuple[tuple[str, str | None, Step], ...] = (
-        (TRADES, None, _trades),
-        (CANDLES, TRADES, _candles),
-        (FLOWS, TRADES, _flows),
-        (WHALES, TRADES, _whales),
-        (ANOMALIES, CANDLES, _anomalies),
-    )
+    modules: list[tuple[str, tuple[str, ...], Step]] = [
+        (TRADES, (), _trades),
+        (CANDLES, (TRADES,), _candles),
+        (FLOWS, (TRADES,), _flows),
+        (WHALES, (TRADES,), _whales),
+        (ANOMALIES, (CANDLES,), _anomalies),
+    ]
+    if settings.btas.regime is not None:
+        modules.append((REGIMES, (CANDLES,), _regimes))
+    if settings.btas.correlation is not None:
+        modules.append((CORRELATIONS, (CANDLES,), _correlations))
+    if settings.btas.scoring is not None:
+        modules.append((SCORES, (REGIMES, FLOWS, WHALES, CANDLES), _scores))
     results: dict[str, ModuleResult] = {}
-    for stream, upstream, step in modules:
-        if upstream is None:
-            limit = target
-        else:
-            limit = _last(session, upstream)
+    for stream, upstreams, step in modules:
+        lasts = [_last(session, upstream) for upstream in upstreams]
+        missing = next((upstream for upstream, last in zip(upstreams, lasts) if last is None), None)
+        limit = target if not upstreams else (None if missing else min(lasts))
         if limit is None:
-            prior = results.get(upstream) if upstream else None
+            prior = results.get(missing)
             status = prior.status if prior is not None and prior.status in STATUSES else INSUFFICIENT
-            detail = f"{upstream} has no checkpoint" + ("" if prior is None or prior.detail is None else f": {prior.detail}")
+            detail = f"{missing} has no checkpoint" + ("" if prior is None or prior.detail is None else f": {prior.detail}")
             _health(session, stream, status, None, detail, moment)
             results[stream] = ModuleResult(stream, status, None, 0, detail)
             continue
@@ -378,11 +387,11 @@ def _anomalies(session: Session, settings: Settings, start: int, end: int, previ
             value = percent_change(after.close_price_rao, before.close_price_rao) if adjacent else None
             returns.append((after.bucket_start, value))
         longest = max(longest, len(returns))
-        for index in range(anomaly.min_points - 1, len(returns)):
+        for index in range(anomaly.min_points, len(returns)):
             bucket = returns[index][0]
             if evaluated_until is not None and bucket + width <= evaluated_until:
                 continue
-            window = [value for _, value in returns[index - anomaly.min_points + 1 : index + 1]]
+            window = [value for _, value in returns[index - anomaly.min_points : index + 1]]
             record_return(
                 session,
                 lifecycle_id=lifecycle.id,
@@ -392,9 +401,48 @@ def _anomalies(session: Session, settings: Settings, start: int, end: int, previ
                 opened_at=moment,
             )
             evaluated += 1
-    if longest < anomaly.min_points and previous is None:
-        return Outcome(INSUFFICIENT, 0, f"needs {anomaly.min_points} consecutive 5m returns; longest series has {longest}")
+    needed = anomaly.min_points + 1
+    if longest < needed and previous is None:
+        return Outcome(INSUFFICIENT, 0, f"needs {needed} consecutive 5m returns ({anomaly.min_points} prior plus the scored one); longest series has {longest}")
     return Outcome(PROCESSED, evaluated)
+
+
+def _regimes(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
+    regime = settings.btas.regime
+    closed = _closed_five_minute(session, end, previous)
+    result = derived.regimes(session, regime, derived.aligned_points(closed, regime.every_buckets))
+    if result.evaluated == 0 and previous is None:
+        return Outcome(INSUFFICIENT, 0, _short(session, end, regime.lookback_buckets, regime.lookback))
+    return Outcome(PROCESSED, result.rows)
+
+
+def _correlations(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
+    correlation = settings.btas.correlation
+    closed = _closed_five_minute(session, end, previous)
+    points = {window: derived.aligned_points(closed, every) for window, every in correlation.every_buckets.items()}
+    result = derived.correlations(session, correlation, points)
+    if result.evaluated == 0 and previous is None:
+        shortest = min(correlation.windows, key=lambda window: WINDOW_SECONDS[window])
+        return Outcome(INSUFFICIENT, 0, _short(session, end, WINDOW_SECONDS[shortest] // WINDOW_SECONDS["5m"], shortest))
+    return Outcome(PROCESSED, result.rows)
+
+
+def _scores(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
+    scoring = settings.btas.scoring
+    closed = _closed_five_minute(session, end, previous)
+    result = derived.scores(session, scoring, settings.btas.score_weights_pct, derived.aligned_points(closed, scoring.every_buckets))
+    if result.evaluated == 0 and previous is None:
+        return Outcome(INSUFFICIENT, 0, _short(session, end, scoring.lookback_buckets, scoring.lookback))
+    return Outcome(PROCESSED, result.rows)
+
+
+def _closed_five_minute(session: Session, end: int, previous: int | None) -> list[tuple[datetime, int]]:
+    return [(start, inside[-1].number) for start, inside in _closed_buckets(session, "5m", end, previous)]
+
+
+def _short(session: Session, end: int, buckets: int, label: str) -> str:
+    stored = len(_closed_buckets(session, "5m", end, None))
+    return f"needs {buckets + 1} closed 5m buckets ({label} plus the base bucket) before an as-of bucket; {stored} are stored"
 
 
 def _closed_buckets(

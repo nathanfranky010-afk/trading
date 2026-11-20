@@ -46,7 +46,10 @@ def test_project_config_loads_without_database() -> None:
     assert settings.btas.score_weights_pct["capital_flow"] == 25
     assert sum(settings.btas.score_weights_pct.values()) == 100
     assert settings.btas.quote_sizes_tao == []
-    assert settings.btas.correlation_min_observations is None
+    assert settings.btas.scoring.lookback_buckets == 288
+    assert settings.btas.correlation.windows == {"24h": "5m", "7d": "1h", "30d": "1h"}
+    assert settings.btas.regime.t_trend == Decimal("2.0")
+    assert settings.anomalies.min_active_returns == 10
     assert settings.taostats_enabled is False
 
 

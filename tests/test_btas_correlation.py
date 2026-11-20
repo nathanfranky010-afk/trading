@@ -14,6 +14,7 @@ from sqlalchemy.pool import NullPool
 from app.analytics.correlation import (
     ReturnPoint,
     aligned,
+    bucket_pairs,
     correlation_row,
     pearson,
     regime_row,
@@ -56,12 +57,46 @@ def test_a_missing_return_is_not_zero_and_a_later_block_is_ignored() -> None:
     assert later == aligned(UP, UP, 3)
 
 
-def test_regime_cites_the_missing_rule() -> None:
-    row = regime_row("global", None, 10)
-    assert row.label == "uncertain"
-    assert row.evidence == {"rule": "none_configured"}
-    subnet = regime_row("subnet", 1, 10)
-    assert subnet.lifecycle_id == 1
+def test_known_pearson_and_spearman_values() -> None:
+    pairs = [(Decimal(x), Decimal(y)) for x, y in zip([1, 2, 3, 4, 5], [2, 4, 5, 4, 5])]
+    assert abs(pearson(pairs, 5) - Decimal("0.7745966692")) < Decimal("1e-10")
+    assert abs(spearman(pairs, 5) - Decimal("0.7378647874")) < Decimal("1e-10")
+
+
+def test_gates_record_their_reason() -> None:
+    returns = [(Decimal(i % 3) - 1, Decimal((i * 7) % 5) - 2) for i in range(230)]
+    passed = correlation_row(1, 2, returns, method="spearman", basis="alpha_tao", window="24h", as_of_block=9, min_observations=230, min_active=58)
+    assert passed.coefficient is not None and passed.evidence["reason"] is None
+    short = correlation_row(1, 2, returns[:229], method="spearman", basis="alpha_tao", window="24h", as_of_block=9, min_observations=230, min_active=58)
+    assert short.coefficient is None and short.evidence["reason"] == "below_min_observations"
+    sparse = [(Decimal(1) if i < 57 else Decimal(0), y) for i, (_, y) in enumerate(returns)]
+    inactive = correlation_row(1, 2, sparse, method="pearson", basis="alpha_tao", window="24h", as_of_block=9, min_observations=230, min_active=58)
+    assert inactive.coefficient is None and inactive.evidence["reason"] == "inactive_price"
+    assert inactive.evidence["active_a"] == 57
+    flat = [(Decimal(1), y) for _, y in returns]
+    constant = correlation_row(1, 2, flat, method="pearson", basis="alpha_tao", window="24h", as_of_block=9, min_observations=230, min_active=0)
+    assert constant.coefficient is None and constant.evidence["reason"] == "zero_variance"
+
+
+def test_swapped_inputs_store_the_same_canonical_row() -> None:
+    returns = [(Decimal(1), Decimal(0)), (Decimal(2), Decimal(5)), (Decimal(3), Decimal(4))]
+    forward = correlation_row(3, 8, returns, method="pearson", basis="alpha_tao", window="24h", as_of_block=9, min_observations=3, min_active=3)
+    backward = correlation_row(
+        8, 3, [(y, x) for x, y in returns], method="pearson", basis="alpha_tao", window="24h", as_of_block=9, min_observations=3, min_active=3
+    )
+    assert (forward.lifecycle_a, forward.lifecycle_b) == (backward.lifecycle_a, backward.lifecycle_b) == (3, 8)
+    assert forward.coefficient == backward.coefficient
+    assert forward.evidence == backward.evidence
+    assert forward.evidence["active_b"] == 2 and forward.coefficient is None
+
+
+def test_bucket_pairs_drop_nulls_and_align_by_time() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    start = datetime(2026, 11, 20, tzinfo=timezone.utc)
+    left = {start: Decimal(1), start + timedelta(minutes=5): None, start + timedelta(minutes=10): Decimal(3)}
+    right = {start: Decimal(2), start + timedelta(minutes=5): Decimal(9), start + timedelta(minutes=15): Decimal(4)}
+    assert bucket_pairs(left, right) == [(Decimal(1), Decimal(2))]
 
 
 def test_correlation_and_regime_store_once() -> None:
@@ -94,14 +129,19 @@ def test_correlation_and_regime_store_once() -> None:
             assert row.coefficient == Decimal(1)
             store_correlation(session, row)
             store_correlation(session, row)
-            store_regime(session, regime_row("global", None, 3))
+            regime = regime_row("subnet", first.id, 3, label="sideways", volatility_label=None, evidence={"rule": 6})
+            assert store_regime(session, regime) is True
+            session.flush()
+            again = regime_row("subnet", first.id, 3, label="sideways", volatility_label=None, evidence={"rule": 6})
+            assert store_regime(session, again) is False
             session.flush()
             stored = session.scalars(
                 select(SubnetCorrelation).where(SubnetCorrelation.lifecycle_a == row.lifecycle_a)
             ).all()
-            regimes = session.scalars(select(MarketRegime)).all()
+            regimes = session.scalars(select(MarketRegime).where(MarketRegime.lifecycle_id == first.id)).all()
             assert len(stored) == 1
-            assert regimes[-1].evidence["rule"] == "none_configured"
+            assert stored[0].evidence["reason"] is None
+            assert len(regimes) == 1 and regimes[0].model_version == "btas-regime-v2"
             transaction.rollback()
     finally:
         engine.dispose()

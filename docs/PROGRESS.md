@@ -1,5 +1,27 @@
 # Progress
 
+## BTAS quantitative methods — approved and implemented, 2026-11-20
+
+Approved: scores, correlations, regimes, chain-emission fundamentals, reserve-only liquidity, the correlation `evidence` column, and anomaly fix A plus C. Definitions are in `docs/btas/METHODS_PROPOSAL.md`, which also lists where the implementation adds to the proposal.
+
+- Code: `app/analytics/derived.py` (new passes), `scoring.py` (`btas-score-pctrank-v1`, percentile, gates, regime factor), `correlation.py` (`btas-correlation-v2`, `btas-regime-v2`), `pipeline.py` (streams `analytics_regimes`, `analytics_correlations`, `analytics_scores`), `processing/anomalies.py` (`prior_zscore`), settings and `config/base.yaml` (`btas.scoring`, `btas.correlation`, `btas.regime`, `anomalies.min_active_returns`), dashboard and API views of the latest as-of.
+- Migration `0007_correlation_evidence` adds `subnet_correlations.evidence`. Applied to `btis_test` only.
+- Tests: `tests/test_btas_regime.py` and `tests/test_btas_methods_pipeline.py` are new. The scoring, correlation, anomaly, config, and pipeline tests were extended. The safe suite passes.
+- On `btis_test` the three passes report `insufficient_history` (needs 289 closed 5m buckets, 35 stored) and store no rows. Hand recomputation of published rows waits for a 24-hour collect.
+- Open: the anomaly `min_active_returns = 10` default is an implementation choice. Existing anomaly rows keep the old parameter set. Rows written from now on use the prior baseline.
+
+## Sign-in and VS Code launch — 2026-11-20
+
+Status: done on `btis_test`. Production `btis` is not migrated.
+
+- Migration `0006_auth_schema` adds `auth.users` and `auth.api_tokens`. `btis_test` is at `0006_auth_schema (head)`.
+- Both web apps require sign-in. The research pages use a session cookie. `/v1/*` and the warehouse API also accept per-user bearer tokens. There are two roles, viewer and admin. Admins also get `/docs`, the API explorer, `/admin` (token management), and pass-status detail.
+- `create_app(..., auth=...)` takes a required keyword. `auth=None` turns sign-in off and is used only by the test suite. The new entrypoint is `app.api.research:app`.
+- `app/workers/users.py` (`btis-users`) manages accounts and tokens. `BTIS_AUTH_SECRET` was generated into `.env`.
+- `.vscode/launch.json`, `tasks.json`, and `settings.json` were added. The default build task runs the research pages on port 8766.
+- Tests: `tests/test_auth.py` has 17 tests. The safe suite passes.
+- No account exists yet. Create the first admin with `python -m app.workers.users add <name> --role admin`.
+
 ## BTAS analytics pipeline — 2026-11-20
 
 Status: Phase 02 to 04 code and tests done. `btis_test` was reset and collected for 30 minutes: 152 blocks, 9,544,906 to 9,545,057, spec 492. The analytics pass stored 363 trades, 1,536 candles, 768 flows (60 withheld as NULL), and 5 whale events. Anomalies report `insufficient_history` (longest run is 4 of the 30 five-minute returns needed). Checks against the source rows:
@@ -10,6 +32,32 @@ Status: Phase 02 to 04 code and tests done. `btis_test` was reset and collected 
 - All 640 five-minute spot candles match the pool rows for open, high, low, and close.
 - In all 610 filled five-minute flows, buy TAO equals the summed trades.
 - Every quarantined event is a zero-fee `StakeAdded` inside a stake move, transfer, or swap extrinsic. No documented rule covers that case.
+
+The research UI was restyled the same day. All four pages now share one layout and show values in TAO and UTC. Each section with no data names one of the six data states.
+
+Second collect, 2026-11-20. `btis_test` was reset again and collected for 3 hours: 902 blocks, 9,547,568 to 9,548,469, all spec 492, with spot and fee on all 116,358 pool rows. The analytics pass stored:
+
+- 2,185 trades;
+- 12,288 candles;
+- 6,144 flows;
+- 44 whale events;
+- 12 open z-score anomalies (|z| up to 5.39, all above `z_high` 4). This is the first anomaly output.
+
+All seven passes are current. The same checks held:
+
+- 2,428 stake events = 2,185 trades + 243 quarantined;
+- 0 fee identity breaks in 1,857 alpha trades;
+- 0 spot mismatches;
+- 4,480 of 4,480 spot candles match the pool rows;
+- 4,346 of 4,346 flows match the summed trades.
+
+The quarantined events fall into three groups:
+
+- 216 are the zero-fee `StakeAdded` move case.
+- 24 are `StakeAdded` events inside neuron registration extrinsics on netuid 24. In each, the fee (50,354 on 50,000,762) does not match the rate 33.
+- 3 are zero-fee `StakeRemoved` events outside move extrinsics.
+
+No documented rule covers any of these groups.
 
 - The collector stores `spot_price_rao` from `current_alpha_price_all` and `fee_rate` from `Swap.FeeRate`.
 - `app/analytics/pipeline.py` writes `analytics_trades`, `analytics_candles`, `analytics_flows`, `analytics_whales`, and `analytics_anomalies` from stored rows through the existing `app/processing` functions.

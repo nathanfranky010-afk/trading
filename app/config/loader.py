@@ -19,6 +19,7 @@ _FORBIDDEN_ENV = {
 }
 _FORBIDDEN_YAML = {
     "api_key",
+    "auth_secret",
     "coingecko_api_key",
     "coldkey_password",
     "database_url",
@@ -175,6 +176,9 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
         if not isinstance(raw["chain"], dict):
             raise ConfigError("chain must be a mapping")
         raw["chain"]["allow_fast_blocks"] = fast in {"1", "true", "yes"}
+    auth_secret = env.get("BTIS_AUTH_SECRET", "").strip()
+    if auth_secret:
+        raw["auth_secret"] = auth_secret
     taostats = env.get("TAOSTATS_API_KEY", "").strip()
     coingecko = env.get("COINGECKO_API_KEY", "").strip()
     if taostats:
@@ -187,6 +191,28 @@ def _database_url(value: str, name: str) -> str:
     if not value.startswith(_DATABASE_SCHEMES):
         raise ConfigError(f"{name} must start with postgresql:// or postgresql+psycopg://")
     return value
+
+
+def environment_value(name: str, *, environ: Mapping[str, str] | None = None, env_file: Path | None = None) -> str | None:
+    """One variable from the process environment, else from the env file."""
+    env = dict(os.environ if environ is None else environ)
+    value = env.get(name, "").strip()
+    if value:
+        return value
+    value = _read_env_file(_env_file_path(env_file, env)).get(name, "").strip()
+    return value or None
+
+
+RESEARCH_URL_NAMES = ("BTIS_RESEARCH_DATABASE_URL", "BTIS_TEST_DATABASE_URL")
+
+
+def research_database_url() -> str:
+    """The research pages and btis-users read BTIS_RESEARCH_DATABASE_URL, else BTIS_TEST_DATABASE_URL."""
+    for name in RESEARCH_URL_NAMES:
+        value = environment_value(name)
+        if value:
+            return _database_url(value, name)
+    raise ConfigError(f"set one of {', '.join(RESEARCH_URL_NAMES)} for the research pages")
 
 
 def _require_database(settings: Settings, require_database: bool) -> None:

@@ -31,6 +31,7 @@ dev = ["pytest>=8"]
 btis-analytics = "app.workers.analytics:main"
 btis-backfill = "app.workers.backfill:main"
 btis-live = "app.workers.live:main"
+btis-users = "app.workers.users:main"
 
 [tool.setuptools.packages.find]
 include = ["app*"]

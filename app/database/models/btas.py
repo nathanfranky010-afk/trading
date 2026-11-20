@@ -131,6 +131,7 @@ class SubnetCorrelation(Base):
     observations: Mapped[int | None] = mapped_column(Integer)
     coefficient: Mapped[Decimal | None] = mapped_column(RATIO)
     model_version: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class MarketRegime(Base):

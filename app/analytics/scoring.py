@@ -1,4 +1,5 @@
-"""Weighted research score. Inputs are already 0–100 factor scores. Raw measurements are not scaled here."""
+"""Research score. `btas-score-pctrank-v1` turns raw measurements into 0–100 factor scores by cross-sectional
+mid-rank percentile, then applies the weight identity. METHODS_PROPOSAL.md section 3."""
 
 from __future__ import annotations
 
@@ -8,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.database.models import OpportunityScore, ScoreComponent
 
-SCORE_VERSION = "btas-score-identity-v1"
+IDENTITY_VERSION = "btas-score-identity-v1"
+SCORE_VERSION = "btas-score-pctrank-v1"
 FACTORS = (
     "capital_flow",
     "price_momentum",
@@ -18,6 +20,37 @@ FACTORS = (
     "subnet_fundamentals",
     "market_regime",
 )
+RANKED_FACTORS = FACTORS[:-1]
+# Regime rows labelled uncertain for these reasons are a trend that did not resolve, which scores like any label.
+AMBIGUOUS_REASONS = frozenset({"ambiguous_trend"})
+
+
+def percentiles(values: dict[int, Decimal]) -> dict[int, Decimal]:
+    """`100 * (rank - 1) / (N - 1)` with ascending average ranks for ties. Needs at least two values."""
+    if len(values) < 2:
+        raise ValueError("a percentile needs at least two values")
+    ordered = sorted(values, key=lambda key: (values[key], key))
+    ranks: dict[int, Decimal] = {}
+    start = 0
+    while start < len(ordered):
+        stop = start
+        while stop + 1 < len(ordered) and values[ordered[stop + 1]] == values[ordered[start]]:
+            stop += 1
+        average = Decimal(start + 1 + stop + 1) / 2
+        for index in range(start, stop + 1):
+            ranks[ordered[index]] = average
+        start = stop + 1
+    span = Decimal(len(values) - 1)
+    return {key: Decimal(100) * (rank - 1) / span for key, rank in ranks.items()}
+
+
+def regime_factor(label: str | None, reason: str | None, mapping: dict[str, int]) -> Decimal | None:
+    """Fixed mapping of the subnet regime. Uncertain from missing or stale data stays NULL and excludes the score."""
+    if label is None:
+        return None
+    if label == "uncertain":
+        return Decimal(mapping["ambiguous"]) if reason in AMBIGUOUS_REASONS else None
+    return Decimal(mapping[label])
 
 
 def score_rows(
@@ -27,8 +60,11 @@ def score_rows(
     weights: dict[str, int],
     *,
     market_kind: str,
+    gate: str | None = None,
+    evidence: dict[str, dict] | None = None,
+    version: str = IDENTITY_VERSION,
 ) -> tuple[OpportunityScore, list[ScoreComponent]]:
-    """score = sum(weight_pct × factor_score) / 100. A missing factor excludes the row."""
+    """score = sum(weight_pct × factor_score) / 100. A failed gate or a missing factor excludes the row."""
     missing = [name for name in FACTORS if factors.get(name) is None]
     present = [name for name in FACTORS if name not in missing]
     for name in present:
@@ -39,16 +75,20 @@ def score_rows(
         ScoreComponent(
             lifecycle_id=lifecycle_id,
             as_of_block=as_of_block,
-            score_version=SCORE_VERSION,
+            score_version=version,
             factor=name,
             weight_pct=Decimal(weights[name]),
             factor_score=factors.get(name),
             contribution=None if factors.get(name) is None else Decimal(weights[name]) * factors[name] / Decimal(100),
+            evidence=None if evidence is None else evidence.get(name),
         )
         for name in FACTORS
     ]
     if market_kind != "alpha_amm":
         reason = "not_alpha_amm"
+        total = None
+    elif gate is not None:
+        reason = gate
         total = None
     elif missing:
         reason = "missing:" + ",".join(missing)
@@ -59,7 +99,7 @@ def score_rows(
     row = OpportunityScore(
         lifecycle_id=lifecycle_id,
         as_of_block=as_of_block,
-        score_version=SCORE_VERSION,
+        score_version=version,
         score=total,
         excluded_reason=reason,
         rank=None,
@@ -104,3 +144,4 @@ def store_scores(session: Session, row: OpportunityScore, components: list[Score
         stored.weight_pct = component.weight_pct
         stored.factor_score = component.factor_score
         stored.contribution = component.contribution
+        stored.evidence = component.evidence
