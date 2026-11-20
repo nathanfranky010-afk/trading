@@ -13,6 +13,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from isolation import hide_committed
 from app.analytics.alerts import record_alert
 from app.api.app import create_app
 from app.database.models import CollectionCheckpoint, MarketOverview, OpportunityScore, SubnetLifecycle
@@ -60,6 +61,7 @@ def test_routes_use_the_error_document_and_reader_rows() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             session.connection().exec_driver_sql("DELETE FROM btis.collection_checkpoints")
             client = TestClient(create_app(lambda: session, close_sessions=False))

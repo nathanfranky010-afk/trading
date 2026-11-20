@@ -12,6 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from isolation import hide_committed
 from app.analytics.market import (
     LifecycleView,
     MarketInputs,
@@ -92,6 +93,7 @@ def test_rows_are_stored_once() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             created = []
             for netuid in (200, 201):

@@ -8,68 +8,93 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.api.btbs_read import equity, folds, list_runs, metrics, trades, trials, warnings
-from app.api.btss_read import dump_row, utc_text
+from app.api.btss_read import dump_row
+from app.api.layout import badge, page, table, tao, text, when
 
 
 def render_btbs(session: Session) -> str:
     runs, _nxt = list_runs(session, limit=20, cursor_id=None, started_from=None, started_to=None)
-    parts = [
-        "<p>Stored simulations. Not trading instructions. execution_enabled stays false.</p>",
-    ]
+    parts = ['<p class="note">Stored simulations. Not trading instructions. execution_enabled stays false.</p>']
     if not runs:
-        parts.append("<p>No stored runs.</p>")
+        parts.append('<section><p class="muted">No stored runs.</p></section>')
     for run in runs:
         row = dump_row(run)
-        parts.append(f"<h2>Run {html.escape(str(row['id']))}</h2>")
-        parts.append(f"<p>{html.escape(str(row['fidelity_label']))}. {html.escape(str(row['statement']))}</p>")
-        parts.append("<h3>Equity</h3><ul>")
         points = equity(session, run.id)
-        for point in points:
-            tao = "empty" if point.tao_equity_rao is None else str(point.tao_equity_rao)
-            usd = "empty" if point.usd_equity is None else str(point.usd_equity)
-            parts.append(f"<li>{html.escape(utc_text(point.as_of))}: tao {html.escape(tao)}, usd {html.escape(usd)}</li>")
-        parts.append("</ul>")
-        drop = _drawdown(points)
-        parts.append(f"<p>Drawdown rao {html.escape(drop)}.</p>")
-        parts.append("<h3>Warnings</h3><ul>")
-        for warning in warnings(session, run.id):
-            parts.append(f"<li>{html.escape(warning.code)}: {html.escape(warning.detail)}</li>")
-        parts.append("</ul><h3>Trades</h3><ul>")
-        for trade in trades(session, run.id):
-            parts.append(
-                f"<li>{html.escape(str(trade['action']))} {html.escape(str(trade['status']))} {html.escape(str(trade['rejection_reason']))}</li>"
-            )
-        parts.append("</ul><h3>Metrics</h3><ul>")
-        for metric in metrics(session, run.id):
-            shown = "empty" if metric.value is None or not metric.applicable else str(metric.value)
-            parts.append(f"<li>{html.escape(metric.name)} {html.escape(shown)}</li>")
-        parts.append("</ul><h3>Folds</h3><ul>")
-        for fold in folds(session, run.id):
-            parts.append(f"<li>fold {fold.fold_index} test {fold.test_start_block}</li>")
-        parts.append("</ul><h3>Trials</h3><ul>")
-        for trial in trials(session, run.id):
-            parts.append(f"<li>trial {trial.trial_index} failed {html.escape(str(trial.failed).lower())}</li>")
-        parts.append("</ul>")
-    return (
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTBS</title>"
-        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
-        "<body><h1>BTBS simulations</h1>" + "".join(parts) + "</body></html>"
-    )
+        run_warnings = warnings(session, run.id)
+        run_trades = trades(session, run.id)
+        run_metrics = metrics(session, run.id)
+        run_folds = folds(session, run.id)
+        run_trials = trials(session, run.id)
+        stats = [
+            (tao(_drawdown(points)), "Max drawdown (TAO)"),
+            (str(len(run_trades)), "Orders"),
+            (str(len(run_warnings)), "Warnings"),
+            (str(len(run_folds)), "Folds"),
+            (str(len(run_trials)), "Trials"),
+        ]
+        cells = "".join(f'<div class="stat"><b>{value}</b><span>{label}</span></div>' for value, label in stats)
+        details = [
+            _block(
+                "Metrics",
+                table(
+                    ["Metric", "Value"],
+                    [[html.escape(m.name), text(None if m.value is None or not m.applicable else m.value)] for m in run_metrics],
+                    numeric={1},
+                ),
+            ),
+            _block(
+                "Equity",
+                table(
+                    ["As of", "TAO", "USD"],
+                    [[when(p.as_of), tao(p.tao_equity_rao), text(p.usd_equity)] for p in points],
+                    numeric={1, 2},
+                    scroll=True,
+                ),
+            ),
+            _block(
+                "Orders",
+                table(
+                    ["Action", "Status", "Rejection"],
+                    [[text(t["action"]), text(t["status"]), text(t["rejection_reason"])] for t in run_trades],
+                    scroll=True,
+                ),
+            ),
+            _block(
+                "Warnings",
+                table(["Code", "Detail"], [[badge(w.code, "warn"), html.escape(w.detail)] for w in run_warnings]),
+            ),
+            _block(
+                "Folds and trials",
+                table(["Fold", "Test start block"], [[str(f.fold_index), text(f.test_start_block)] for f in run_folds])
+                + table(["Trial", "Failed"], [[str(t.trial_index), str(t.failed).lower()] for t in run_trials]),
+            ),
+        ]
+        parts.append(
+            f"<section><h2>Run {html.escape(str(row['id']))}</h2>"
+            f'<p class="note">{html.escape(str(row["fidelity_label"]))}. {html.escape(str(row["statement"]))}</p>'
+            f'<div class="summary">{cells}</div>{"".join(details)}</section>'
+        )
+    return page("Simulations", "".join(parts), active="/btbs")
 
 
-def _drawdown(points: list[object]) -> str:
+def _block(title: str, body: str) -> str:
+    empty = '<p class="muted">None.</p>'
+    return f"<details><summary>{html.escape(title)}</summary>{body or empty}</details>"
+
+
+def _drawdown(points: list[object]) -> int | None:
     equities: list[int] = []
     for point in points:
         value = getattr(point, "tao_equity_rao")
         if value is None:
-            return "empty"
+            return None
         equities.append(int(value if not isinstance(value, Decimal) else value))
     if not equities:
-        return "empty"
+        return None
     peak = equities[0]
     worst = 0
     for value in equities:
         if value > peak:
             peak = value
         worst = max(worst, peak - value)
-    return str(worst)
+    return worst

@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import html
-from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.btss_read import checkpoint, history, signals, strategies, utc_text
+from app.api.btss_read import STATUSES, checkpoint, history, signals, strategies
+from app.api.dashboard import _names, _picker
+from app.api.layout import badge, number, page, section, short, state_block, table, tao, text, when
+from app.database.models.btss import StrategySignal, StrategyVersion
+
+ACTION_ORDER = ("BUY", "HOLD", "REDUCE", "SELL", "NO_SIGNAL", "BLOCKED")
+ACTION_TONES = {"BUY": "ok", "SELL": "bad", "REDUCE": "warn", "BLOCKED": "warn"}
 
 
 def render_btss(
@@ -23,7 +30,7 @@ def render_btss(
 ) -> tuple[int, str]:
     current = checkpoint(session)
     if current is None:
-        return 503, _document("<p>not_ready. No strategy checkpoint.</p>")
+        return 503, _document(state_block(503, "not_ready", "No strategy checkpoint."))
     rows, nxt = signals(
         session,
         lifecycle_id=lifecycle_id,
@@ -35,82 +42,132 @@ def render_btss(
         limit=limit,
     )
     registry = strategies(session)
+    owners = {row.id: row.strategy_id for row in session.scalars(select(StrategyVersion))}
+    names = _names(session)
+    filters = {"lifecycle_id": lifecycle_id, "action": action, "strategy": strategy_id, "status": status, "limit": limit}
+    summary = (
+        '<section><div class="summary">'
+        f'<div class="stat"><b>{number(current.watermark_block)}</b><span>Strategy watermark block</span></div>'
+        f'<div class="stat"><b>{when(current.updated_at)}</b><span>Updated</span></div>'
+        f'<div class="stat"><b>{len(registry)}</b><span>Strategies</span></div>'
+        "</div>"
+        '<p class="note">execution_enabled is false on every signal. Scores are not probabilities.</p>'
+        f"{_registry(registry)}</section>"
+    )
     parts = [
-        "<p>Research signals. Not trading instructions. execution_enabled is false.</p>",
-        f"<p>Checkpoint watermark {html.escape(str(current.watermark_block))} at {html.escape(utc_text(current.updated_at))}.</p>",
-        _filters(lifecycle_id, action, strategy_id, status),
-        _registry(registry),
-        _signal_table(session, rows),
+        summary,
+        _filters(session, lifecycle_id, action, strategy_id, status, registry),
+        _chips(session, filters, owners),
+        _signal_table(session, rows, owners, names),
     ]
     if nxt is not None:
-        parts.append(f'<p><a href="/btss?cursor={html.escape(nxt)}">Next page</a></p>')
+        parts.append(f'<p><a href="/btss?{html.escape(_query(filters, cursor=nxt))}">Next page</a></p>')
     return 200, _document("".join(parts))
 
 
-def _filters(lifecycle_id: int | None, action: str | None, strategy_id: str | None, status: str | None) -> str:
+def _filters(
+    session: Session,
+    lifecycle_id: int | None,
+    action: str | None,
+    strategy_id: str | None,
+    status: str | None,
+    registry: list[Any],
+) -> str:
     return (
-        '<form method="get" action="/btss">'
-        f'<label>Lifecycle <input name="lifecycle_id" value="{html.escape(str(lifecycle_id or ""))}"></label>'
-        f'<label>Action <input name="action" value="{html.escape(action or "")}"></label>'
-        f'<label>Strategy <input name="strategy" value="{html.escape(strategy_id or "")}"></label>'
-        f'<label>Status <input name="status" value="{html.escape(status or "")}"></label>'
-        '<button type="submit">Apply filters</button>'
+        '<form class="filters" method="get" action="/btss">'
+        f"<label>Subnet {_picker(session, lifecycle_id)}</label>"
+        f'<label>Action {_select("action", action, ["", *ACTION_ORDER], "Any action")}</label>'
+        f'<label>Strategy {_select("strategy", strategy_id, ["", *(row.id for row in registry)], "Any strategy")}</label>'
+        f'<label>Validation {_select("status", status, ["", *sorted(STATUSES)], "Any")}</label>'
+        '<button type="submit">Apply</button>'
         "</form>"
     )
 
 
+def _select(name: str, chosen: str | None, values: list[str], blank: str) -> str:
+    options = "".join(
+        f'<option value="{html.escape(value)}"{" selected" if value == (chosen or "") else ""}>'
+        f"{html.escape(value or blank)}</option>"
+        for value in values
+    )
+    return f'<select name="{name}">{options}</select>'
+
+
+def _chips(session: Session, filters: dict[str, Any], owners: dict[int, str]) -> str:
+    base = select(func.count()).select_from(StrategySignal)
+    if filters["lifecycle_id"] is not None:
+        base = base.where(StrategySignal.lifecycle_id == filters["lifecycle_id"])
+    if filters["status"] is not None:
+        base = base.where(StrategySignal.validation_status == filters["status"])
+    if filters["strategy"] is not None:
+        base = base.where(StrategySignal.version_id.in_([key for key, owner in owners.items() if owner == filters["strategy"]]))
+    total = session.scalars(base).one()
+    links = [
+        f'<a href="/btss?{html.escape(_query(filters, action=None))}"{_active(filters["action"] is None)}>All {total:,}</a>'
+    ]
+    for action in ACTION_ORDER:
+        count = session.scalars(base.where(StrategySignal.action == action)).one()
+        if count:
+            links.append(
+                f'<a href="/btss?{html.escape(_query(filters, action=action))}"{_active(filters["action"] == action)}>'
+                f"{action} {count:,}</a>"
+            )
+    return f'<div class="chips">{"".join(links)}</div>'
+
+
+def _active(on: bool) -> str:
+    return ' class="active"' if on else ""
+
+
+def _query(filters: dict[str, Any], **changes: Any) -> str:
+    merged = {**filters, **changes}
+    return urlencode({key: value for key, value in merged.items() if value is not None})
+
+
 def _registry(rows: list[Any]) -> str:
     if not rows:
-        return "<h2>Strategies</h2><p>No strategies for this checkpoint.</p>"
-    body = "".join(
-        "<tr>"
-        f"<td>{html.escape(row.id)}</td>"
-        f"<td>{html.escape(row.status)}</td>"
-        f"<td>{html.escape(row.validation_status)}</td>"
-        "</tr>"
-        for row in rows
+        return "<p>No strategies for this checkpoint.</p>"
+    return (
+        f"<details><summary>Strategies ({len(rows)})</summary>"
+        + table(
+            ["Id", "Status", "Validation"],
+            [[html.escape(row.id), html.escape(row.status), html.escape(row.validation_status)] for row in rows],
+        )
+        + "</details>"
     )
-    return "<h2>Strategies</h2><table><tr><th>Id</th><th>Status</th><th>Validation</th></tr>" + body + "</table>"
 
 
-def _signal_table(session: Session, rows: list[Any]) -> str:
+def _signal_table(session: Session, rows: list[Any], owners: dict[int, str], names: dict[int, str]) -> str:
     if not rows:
-        return "<h2>Signals</h2><p>No signals for this filter.</p>"
+        return section("Signals", '<p class="muted">No signals for this filter.</p>')
     body = []
     for row in rows:
         changes = history(session, row.signal_id) or []
-        state = changes[-1].state if changes else "withheld"
+        state = changes[-1].state if changes else None
+        reasons = ", ".join(row.reasons or [])
         body.append(
-            "<tr>"
-            f"<td>{html.escape(row.signal_id)}</td>"
-            f"<td>{html.escape(row.action)}</td>"
-            f"<td>{html.escape(row.validation_status)}</td>"
-            f"<td>{html.escape(state)}</td>"
-            f"<td>{html.escape(utc_text(row.as_of))}</td>"
-            f"<td>{_rao(row.reference_price_rao)}</td>"
-            f"<td>{_rao(row.entry_quote_rao)}</td>"
-            f"<td>{html.escape(str(row.execution_enabled))}</td>"
-            "</tr>"
+            [
+                when(row.as_of),
+                html.escape(names.get(row.lifecycle_id, f"netuid {row.netuid}")),
+                html.escape(owners.get(row.version_id, str(row.version_id))),
+                badge(row.action, ACTION_TONES.get(row.action, "")),
+                text(row.signal_score),
+                html.escape(row.validation_status),
+                text(state),
+                tao(row.reference_price_rao),
+                f'<span class="note">{html.escape(reasons)}</span>' if reasons else "",
+                short(row.signal_id, 4),
+            ]
         )
-    return (
-        "<h2>Signals</h2><table><tr><th>Id</th><th>Action</th><th>Validation</th><th>History</th>"
-        "<th>As of</th><th>Reference price</th><th>Entry quote</th><th>execution_enabled</th></tr>"
-        + "".join(body)
-        + "</table>"
+    return section(
+        "Signals",
+        table(
+            ["As of", "Subnet", "Strategy", "Action", "Score", "Validation", "History", "Reference price (TAO)", "Reasons", "Id"],
+            body,
+            numeric={4, 7},
+        ),
     )
-
-
-def _rao(value: Decimal | None) -> str:
-    if value is None:
-        return "withheld"
-    return html.escape(str(value))
 
 
 def _document(body: str) -> str:
-    return (
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTSS</title>"
-        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
-        "<body><h1>BTSS signals</h1>"
-        + body
-        + "</body></html>"
-    )
+    return page("Signals", body, active="/btss")

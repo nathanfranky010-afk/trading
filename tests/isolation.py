@@ -22,11 +22,27 @@ BLOCK_CHILDREN = (
 )
 
 
-def hide_committed(connection: Connection, *, blocks: bool = False) -> None:
+ANALYTICS = (
+    "market_anomalies",
+    "capital_flows",
+    "market_candles",
+    "whale_events",
+    "market_transactions",
+    "data_quality_issues",
+    "market_overviews",
+    "system_health",
+)
+
+
+def hide_committed(connection: Connection, *, blocks: bool = False, analytics: bool = False) -> None:
     """Move committed lifecycles off the netuids and registrations that tests insert.
 
     `blocks=True` also removes committed chain rows, for tests that rewind above their own heights.
+    `analytics=True` removes committed pass output, for tests that count whole tables.
     """
+    if analytics:
+        for table in ANALYTICS:
+            connection.exec_driver_sql(f"DELETE FROM btis.{table}")
     if blocks:
         for table in BLOCK_CHILDREN:
             connection.exec_driver_sql(f"DELETE FROM btis.{table}")

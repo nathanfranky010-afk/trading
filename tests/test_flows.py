@@ -131,7 +131,7 @@ def test_flow_rows_keep_the_formula_version() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
-            hide_committed(connection)
+            hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             lifecycle = SubnetLifecycle(
                 netuid=1,

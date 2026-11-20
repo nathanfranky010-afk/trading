@@ -142,7 +142,7 @@ def test_classified_rows_round_trip() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
-            hide_committed(connection)
+            hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             session.add(
                 Block(

@@ -69,7 +69,7 @@ def test_overlapping_windows_open_one_row_and_a_null_price_does_not_score() -> N
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
-            hide_committed(connection)
+            hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             lifecycle = SubnetLifecycle(
                 netuid=1,

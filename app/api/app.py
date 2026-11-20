@@ -39,7 +39,9 @@ from app.api.btss_read import (
     strategies as strategy_rows,
     versions as strategy_versions,
 )
+from app.api import layout
 from app.api.dashboard import render_dashboard
+from app.api.home import render_home
 from app.database.models import (
     AnalysisAlert,
     CapitalFlow,
@@ -97,16 +99,8 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         return error(422, "validation", "Request validation failed", {"errors": jsonable_encoder(exc.errors())})
 
     @app.get("/", response_class=HTMLResponse)
-    def home() -> HTMLResponse:
-        return HTMLResponse(
-            "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTIS</title>"
-            "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
-            "<body><h1>Research</h1><ul>"
-            "<li><a href=\"/dashboard\">BTAS dashboard</a></li>"
-            "<li><a href=\"/btss\">BTSS signals</a></li>"
-            "<li><a href=\"/btbs\">BTBS simulations</a></li>"
-            "</ul></body></html>"
-        )
+    def home(session: Session = Depends(sessions)) -> HTMLResponse:
+        return HTMLResponse(render_home(session))
 
     @app.get("/v1/market/overview")
     def overview(
@@ -406,7 +400,7 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
 
     @app.get("/btss", response_class=HTMLResponse)
     def btss_page(
-        lifecycle_id: int | None = None,
+        lifecycle_id: str | None = None,
         action: str | None = None,
         strategy: str | None = None,
         status: str | None = None,
@@ -419,6 +413,14 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
         status = status or None
         if action is not None and action not in ACTIONS:
             return HTMLResponse(_btss_error(400, "invalid_argument", "Action is not a known signal action"), status_code=400)
+        if status is not None and status not in STATUSES:
+            return HTMLResponse(_btss_error(400, "invalid_argument", "Status is not a known validation status"), status_code=400)
+        if lifecycle_id:
+            if not lifecycle_id.isdigit():
+                return HTMLResponse(_btss_error(400, "invalid_argument", "Lifecycle is not an integer"), status_code=400)
+            lifecycle_id = int(lifecycle_id)
+        else:
+            lifecycle_id = None
         parsed = _cursor(cursor)
         if isinstance(parsed, JSONResponse):
             return HTMLResponse(_btss_error(400, "invalid_argument", "Cursor is not readable"), status_code=400)
@@ -574,12 +576,7 @@ def _time(value: str | None) -> datetime | None | JSONResponse:
 
 
 def _btss_error(status: int, code: str, message: str) -> str:
-    del status
-    return (
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTSS</title>"
-        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
-        f"<body><h1>BTSS signals</h1><p>{code}. {message}</p></body></html>"
-    )
+    return layout.page("Signals", layout.state_block(status, code, message), active="/btss")
 
 
 def error(status: int, code: str, message: str, details: dict[str, Any] | None = None) -> JSONResponse:

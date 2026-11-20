@@ -13,6 +13,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from isolation import hide_committed
 from app.config.loader import project_root
 from app.core.redaction import redact
 from app.database.models import SystemHealth
@@ -61,6 +62,7 @@ def test_failed_samples_are_stored() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection, analytics=True)
             session = Session(bind=connection)
             failures = 0
             for offset in range(2):

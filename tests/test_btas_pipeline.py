@@ -66,7 +66,7 @@ def _open():
     engine = create_engine(url, poolclass=NullPool)
     connection = engine.connect()
     transaction = connection.begin()
-    hide_committed(connection)
+    hide_committed(connection, blocks=True, analytics=True)
     return engine, connection, transaction
 
 

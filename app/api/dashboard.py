@@ -3,13 +3,26 @@
 from __future__ import annotations
 
 import html
-from datetime import datetime, timezone
+from datetime import timezone
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import INGESTION, STATUSES as FAILURE_STATES, latest_status
+from app.api.layout import (
+    RESEARCH_LABEL,
+    badge,
+    number,
+    page,
+    section,
+    short,
+    state_block,
+    table,
+    tao,
+    text,
+    when,
+)
 from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.database.models import (
     CapitalFlow,
@@ -27,7 +40,6 @@ from app.database.models import (
     WhaleEvent,
 )
 
-RESEARCH_LABEL = "Research signals. Not trading instructions."
 STREAMS = {
     "overview": "analytics_market_overviews",
     "flows": "analytics_flows",
@@ -39,16 +51,17 @@ STREAMS = {
     "candles": "analytics_candles",
     "anomalies": "analytics_anomalies",
 }
-PASS_STREAMS = (
-    "analytics_market_overviews",
-    "analytics_subnet_analysis",
-    "analytics_trades",
-    "analytics_candles",
-    "analytics_flows",
-    "analytics_whales",
-    "analytics_anomalies",
-)
-
+PASS_STREAMS = {
+    "analytics_market_overviews": "Market overview",
+    "analytics_subnet_analysis": "Subnet analysis",
+    "analytics_trades": "Trades",
+    "analytics_candles": "Candles",
+    "analytics_flows": "Capital flow",
+    "analytics_whales": "Whales",
+    "analytics_anomalies": "Anomalies",
+}
+WINDOWS = ("5m", "15m", "1h", "4h", "24h", "7d", "30d")
+SORTS = {"rank": "Rank", "score": "Score"}
 
 PENDING_METHODS = {
     STREAMS["scores"]: "No approved method turns raw measurements into 0–100 factor scores. No pass computes scores.",
@@ -56,6 +69,13 @@ PENDING_METHODS = {
     STREAMS["correlations"]: "btas.correlation_min_observations is not set. No pass computes correlations.",
     STREAMS["liquidity"]: "Quote sizes are unresolved: quotes.sizes_tao and btas.quote_sizes_tao differ. No pass stores runtime quotes.",
 }
+PENDING_TITLES = {
+    STREAMS["scores"]: "Rankings and score history",
+    STREAMS["regimes"]: "Regimes",
+    STREAMS["correlations"]: "Correlations",
+    STREAMS["liquidity"]: "Liquidity",
+}
+DONE = {"processed", "up_to_date"}
 
 
 def render_dashboard(
@@ -66,47 +86,358 @@ def render_dashboard(
     min_tao_reserve: str | None,
     sort: str,
 ) -> tuple[int, str]:
-    if window not in {"5m", "15m", "1h", "4h", "24h", "7d", "30d"}:
-        return 400, _document(_error_block(400, "invalid_argument", "Unknown window"))
-    if sort not in {"rank", "score"}:
-        return 400, _document(_error_block(400, "invalid_argument", "Unknown sort"))
+    if window not in WINDOWS:
+        return 400, _document(state_block(400, "invalid_argument", "Unknown window"))
+    if sort not in SORTS:
+        return 400, _document(state_block(400, "invalid_argument", "Unknown sort"))
     minimum = _reserve(min_tao_reserve)
     if isinstance(minimum, str):
-        return 400, _document(_error_block(400, "invalid_argument", minimum))
+        return 400, _document(state_block(400, "invalid_argument", minimum))
     selected = _lifecycle(lifecycle_id)
     if isinstance(selected, str):
-        return 400, _document(_error_block(400, "invalid_argument", selected))
+        return 400, _document(state_block(400, "invalid_argument", selected))
     if session.scalars(select(CollectionCheckpoint.stream).where(CollectionCheckpoint.stream.like("analytics_%"))).first() is None:
-        return 503, _document(_error_block(503, "not_ready", "No analytics checkpoint") + _passes(session))
+        return 503, _document(state_block(503, "not_ready", "No analytics checkpoint") + _passes(session))
     if selected is not None and session.get(SubnetLifecycle, selected) is None:
-        return 404, _document(_error_block(404, "not_found", f"Lifecycle {selected} is not stored"))
-    lifecycle_id = selected
-    sections = [
-        _overview(session, window),
-        _rankings(session, sort, minimum),
-        _candles(session, lifecycle_id, window),
-        _volume(session, lifecycle_id, window),
-        _flows(session, lifecycle_id, window),
-        _whales(session),
-        _liquidity(session, lifecycle_id),
-        _correlations(session, window),
-        _regimes(session),
-        _anomalies(session, lifecycle_id),
-        _scores(session, lifecycle_id),
-    ]
-    filters = f"""
-    <form method="get" action="/dashboard">
-      <label>Window <input name="window" value="{html.escape(window)}"></label>
-      <label>Lifecycle {_picker(session, lifecycle_id)}</label>
-      <label>Minimum TAO reserve <input name="min_tao_reserve" value="{html.escape(min_tao_reserve or '')}"></label>
-      <button type="submit">Apply filters</button>
-    </form>
-    <nav>
-      <a href="/dashboard?window={html.escape(window)}&sort=rank">Sort by rank</a>
-      <a href="/dashboard?window={html.escape(window)}&sort=score">Sort by score</a>
-    </nav>
-    """
-    return 200, _document(filters + _passes(session) + "".join(sections))
+        return 404, _document(state_block(404, "not_found", f"Lifecycle {selected} is not stored"))
+    names = _names(session)
+    view = _View(session, names, window)
+    if selected is None:
+        sections = [
+            view.overview(),
+            view.flows(None),
+            view.whales(None),
+            view.anomalies(None),
+            view.rankings(sort, minimum),
+            view.correlations(),
+            view.regimes(),
+            section(
+                "Subnet detail",
+                "<p>Select a lifecycle. Candles, executed trades, liquidity and score history are per subnet.</p>",
+            ),
+        ]
+    else:
+        sections = [
+            _subnet_card(session, selected, names),
+            '<div class="grid">' + view.spot(selected) + view.executed(selected) + "</div>",
+            view.flows(selected),
+            view.whales(selected),
+            view.anomalies(selected),
+            view.liquidity(selected),
+            view.score_history(selected),
+        ]
+    body = _filters(session, window, selected, min_tao_reserve, sort) + _passes(session) + "".join(sections) + view.pending()
+    return 200, _document(body)
+
+
+class _View:
+    """Section builders. Sections whose method is not configured are collected into one box."""
+
+    def __init__(self, session: Session, names: dict[int, str], window: str) -> None:
+        self.session = session
+        self.names = names
+        self.window = window
+        self.waiting: list[str] = []
+
+    def _gate(self, title: str, stream: str) -> tuple[bool, str]:
+        session = self.session
+        if session.get(CollectionCheckpoint, stream) is not None:
+            return True, ""
+        if stream in PENDING_METHODS:
+            if stream not in self.waiting:
+                self.waiting.append(stream)
+            return False, ""
+        state = latest_status(session, stream)
+        if state is not None and state[0] in FAILURE_STATES:
+            return False, section(title, state_block(409, state[0], f"{stream}: {state[1] or 'no detail'}"))
+        return False, section(
+            title, state_block(409, "coverage_gap", f"No checkpoint for {stream}. No analytics pass has stored this dataset.")
+        )
+
+    def subnet(self, lifecycle_id: int) -> str:
+        return html.escape(self.names.get(lifecycle_id, f"lifecycle {lifecycle_id}"))
+
+    def overview(self) -> str:
+        ready, blocked = self._gate("Market overview", STREAMS["overview"])
+        if not ready:
+            return blocked
+        rows = self.session.scalars(
+            select(MarketOverview).where(MarketOverview.window == self.window).order_by(MarketOverview.bucket_start.desc()).limit(12)
+        ).all()
+        if not rows:
+            return section("Market overview", _empty(STREAMS["overview"]))
+        return section(
+            "Market overview",
+            table(
+                ["UTC bucket", "As-of block", "Liquidity (TAO)", "State"],
+                [[when(row.bucket_start), number(row.as_of_block), tao(row.liquidity_tao_rao), "observed" if row.observed else "withheld"] for row in rows],
+                numeric={1, 2},
+            ),
+            "Total TAO reserve across subnets, by bucket.",
+        )
+
+    def rankings(self, sort: str, minimum: Decimal | None) -> str:
+        ready, blocked = self._gate("Rankings", STREAMS["scores"])
+        if not ready:
+            return blocked
+        order = OpportunityScore.rank if sort == "rank" else OpportunityScore.score.desc()
+        rows = self.session.scalars(
+            select(OpportunityScore).where(OpportunityScore.score.is_not(None)).order_by(order).limit(100)
+        ).all()
+        kept = []
+        held = 0
+        for row in rows:
+            lifecycle = self.session.get(SubnetLifecycle, row.lifecycle_id)
+            if lifecycle is None or lifecycle.market_kind != "alpha_amm":
+                continue
+            reserve = _latest_reserve(self.session, row.lifecycle_id)
+            if minimum is not None and (reserve is None or reserve < minimum):
+                held += 1
+                continue
+            kept.append((row, reserve))
+        note = f"<p class=\"note\">Withheld by the reserve filter: {held}.</p>"
+        if not kept:
+            return section("Rankings", _empty(STREAMS["scores"]) + note)
+        return section(
+            "Rankings",
+            note
+            + table(
+                ["Rank", "Subnet", "Score", "As-of block", "Reserve (TAO)"],
+                [[text(row.rank), self.subnet(row.lifecycle_id), text(row.score), number(row.as_of_block), tao(reserve)] for row, reserve in kept],
+                numeric={0, 2, 3, 4},
+                scroll=True,
+            ),
+            "Root is excluded. Score is 0–100.",
+        )
+
+    def spot(self, lifecycle_id: int) -> str:
+        ready, blocked = self._gate("Spot price", STREAMS["candles"])
+        if not ready:
+            return blocked
+        rows = _candle_rows(self.session, lifecycle_id, self.window, "spot_state")
+        body = table(
+            ["UTC bucket", "Open", "High", "Low", "Close"],
+            [[when(row.bucket_start), tao(row.open_price_rao), tao(row.high_price_rao), tao(row.low_price_rao), tao(row.close_price_rao)] for row in rows],
+            numeric={1, 2, 3, 4},
+            scroll=True,
+        )
+        return section("Spot price", body or _empty(STREAMS["candles"]), "TAO per alpha from stored pool state.")
+
+    def executed(self, lifecycle_id: int) -> str:
+        ready, blocked = self._gate("Executed trades", STREAMS["candles"])
+        if not ready:
+            return blocked
+        rows = _candle_rows(self.session, lifecycle_id, self.window, "executed_trade")
+        body = table(
+            ["UTC bucket", "Buy (TAO)", "Sell (TAO)", "Trades"],
+            [[when(row.bucket_start), tao(row.buy_tao_rao), tao(row.sell_tao_rao), text(row.trade_count)] for row in rows],
+            numeric={1, 2, 3},
+            scroll=True,
+        )
+        return section("Executed trades", body or _empty(STREAMS["candles"]), "Classified user buys and sells.")
+
+    def flows(self, lifecycle_id: int | None) -> str:
+        ready, blocked = self._gate("Capital flow", STREAMS["flows"])
+        if not ready:
+            return blocked
+        session = self.session
+        columns = ["Buy (TAO)", "Sell (TAO)", "Net (TAO)"]
+        if lifecycle_id is not None:
+            rows = _flow_rows(session, lifecycle_id, self.window)
+            if not rows:
+                return section("Capital flow", _empty(STREAMS["flows"]))
+            return section(
+                "Capital flow",
+                table(
+                    ["UTC bucket", *columns],
+                    [[when(row.bucket_start), tao(row.user_buy_tao_rao), tao(row.user_sell_tao_rao), tao(row.user_net_tao_rao)] for row in rows],
+                    numeric={1, 2, 3},
+                    scroll=True,
+                ),
+                "User TAO in and out of this subnet. A withheld bucket had a quarantined event or partial coverage.",
+            )
+        latest = session.scalars(select(func.max(CapitalFlow.bucket_start)).where(CapitalFlow.interval == self.window)).one()
+        if latest is None:
+            return section("Capital flow", _empty(STREAMS["flows"]))
+        bucket = select(CapitalFlow).where(CapitalFlow.interval == self.window, CapitalFlow.bucket_start == latest)
+        rows = session.scalars(
+            bucket.where(CapitalFlow.user_net_tao_rao != 0).order_by(func.abs(CapitalFlow.user_net_tao_rao).desc()).limit(15)
+        ).all()
+        held = len(session.scalars(bucket.where(CapitalFlow.user_net_tao_rao.is_(None))).all())
+        quiet = len(session.scalars(bucket.where(CapitalFlow.user_net_tao_rao == 0)).all())
+        return section(
+            "Capital flow",
+            table(
+                ["Subnet", *columns],
+                [[self.subnet(row.lifecycle_id), tao(row.user_buy_tao_rao), tao(row.user_sell_tao_rao), tao(row.user_net_tao_rao)] for row in rows],
+                numeric={1, 2, 3},
+            )
+            or _empty(STREAMS["flows"]),
+            f"Largest net user moves in the latest closed {self.window} bucket, {latest.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC. "
+            f"Subnets with zero net: {quiet}. Withheld: {held}.",
+        )
+
+    def whales(self, lifecycle_id: int | None) -> str:
+        ready, blocked = self._gate("Whales", STREAMS["whales"])
+        if not ready:
+            return blocked
+        query = select(WhaleEvent).order_by(WhaleEvent.block_number.desc()).limit(50)
+        if lifecycle_id is not None:
+            query = query.where(WhaleEvent.lifecycle_id == lifecycle_id)
+        rows = self.session.scalars(query).all()
+        if not rows:
+            return section("Whales", _empty(STREAMS["whales"]))
+        return section(
+            "Whales",
+            table(
+                ["UTC time", "Subnet", "Type", "Wallet", "Value (TAO)", "Threshold"],
+                [
+                    [
+                        when(row.event_time),
+                        '<span class="muted" title="Balance transfers have no subnet">—</span>'
+                        if row.lifecycle_id is None
+                        else self.subnet(row.lifecycle_id),
+                        badge(row.event_type.replace("_", " "), "warn" if row.severity == "high" else ""),
+                        short(row.wallet),
+                        tao(row.value_tao_rao),
+                        f"{html.escape(row.threshold_name)} ≥ {text(row.threshold_value)}",
+                    ]
+                    for row in rows
+                ],
+                numeric={4},
+                scroll=True,
+            ),
+        )
+
+    def liquidity(self, lifecycle_id: int) -> str:
+        ready, blocked = self._gate("Liquidity", STREAMS["liquidity"])
+        if not ready:
+            return blocked
+        rows = self.session.scalars(
+            select(LiquidityEstimate).where(LiquidityEstimate.lifecycle_id == lifecycle_id).order_by(LiquidityEstimate.block_number.desc()).limit(50)
+        ).all()
+        if not rows:
+            return section("Liquidity", _empty(STREAMS["liquidity"]))
+        return section(
+            "Liquidity",
+            table(
+                ["Block", "UTC quoted", "Direction", "Size (TAO)", "Impact"],
+                [[number(row.block_number), when(row.quoted_at), text(row.direction), tao(row.size_rao), text(row.price_impact)] for row in rows],
+                numeric={0, 3, 4},
+                scroll=True,
+            ),
+            "Impact uses the runtime quote.",
+        )
+
+    def correlations(self) -> str:
+        ready, blocked = self._gate("Correlations", STREAMS["correlations"])
+        if not ready:
+            return blocked
+        rows = self.session.scalars(
+            select(SubnetCorrelation).where(SubnetCorrelation.window == self.window).order_by(SubnetCorrelation.as_of_block.desc()).limit(50)
+        ).all()
+        if not rows:
+            return section("Correlations", _empty(STREAMS["correlations"]))
+        return section(
+            "Correlations",
+            table(
+                ["As-of block", "Pair", "Method", "Coefficient"],
+                [[number(row.as_of_block), f"{self.subnet(row.lifecycle_a)} / {self.subnet(row.lifecycle_b)}", text(row.method), text(row.coefficient)] for row in rows],
+                numeric={0, 3},
+                scroll=True,
+            ),
+        )
+
+    def regimes(self) -> str:
+        ready, blocked = self._gate("Regimes", STREAMS["regimes"])
+        if not ready:
+            return blocked
+        rows = self.session.scalars(select(MarketRegime).order_by(MarketRegime.as_of_block.desc()).limit(20)).all()
+        if not rows:
+            return section("Regimes", _empty(STREAMS["regimes"]))
+        return section(
+            "Regimes",
+            table(
+                ["As-of block", "Scope", "Label", "Evidence"],
+                [[number(row.as_of_block), text(row.scope), text(row.label), text(row.evidence)] for row in rows],
+                numeric={0},
+            ),
+        )
+
+    def anomalies(self, lifecycle_id: int | None) -> str:
+        label = f'<p class="note">{RESEARCH_LABEL}</p>'
+        ready, blocked = self._gate("Anomalies", STREAMS["anomalies"])
+        if not ready:
+            return blocked
+        query = select(MarketAnomaly).order_by(MarketAnomaly.bucket_start.desc()).limit(50)
+        if lifecycle_id is not None:
+            query = query.where(MarketAnomaly.lifecycle_id == lifecycle_id)
+        rows = self.session.scalars(query).all()
+        if not rows:
+            return section("Anomalies", label + _empty(STREAMS["anomalies"]))
+        return section(
+            "Anomalies",
+            label
+            + table(
+                ["UTC bucket", "Subnet", "Method", "Observed", "State"],
+                [[when(row.bucket_start), self.subnet(row.lifecycle_id), text(row.method), text(row.observed_value), text(row.status)] for row in rows],
+                numeric={3},
+                scroll=True,
+            ),
+        )
+
+    def score_history(self, lifecycle_id: int) -> str:
+        ready, blocked = self._gate("Score history", STREAMS["scores"])
+        if not ready:
+            return blocked
+        rows = self.session.scalars(
+            select(OpportunityScore).where(OpportunityScore.lifecycle_id == lifecycle_id).order_by(OpportunityScore.as_of_block.desc())
+        ).all()
+        if not rows:
+            return section("Score history", _empty(STREAMS["scores"]))
+        return section(
+            "Score history",
+            table(
+                ["As-of block", "Score", "Exclusion"],
+                [[number(row.as_of_block), text(row.score), text(row.excluded_reason)] for row in rows],
+                numeric={0, 1},
+                scroll=True,
+            ),
+        )
+
+    def pending(self) -> str:
+        if not self.waiting:
+            return ""
+        items = "".join(
+            f"<li><b>{html.escape(PENDING_TITLES[stream])}</b> "
+            f'<span data-status="409">{badge("method_not_configured")}</span>'
+            f'<div class="note">{html.escape(PENDING_METHODS[stream])}</div></li>'
+            for stream in self.waiting
+        )
+        return section(
+            "Waiting on approved methods",
+            f'<ul class="plain">{items}</ul>',
+            "These sections stay empty until their method is approved in the docs.",
+        )
+
+
+def _filters(session: Session, window: str, selected: int | None, minimum: str | None, sort: str) -> str:
+    windows = "".join(
+        f'<option value="{value}"{" selected" if value == window else ""}>{value}</option>' for value in WINDOWS
+    )
+    sorts = "".join(
+        f'<option value="{value}"{" selected" if value == sort else ""}>{label}</option>' for value, label in SORTS.items()
+    )
+    return (
+        '<form class="filters" method="get" action="/dashboard">'
+        f'<label>Subnet {_picker(session, selected)}</label>'
+        f'<label>Window <select name="window">{windows}</select></label>'
+        f'<label>Minimum reserve (TAO) <input name="min_tao_reserve" inputmode="decimal" size="10" '
+        f'placeholder="any" value="{html.escape(minimum or "")}"></label>'
+        f'<label>Rank by <select name="sort">{sorts}</select></label>'
+        '<button type="submit">Apply</button>'
+        "</form>"
+    )
 
 
 def _lifecycle(value: int | str | None) -> int | str | None:
@@ -123,283 +454,104 @@ def _lifecycle(value: int | str | None) -> int | str | None:
     return parsed
 
 
+def _names(session: Session) -> dict[int, str]:
+    subnets = {row.netuid: row.name for row in session.scalars(select(Subnet))}
+    names = {}
+    for row in session.scalars(select(SubnetLifecycle)):
+        label = f"netuid {row.netuid}"
+        if row.market_kind == "root":
+            label += " · root"
+        elif subnets.get(row.netuid):
+            label += f" · {subnets[row.netuid]}"
+        names[row.id] = label
+    return names
+
+
 def _picker(session: Session, selected: int | None) -> str:
     rows = session.scalars(
-        select(SubnetLifecycle)
-        .where(SubnetLifecycle.ended_block.is_(None))
-        .order_by(SubnetLifecycle.netuid)
+        select(SubnetLifecycle).where(SubnetLifecycle.ended_block.is_(None)).order_by(SubnetLifecycle.netuid)
     ).all()
-    names = {row.netuid: row.name for row in session.scalars(select(Subnet))}
-    options = ['<option value="">All lifecycles</option>']
+    names = _names(session)
+    options = ['<option value="">All subnets</option>']
     for row in rows:
-        label = f"netuid {row.netuid}"
-        if names.get(row.netuid):
-            label += f" {names[row.netuid]}"
-        label += f" (lifecycle {row.id}, {row.market_kind})"
         chosen = " selected" if row.id == selected else ""
-        options.append(f'<option value="{row.id}"{chosen}>{html.escape(label)}</option>')
+        options.append(
+            f'<option value="{row.id}"{chosen}>{html.escape(names[row.id])}</option>'
+        )
     return '<select name="lifecycle_id">' + "".join(options) + "</select>"
 
 
 def _passes(session: Session) -> str:
-    """One row per pass: its checkpoint and its last recorded state."""
+    """Headline numbers, then one row per pass with its checkpoint and last recorded state."""
     ingestion = session.get(CollectionCheckpoint, INGESTION)
     notes = []
+    attention = False
     if ingestion is None or ingestion.last_block is None:
-        notes.append("<p>Data not yet collected: no live_blocks checkpoint.</p>")
+        notes.append(state_block(503, "not_ready", "Data not yet collected: no live_blocks checkpoint."))
+        attention = True
     elif ingestion.spec_version is not None and ingestion.spec_version not in SUPPORTED_SPECS:
         notes.append(
-            _error_block(409, "unsupported_runtime", f"Ingestion spec {ingestion.spec_version} is not in {sorted(SUPPORTED_SPECS)}")
+            state_block(409, "unsupported_runtime", f"Ingestion spec {ingestion.spec_version} is not in {sorted(SUPPORTED_SPECS)}")
         )
+        attention = True
     rows = []
-    for stream in PASS_STREAMS:
+    current = 0
+    for stream, title in PASS_STREAMS.items():
         checkpoint = session.get(CollectionCheckpoint, stream)
         state = latest_status(session, stream)
+        code = None if state is None else state[0]
+        if code is None and checkpoint is not None:
+            code = "stored"
+        if code in DONE or code == "stored":
+            current += 1
+        if code in {"processing_failed", "unsupported_runtime"}:
+            attention = True
+        tone = "ok" if code in DONE or code == "stored" else "bad" if code in {"processing_failed", "unsupported_runtime"} else "warn" if code else ""
         rows.append(
             [
-                stream,
-                "none" if checkpoint is None else checkpoint.last_block,
-                "not run" if state is None else state[0],
-                "" if state is None or state[1] is None else state[1],
+                f"{html.escape(title)}<div class=\"note\">{html.escape(stream)}</div>",
+                "none" if checkpoint is None else number(checkpoint.last_block),
+                badge(code or "not run", tone),
+                "" if state is None or state[1] is None else html.escape(state[1]),
             ]
         )
-    return _section(
-        "Pass status",
-        "".join(notes) + _table(["Dataset", "Checkpoint block", "Last pass", "Detail"], rows),
+    block = "—" if ingestion is None or ingestion.last_block is None else number(ingestion.last_block)
+    spec = "—" if ingestion is None or ingestion.spec_version is None else html.escape(str(ingestion.spec_version))
+    summary = (
+        '<div class="summary">'
+        f'<div class="stat"><b>{block}</b><span>Latest collected block</span></div>'
+        f'<div class="stat"><b>{spec}</b><span>Runtime spec</span></div>'
+        f'<div class="stat"><b>{current} / {len(PASS_STREAMS)}</b><span>Passes current</span></div>'
+        "</div>"
     )
-
-
-def _overview(session: Session, window: str) -> str:
-    gate = _gate(session, STREAMS["overview"])
-    if gate is not None:
-        return _section("Overview", gate)
-    rows = session.scalars(
-        select(MarketOverview).where(MarketOverview.window == window).order_by(MarketOverview.bucket_start.desc()).limit(20)
-    ).all()
-    if not rows:
-        return _section("Overview", _empty(STREAMS["overview"]))
-    body = "".join(
-        "<tr>"
-        f"<td>{_text(row.bucket_start)}</td>"
-        f"<td>{row.as_of_block}</td>"
-        f"<td>{_rao(row.liquidity_tao_rao)}</td>"
-        f"<td>{'observed' if row.observed else 'withheld'}</td>"
-        "</tr>"
-        for row in rows
+    details = (
+        f'<details{" open" if attention else ""}><summary>Pass status</summary>'
+        + table(["Dataset", "Checkpoint block", "Last pass", "Detail"], rows, numeric={1})
+        + "</details>"
     )
-    return _section(
-        "Overview",
-        "<p>Unit: TAO reserve in rao. Time: UTC bucket start.</p>"
-        "<table><tr><th>UTC bucket</th><th>As-of block</th><th>Liquidity rao</th><th>State</th></tr>"
-        f"{body}</table>",
-    )
+    return f"<section>{summary}{''.join(notes)}{details}</section>"
 
 
-def _rankings(session: Session, sort: str, minimum: Decimal | None) -> str:
-    gate = _gate(session, STREAMS["scores"])
-    if gate is not None:
-        return _section("Rankings", gate)
-    order = OpportunityScore.rank if sort == "rank" else OpportunityScore.score.desc()
-    rows = session.scalars(
-        select(OpportunityScore).where(OpportunityScore.score.is_not(None)).order_by(order).limit(100)
-    ).all()
-    kept = []
-    withheld = 0
-    for row in rows:
-        lifecycle = session.get(SubnetLifecycle, row.lifecycle_id)
-        if lifecycle is None or lifecycle.market_kind != "alpha_amm":
-            continue
-        reserve = _latest_reserve(session, row.lifecycle_id)
-        if minimum is not None and (reserve is None or reserve < minimum):
-            withheld += 1
-            continue
-        kept.append((row, reserve))
-    if not kept:
-        return _section("Rankings", _empty(STREAMS["scores"]) + f"<p>Withheld by the reserve filter: {withheld}.</p>")
-    body = "".join(
-        "<tr>"
-        f"<td>{row.rank}</td><td>{row.lifecycle_id}</td><td>{row.score}</td>"
-        f"<td>{row.as_of_block}</td><td>{_rao(reserve)}</td><td>observed</td>"
-        "</tr>"
-        for row, reserve in kept
-    )
-    return _section(
-        "Rankings",
-        "<p>Root is excluded. Unit: score is 0–100. Reserve is rao.</p>"
-        f"<p>Withheld by the reserve filter: {withheld}.</p>"
-        "<table><tr><th>Rank</th><th>Lifecycle</th><th>Score</th><th>As-of block</th><th>Reserve rao</th><th>State</th></tr>"
-        f"{body}</table>",
-    )
-
-
-def _candles(session: Session, lifecycle_id: int | None, window: str) -> str:
-    if lifecycle_id is None:
-        return _section("Candles", "<p>Select a lifecycle. Spot and execution stay separate.</p>")
-    gate = _gate(session, STREAMS["candles"])
-    if gate is not None:
-        return _section("Candles", gate)
-    spot = _candle_rows(session, lifecycle_id, window, "spot_state")
-    traded = _candle_rows(session, lifecycle_id, window, "executed_trade")
-    spot_table = _table(
-        ["UTC bucket", "Open rao", "High rao", "Low rao", "Close rao"],
-        [[_text(row.bucket_start), _rao(row.open_price_rao), _rao(row.high_price_rao), _rao(row.low_price_rao), _rao(row.close_price_rao)] for row in spot],
-    )
-    trade_table = _table(
-        ["UTC bucket", "Buy rao", "Sell rao", "Trade count"],
-        [[_text(row.bucket_start), _rao(row.buy_tao_rao), _rao(row.sell_tao_rao), _text(row.trade_count)] for row in traded],
-    )
-    return _section("Candles", f"<h3>Spot</h3>{spot_table or _empty(STREAMS['candles'])}<h3>Executed trades</h3>{trade_table or _empty(STREAMS['candles'])}")
-
-
-def _volume(session: Session, lifecycle_id: int | None, window: str) -> str:
-    if lifecycle_id is None:
-        return _section("Executed volume", "<p>Select a lifecycle.</p>")
-    gate = _gate(session, STREAMS["flows"])
-    if gate is not None:
-        return _section("Executed volume", gate)
-    rows = _flow_rows(session, lifecycle_id, window)
-    if not rows:
-        return _section("Executed volume", _empty(STREAMS["flows"]))
-    return _section(
-        "Executed volume",
-        "<p>Unit: rao from classified user buy and user sell.</p>"
-        + _table(
-            ["UTC bucket", "As-of from bucket", "User buy rao", "User sell rao", "State"],
-            [[_text(row.bucket_start), "withheld" if row.user_buy_tao_rao is None else "observed", _rao(row.user_buy_tao_rao), _rao(row.user_sell_tao_rao), "observed"] for row in rows],
-        ),
-    )
-
-
-def _flows(session: Session, lifecycle_id: int | None, window: str) -> str:
-    gate = _gate(session, STREAMS["flows"])
-    if gate is not None:
-        return _section("Capital flow", gate)
-    query = select(CapitalFlow).where(CapitalFlow.interval == window).order_by(CapitalFlow.bucket_start.desc()).limit(100)
-    if lifecycle_id is not None:
-        query = query.where(CapitalFlow.lifecycle_id == lifecycle_id)
-    rows = session.scalars(query).all()
-    if not rows:
-        return _section("Capital flow", _empty(STREAMS["flows"]))
-    return _section(
-        "Capital flow",
-        "<p>Unit: user net TAO in rao. A missing cell is withheld.</p>"
-        + _table(
-            ["Lifecycle", "UTC bucket", "User net rao", "State"],
-            [[_text(row.lifecycle_id), _text(row.bucket_start), _rao(row.user_net_tao_rao), "withheld" if row.user_net_tao_rao is None else "observed"] for row in rows],
-        ),
-    )
-
-
-def _whales(session: Session) -> str:
-    gate = _gate(session, STREAMS["whales"])
-    if gate is not None:
-        return _section("Whales", gate)
-    rows = session.scalars(select(WhaleEvent).order_by(WhaleEvent.block_number.desc()).limit(50)).all()
-    if not rows:
-        return _section("Whales", _empty(STREAMS["whales"]))
-    return _section(
-        "Whales",
-        _table(
-            ["Block", "UTC time", "Type", "Threshold", "Value", "TAO rao"],
-            [[_text(row.block_number), _text(row.event_time), row.event_type, row.threshold_name, _text(row.threshold_value), _rao(row.tao_rao)] for row in rows],
-        ),
-    )
-
-
-def _liquidity(session: Session, lifecycle_id: int | None) -> str:
-    if lifecycle_id is None:
-        return _section("Liquidity", "<p>Select a lifecycle.</p>")
-    gate = _gate(session, STREAMS["liquidity"])
-    if gate is not None:
-        return _section("Liquidity", gate)
-    rows = session.scalars(
-        select(LiquidityEstimate).where(LiquidityEstimate.lifecycle_id == lifecycle_id).order_by(LiquidityEstimate.block_number.desc()).limit(50)
-    ).all()
-    if not rows:
-        return _section("Liquidity", _empty(STREAMS["liquidity"]))
-    return _section(
-        "Liquidity",
-        "<p>Impact uses the runtime quote. Unit: rao and ratio.</p>"
-        + _table(
-            ["Block", "UTC quoted", "Direction", "Size rao", "Impact", "State"],
-            [[_text(row.block_number), _text(row.quoted_at), row.direction, _rao(row.size_rao), _text(row.price_impact), "withheld" if row.price_impact is None else "observed"] for row in rows],
-        ),
-    )
-
-
-def _correlations(session: Session, window: str) -> str:
-    gate = _gate(session, STREAMS["correlations"])
-    if gate is not None:
-        return _section("Correlations", gate)
-    rows = session.scalars(
-        select(SubnetCorrelation).where(SubnetCorrelation.window == window).order_by(SubnetCorrelation.as_of_block.desc()).limit(50)
-    ).all()
-    if not rows:
-        return _section("Correlations", _empty(STREAMS["correlations"]))
-    return _section(
-        "Correlations",
-        _table(
-            ["As-of block", "Pair", "Method", "Coefficient", "State"],
-            [[_text(row.as_of_block), f"{row.lifecycle_a},{row.lifecycle_b}", row.method, _text(row.coefficient), "withheld" if row.coefficient is None else "observed"] for row in rows],
-        ),
-    )
-
-
-def _regimes(session: Session) -> str:
-    gate = _gate(session, STREAMS["regimes"])
-    if gate is not None:
-        return _section("Regimes", gate)
-    rows = session.scalars(select(MarketRegime).order_by(MarketRegime.as_of_block.desc()).limit(20)).all()
-    if not rows:
-        return _section("Regimes", _empty(STREAMS["regimes"]))
-    return _section(
-        "Regimes",
-        _table(
-            ["As-of block", "Scope", "Label", "Evidence"],
-            [[_text(row.as_of_block), row.scope, row.label, _text(row.evidence)] for row in rows],
-        ),
-    )
-
-
-def _anomalies(session: Session, lifecycle_id: int | None) -> str:
-    gate = _gate(session, STREAMS["anomalies"])
-    if gate is not None:
-        return _section("Anomalies", f"<p>{RESEARCH_LABEL}</p>{gate}")
-    query = select(MarketAnomaly).order_by(MarketAnomaly.bucket_start.desc()).limit(50)
-    if lifecycle_id is not None:
-        query = query.where(MarketAnomaly.lifecycle_id == lifecycle_id)
-    rows = session.scalars(query).all()
-    label = f"<p>{RESEARCH_LABEL}</p>"
-    if not rows:
-        return _section("Anomalies", label + _empty(STREAMS["anomalies"]))
-    return _section(
-        "Anomalies",
-        label
-        + _table(
-            ["UTC bucket", "Lifecycle", "Method", "Observed", "State"],
-            [[_text(row.bucket_start), _text(row.lifecycle_id), row.method, _text(row.observed_value), row.status] for row in rows],
-        ),
-    )
-
-
-def _scores(session: Session, lifecycle_id: int | None) -> str:
-    if lifecycle_id is None:
-        return _section("Historical scores", "<p>Select a lifecycle.</p>")
-    gate = _gate(session, STREAMS["scores"])
-    if gate is not None:
-        return _section("Historical scores", gate)
-    rows = session.scalars(
-        select(OpportunityScore).where(OpportunityScore.lifecycle_id == lifecycle_id).order_by(OpportunityScore.as_of_block.desc())
-    ).all()
-    if not rows:
-        return _section("Historical scores", _empty(STREAMS["scores"]))
-    return _section(
-        "Historical scores",
-        _table(
-            ["As-of block", "Score", "Exclusion", "State"],
-            [[_text(row.as_of_block), _text(row.score), _text(row.excluded_reason), "withheld" if row.score is None else "observed"] for row in rows],
-        ),
-    )
+def _subnet_card(session: Session, lifecycle_id: int, names: dict[int, str]) -> str:
+    lifecycle = session.get(SubnetLifecycle, lifecycle_id)
+    latest = session.scalars(
+        select(SubnetAnalysisSnapshot)
+        .where(SubnetAnalysisSnapshot.lifecycle_id == lifecycle_id)
+        .order_by(SubnetAnalysisSnapshot.as_of_block.desc())
+    ).first()
+    stats = [
+        (html.escape(lifecycle.market_kind), "Market kind"),
+        (number(lifecycle.registered_at_block), "Registered at block"),
+    ]
+    if latest is not None:
+        stats += [
+            (tao(latest.spot_price_rao), "Spot (TAO per alpha)"),
+            (tao(latest.tao_reserve_rao), "TAO reserve"),
+            (tao(latest.alpha_reserve_rao), "Alpha reserve"),
+            (number(latest.as_of_block), "As-of block"),
+        ]
+    cells = "".join(f'<div class="stat"><b>{value}</b><span>{label}</span></div>' for value, label in stats)
+    return section(names.get(lifecycle_id, f"lifecycle {lifecycle_id}"), f'<div class="summary">{cells}</div>')
 
 
 def _candle_rows(session: Session, lifecycle_id: int, window: str, basis: str) -> list[MarketCandle]:
@@ -407,7 +559,7 @@ def _candle_rows(session: Session, lifecycle_id: int, window: str, basis: str) -
         select(MarketCandle)
         .where(MarketCandle.lifecycle_id == lifecycle_id, MarketCandle.interval == window, MarketCandle.candle_basis == basis)
         .order_by(MarketCandle.bucket_start.desc())
-        .limit(20)
+        .limit(24)
     ).all()
 
 
@@ -416,7 +568,7 @@ def _flow_rows(session: Session, lifecycle_id: int, window: str) -> list[Capital
         select(CapitalFlow)
         .where(CapitalFlow.lifecycle_id == lifecycle_id, CapitalFlow.interval == window)
         .order_by(CapitalFlow.bucket_start.desc())
-        .limit(20)
+        .limit(24)
     ).all()
 
 
@@ -431,17 +583,6 @@ def _latest_reserve(session: Session, lifecycle_id: int) -> Decimal | None:
     return row.tao_reserve_rao
 
 
-def _gate(session: Session, stream: str) -> str | None:
-    if session.get(CollectionCheckpoint, stream) is not None:
-        return None
-    if stream in PENDING_METHODS:
-        return _error_block(409, "method_not_configured", PENDING_METHODS[stream])
-    state = latest_status(session, stream)
-    if state is not None and state[0] in FAILURE_STATES:
-        return _error_block(409, state[0], f"{stream}: {state[1] or 'no detail'}")
-    return _error_block(409, "coverage_gap", f"No checkpoint for {stream}. No analytics pass has stored this dataset.")
-
-
 def _reserve(value: str | None) -> Decimal | str | None:
     if value is None or value == "":
         return None
@@ -454,51 +595,9 @@ def _reserve(value: str | None) -> Decimal | str | None:
     return parsed * Decimal(1_000_000_000)
 
 
-def _error_block(status: int, code: str, message: str) -> str:
-    return (
-        f'<pre data-status="{status}">'
-        + html.escape('{"error":{"code":"%s","message":"%s","details":{}}}' % (code, message))
-        + "</pre>"
-    )
-
-
 def _empty(stream: str) -> str:
-    return f"<p>No rows for covered dataset {html.escape(stream)}.</p>"
-
-
-def _section(title: str, body: str) -> str:
-    return f"<section><h2>{html.escape(title)}</h2>{body}</section>"
-
-
-def _table(headers: list[str], rows: list[list[object]]) -> str:
-    if not rows:
-        return ""
-    head = "".join(f"<th>{html.escape(header)}</th>" for header in headers)
-    body = "".join("<tr>" + "".join(f"<td>{_text(cell)}</td>" for cell in row) + "</tr>" for row in rows)
-    return f"<table><tr>{head}</tr>{body}</table>"
+    return f'<p class="muted">No matching records. No rows for covered dataset {html.escape(stream)}.</p>'
 
 
 def _document(body: str) -> str:
-    return (
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTAS</title>"
-        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
-        "<body><h1>BTAS research</h1>"
-        + body
-        + "</body></html>"
-    )
-
-
-def _text(value: object) -> str:
-    if value is None:
-        return "withheld"
-    if isinstance(value, datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
-        return html.escape(value.astimezone(timezone.utc).isoformat())
-    return html.escape(str(value))
-
-
-def _rao(value: Decimal | None) -> str:
-    if value is None:
-        return "withheld"
-    return html.escape(str(value))
+    return page("Analytics", body, active="/dashboard")

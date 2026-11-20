@@ -113,7 +113,7 @@ def test_backtest_routes_are_read_only() -> None:
             assert [row["id"] for row in compared.json()["runs"]] == [first.id, second.id]
             page = client.get("/btbs")
             assert "Stored simulations" in page.text
-            assert "Drawdown rao 20." in page.text
+            assert '<b><span title="20 rao">0.00000002</span></b><span>Max drawdown (TAO)' in page.text
             assert 'method="post"' not in page.text
             transaction.rollback()
     finally:

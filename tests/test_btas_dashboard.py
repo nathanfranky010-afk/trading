@@ -96,8 +96,8 @@ def test_dashboard_states() -> None:
             assert covered.text.count("<button") == 1
             assert "method=\"post\"" not in covered.text
             assert "2026-11-19T00:00:00+00:00" in covered.text
-            assert "Liquidity rao" in covered.text
-            assert ">10<" in covered.text
+            assert "Liquidity (TAO)" in covered.text
+            assert '<span title="10 rao">0.00000001</span>' in covered.text
             assert "observed" in covered.text
             filtered = client.get("/dashboard", params={"min_tao_reserve": "1"})
             assert "Withheld by the reserve filter: 1." in filtered.text
