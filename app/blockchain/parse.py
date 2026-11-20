@@ -1,4 +1,7 @@
-"""Parse spec 491 payloads captured from Finney. No network and no SDK."""
+"""Parse captured Finney payloads for specs 491 and 492. No network and no SDK.
+
+The spec 492 metadata comparison kept the same stake, transfer, and fee event fields as spec 491. These functions decode that shape. A later spec is not implied.
+"""
 
 from __future__ import annotations
 
@@ -65,7 +68,7 @@ def parse_gamma_bits(value: Any) -> int | None:
 
 
 def fee_matches(gross_rao: int, fee_rao: int, fee_rate: int = 33) -> bool:
-    """Floor division used by spec 491 stake events."""
+    """Floor division observed on the captured spec 491 and spec 492 stake events."""
     return fee_rao == (gross_rao * fee_rate) // FEE_RATE_DENOMINATOR
 
 

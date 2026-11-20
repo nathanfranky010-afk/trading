@@ -1,5 +1,32 @@
 # Progress
 
+## BTAS analytics pipeline — 2026-11-20
+
+Status: Phase 02 to 04 code and tests done. `btis_test` was reset and collected for 30 minutes: 152 blocks, 9,544,906 to 9,545,057, spec 492. The analytics pass stored 363 trades, 1,536 candles, 768 flows (60 withheld as NULL), and 5 whale events. Anomalies report `insufficient_history` (longest run is 4 of the 30 five-minute returns needed). Checks against the source rows:
+
+- All 450 stake events were either stored as trades (363) or quarantined (87).
+- Every alpha trade satisfies the fee identity.
+- Every trade's spot price equals its pool row.
+- All 640 five-minute spot candles match the pool rows for open, high, low, and close.
+- In all 610 filled five-minute flows, buy TAO equals the summed trades.
+- Every quarantined event is a zero-fee `StakeAdded` inside a stake move, transfer, or swap extrinsic. No documented rule covers that case.
+
+- The collector stores `spot_price_rao` from `current_alpha_price_all` and `fee_rate` from `Swap.FeeRate`.
+- `app/analytics/pipeline.py` writes `analytics_trades`, `analytics_candles`, `analytics_flows`, `analytics_whales`, and `analytics_anomalies` from stored rows through the existing `app/processing` functions.
+- Spec 492 trades use `stake-event-spec492-v1` and flows use `capital-flow-spec492-v1`. The fee identity is unchanged.
+- The dashboard has a lifecycle drop-down, a pass-status table, and the states in `docs/btas/DASHBOARD.md`.
+- Tests: `tests/test_btas_pipeline.py` has 9 tests. Rolled-back tests now hide committed `btis_test` rows through `tests/isolation.py`. The suite without `tests/test_schema.py::test_phase03_schema_exit_criteria` and `tests/test_backfill.py::test_archive_resume_and_unsupported_pool` exits 0 with 1 skip.
+
+## Research readiness passes — 2026-11-20
+
+`app/analytics/publish.py` writes `analytics_market_overviews` only when a closed window is stored, and `analytics_subnet_analysis` only when a subnet snapshot is stored. `app/strategy/publish.py` writes signals and `btss_registry` only when a signal is stored from `live_blocks`. Both worker commands stay closed unless `--run` is passed. The commands are in `docs/OPERATIONS.md`. Empty ingestion still returns 503.
+
+## Spec 492 collection parser — 2026-11-20
+
+Status: implemented. Production live collection was not started.
+
+Metadata at block 9,542,121 (spec 491) and finalized block 9,544,583 (spec 492) kept the same stake, transfer, fee, and focused storage types. Captured Finney events are in `tests/fixtures/chain/spec-492/`. Both captured stake fees match `(gross * 33) // 65535`. `SUPPORTED_SPECS` is `{491, 492}`. Spec 493 still raises `RuntimeUnsupported`. The backtest execution model remains spec 491. Dashboard and signal routes still return 503 when their checkpoints are absent. The write-up is `docs/RUNTIME_COMPATIBILITY.md`.
+
 ## Phase 01 re-verification — 2026-11-20
 
 Status: **accepted** when Phase 02 was requested. No application code was changed in that review.

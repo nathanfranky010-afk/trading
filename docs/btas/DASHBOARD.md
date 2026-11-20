@@ -24,6 +24,16 @@ Phase 10 renders pages from the existing FastAPI process, on `127.0.0.1` only, u
 
 Every page shows the as-of block, the data time in UTC, units, and whether the figure is observed or withheld. Empty and error states use the API error document. Filters are window, lifecycle, and a minimum TAO reserve. There is no button that submits a transaction, and no secret in the page.
 
-## Blocked today
+## Section states
 
-The warehouse cannot fill these pages. The honest Phase 10 starting point, if implementation were approved against the current database, is the empty and coverage-gap states.
+| State | Shown as |
+| --- | --- |
+| Data available | Table |
+| No matching records | `No rows for covered dataset <stream>.` The checkpoint exists |
+| Data not yet collected | Page 503 `not_ready` with the pass table. Per section, `coverage_gap` when no pass has stored the stream |
+| Insufficient history | `insufficient_history` with the missing amount, from the last pass |
+| Unsupported runtime | `unsupported_runtime` naming the block and spec |
+| Processing failure | `processing_failed` with the exception text |
+| No approved method | `method_not_configured` for scores, regimes, correlations, and liquidity |
+
+The "Pass status" table lists each stream, its checkpoint block, and its last recorded state. Lifecycle is a drop-down of open lifecycles. An empty value means all lifecycles. A non-integer is 400. An unknown id is 404.

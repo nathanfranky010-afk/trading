@@ -38,6 +38,19 @@ def test_signal_routes_are_read_only() -> None:
         with engine.connect() as connection:
             transaction = connection.begin()
             session = Session(bind=connection)
+            for table in (
+                "signal_factors",
+                "signal_history",
+                "signal_outcomes",
+                "strategy_signals",
+                "strategy_runs",
+                "strategy_parameters",
+                "strategy_conditions",
+                "strategy_versions",
+                "strategies",
+                "strategy_checkpoints",
+            ):
+                session.connection().exec_driver_sql(f"DELETE FROM btss.{table}")
             client = TestClient(create_app(lambda: session, close_sessions=False))
             missing = client.get("/v1/signals")
             assert missing.status_code == 503

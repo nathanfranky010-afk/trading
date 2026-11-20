@@ -12,6 +12,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+from isolation import hide_committed
 from sqlalchemy.pool import NullPool
 
 from app.collectors.blocks.decode import BlockBundle, PoolView, normalize_events, normalize_extrinsics
@@ -104,6 +106,7 @@ def test_collector_recovery_cases() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection, blocks=True)
             session = Session(bind=connection)
             session.add(
                 SubnetLifecycle(
@@ -118,7 +121,7 @@ def test_collector_recovery_cases() -> None:
             first = _bundle(BASE, parent="0x" + "11" * 32)
             assert ingest(session, first) == "staged"
             assert ingest(session, first) == "duplicate"
-            assert session.scalar(select(func.count()).select_from(Block)) == 1
+            assert session.scalar(select(func.count()).select_from(Block).where(Block.block_number == BASE)) == 1
             assert checkpoint(session) == (BASE, first.block_hash)
 
             middle = _bundle(BASE + 1, parent=first.block_hash)
@@ -304,14 +307,14 @@ def test_collector_recovery_cases() -> None:
 
         with engine.connect() as connection:
             left = connection.execute(
-                text("SELECT count(*) FROM btis.blocks WHERE block_number >= :n"),
-                {"n": BASE},
+                text("SELECT count(*) FROM btis.blocks WHERE block_number BETWEEN :n AND :m"),
+                {"n": BASE, "m": BASE + 100},
             ).scalar_one()
             tip = connection.execute(
                 text("SELECT last_block FROM btis.collection_checkpoints WHERE stream = 'live_blocks'")
             ).scalar_one_or_none()
         assert left == 0
-        assert tip is None
+        assert tip is None or not BASE <= tip <= BASE + 100
     finally:
         engine.dispose()
 

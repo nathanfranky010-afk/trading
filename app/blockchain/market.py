@@ -22,6 +22,19 @@ class SwapQuote:
 class MarketStateReader:
     def __init__(self, reader: ChainReader) -> None:
         self._reader = reader
+        self._fee_defaults: dict[int, int] = {}
+
+    async def fee_rates(self, netuids: list[int], height: int, spec_version: int) -> dict[int, int]:
+        """`Swap.FeeRate` per netuid. Keys absent from the map read the storage default once per spec."""
+        explicit = {int(_key(key)): int(value) for key, value in await self._reader.map("Swap", "FeeRate", height)}
+        absent = [netuid for netuid in netuids if netuid not in explicit]
+        if absent and spec_version not in self._fee_defaults:
+            value = await self._reader.storage("Swap", "FeeRate", [absent[0]], height)
+            self._fee_defaults[spec_version] = int(value)
+        rates = {netuid: explicit[netuid] for netuid in netuids if netuid in explicit}
+        for netuid in absent:
+            rates[netuid] = self._fee_defaults[spec_version]
+        return rates
 
     async def dynamic_info(self, netuid: int, height: int):
         return await self._reader.runtime(
@@ -78,6 +91,12 @@ class MarketStateReader:
         except RuntimeUnsupported:
             return None
         return parse_gamma_bits(raw)
+
+
+def _key(key: object) -> object:
+    if isinstance(key, (list, tuple)):
+        return key[0]
+    return key
 
 
 def _quote(raw: dict) -> SwapQuote:

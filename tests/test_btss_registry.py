@@ -159,6 +159,7 @@ def test_checkpoint_resumes_without_moving_ingestion() -> None:
         with engine.connect() as connection:
             transaction = connection.begin()
             session = Session(bind=connection)
+            session.connection().exec_driver_sql("DELETE FROM btss.strategy_checkpoints")
             existing = session.get(CollectionCheckpoint, "live_blocks")
             if existing is None:
                 session.add(CollectionCheckpoint(stream="live_blocks", last_block=5))

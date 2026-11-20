@@ -22,7 +22,8 @@ from app.collectors.blocks.decode import (
 from app.collectors.blocks.loop import Header, ingest, next_header
 from app.collectors.blocks.store import checkpoint
 from app.config.settings import Settings
-from app.core.errors import QualityError
+from app.core.errors import QualityError, RuntimeUnsupported
+from app.database.partitions import ensure_block_span
 
 MAX_GAP = 30
 
@@ -41,6 +42,7 @@ async def serve(
     committed = 0
     deadline = None if seconds is None else time.monotonic() + seconds
     subscription = None
+    market = MarketStateReader(reader)
     try:
         block_time = await reader.block_time()
         subscription = _headers(reader)
@@ -52,9 +54,13 @@ async def serve(
             )
             if header is None:
                 continue
-            bundle = await assemble(reader, header)
-            bundles = await _gap_bundles(reader, engine, bundle)
+            bundle = await assemble(reader, header, market)
+            bundles = await _gap_bundles(reader, engine, bundle, market)
             with Session(engine) as session:
+                heights = [bundle.number]
+                if bundles:
+                    heights.extend(bundles)
+                ensure_block_span(session.connection(), min(heights), max(heights) + 1)
                 ingest(session, bundle, bundles=bundles)
                 session.commit()
             committed += 1
@@ -76,7 +82,9 @@ async def serve(
             await asyncio.gather(*pending, return_exceptions=True)
 
 
-async def _gap_bundles(reader: SdkChainReader, engine, bundle: BlockBundle) -> dict | None:
+async def _gap_bundles(
+    reader: SdkChainReader, engine, bundle: BlockBundle, market: MarketStateReader | None = None
+) -> dict | None:
     with Session(engine) as session:
         last_block, _last_hash = checkpoint(session)
     if last_block is None or bundle.number <= last_block + 1:
@@ -86,19 +94,40 @@ async def _gap_bundles(reader: SdkChainReader, engine, bundle: BlockBundle) -> d
         raise QualityError(f"gap of {missing} blocks is larger than {MAX_GAP}")
     bundles = {}
     for height in range(last_block + 1, bundle.number):
-        bundles[height] = await assemble(reader, Header(height, "", None))
+        bundles[height] = await assemble(reader, Header(height, "", None), market)
     return bundles
 
 
-async def assemble(reader: SdkChainReader, header: Header) -> BlockBundle:
+async def assemble(
+    reader: SdkChainReader, header: Header, market: MarketStateReader | None = None
+) -> BlockBundle:
     raw = await reader.block(header.number)
     events = normalize_events(await reader.events(header.number))
     extrinsics = normalize_extrinsics(raw.get("extrinsics") or [], events)
-    market = MarketStateReader(reader)
-    pools = [
-        PoolView(netuid=int(info["netuid"]), dynamic_info=json_safe(info))
+    market = market or MarketStateReader(reader)
+    spec_version = await reader.spec_version()
+    infos = [
+        info
         for info in await market.dynamic_info_all(header.number)
         if isinstance(info, dict) and "netuid" in info
+    ]
+    netuids = [int(info["netuid"]) for info in infos]
+    try:
+        prices = await market.alpha_prices_rao(header.number)
+    except RuntimeUnsupported:
+        prices = {}
+    try:
+        fees = await market.fee_rates(netuids, header.number, spec_version)
+    except RuntimeUnsupported:
+        fees = {}
+    pools = [
+        PoolView(
+            netuid=int(info["netuid"]),
+            dynamic_info=json_safe(info),
+            spot_price_rao=prices.get(int(info["netuid"])),
+            fee_rate=fees.get(int(info["netuid"])),
+        )
+        for info in infos
     ]
     stamp = raw.get("timestamp_ms")
     if stamp is None:
@@ -109,7 +138,7 @@ async def assemble(reader: SdkChainReader, header: Header) -> BlockBundle:
         block_hash=str(raw["hash"]),
         parent_hash=str(raw.get("parentHash") or header.parent_hash),
         block_time=when,
-        spec_version=await reader.spec_version(),
+        spec_version=spec_version,
         extrinsics=extrinsics,
         events=events,
         pools=pools,

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.blockchain.parse import FEE_RATE_DENOMINATOR, StakeLeg, parse_stake_added, parse_stake_removed
 from app.database.models.base import RAO_PER_TAO
 
 FORMULA_VERSION = "stake-event-spec491-v1"
+FORMULA_VERSIONS = {491: FORMULA_VERSION, 492: "stake-event-spec492-v1"}
 FEE_RATE = 33
 TRANSFER_EVENTS = frozenset(
     {"StakeTransferred", "StakeMoved", "StakeSwapped", "StakeAndHotkeyTransferred"}
@@ -48,19 +49,24 @@ def classify_stake(
     market_kind: str,
     companion_events: set[str] | frozenset[str] = frozenset(),
     fee_rate: int = FEE_RATE,
+    spec_version: int = 491,
 ) -> ClassifiedTrade | None:
-    """Map one spec 491 stake event. Transfers and unknown names return None."""
+    """Map one stake event of a spec with golden fixtures. Transfers and unknown names return None."""
+    if spec_version not in FORMULA_VERSIONS:
+        raise ValueError(f"spec {spec_version} has no stake formula version")
     if event_name == "StakeAdded":
-        return _added(parse_stake_added(attributes), market_kind, fee_rate, attributes)
-    if event_name == "StakeRemoved":
-        return _removed(
+        trade = _added(parse_stake_added(attributes), market_kind, fee_rate, attributes)
+    elif event_name == "StakeRemoved":
+        trade = _removed(
             parse_stake_removed(attributes),
             market_kind,
             companion_events,
             fee_rate,
             attributes,
         )
-    return None
+    else:
+        return None
+    return replace(trade, formula_version=FORMULA_VERSIONS[spec_version])
 
 
 def execution_price_rao(tao_rao: int, alpha_rao: int) -> int | None:

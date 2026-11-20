@@ -8,12 +8,13 @@ from app.core.errors import ConfigError
 from app.workers.analytics import main as analytics_main
 from app.workers.backfill import main as backfill_main
 from app.workers.live import main as live_main
+from app.workers.strategies import main as strategies_main
 
 BASE = project_root() / "config" / "base.yaml"
 MISSING_ENV = Path("/tmp/btis-no-such-env-file")
 
 
-@pytest.mark.parametrize("entry", [live_main, backfill_main, analytics_main])
+@pytest.mark.parametrize("entry", [live_main, backfill_main, analytics_main, strategies_main])
 def test_help_exits_before_config(entry, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BTIS_DATABASE_URL", raising=False)
     with pytest.raises(SystemExit) as caught:
@@ -21,7 +22,7 @@ def test_help_exits_before_config(entry, monkeypatch: pytest.MonkeyPatch) -> Non
     assert caught.value.code == 0
 
 
-@pytest.mark.parametrize("entry", [live_main, backfill_main, analytics_main])
+@pytest.mark.parametrize("entry", [live_main, backfill_main, analytics_main, strategies_main])
 def test_missing_database_url_fails(entry, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BTIS_DATABASE_URL", raising=False)
     monkeypatch.setenv("BTIS_ENV_FILE", str(MISSING_ENV))

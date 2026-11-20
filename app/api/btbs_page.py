@@ -50,7 +50,11 @@ def render_btbs(session: Session) -> str:
         for trial in trials(session, run.id):
             parts.append(f"<li>trial {trial.trial_index} failed {html.escape(str(trial.failed).lower())}</li>")
         parts.append("</ul>")
-    return "<!doctype html><html><body><h1>BTBS simulations</h1>" + "".join(parts) + "</body></html>"
+    return (
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTBS</title>"
+        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
+        "<body><h1>BTBS simulations</h1>" + "".join(parts) + "</body></html>"
+    )
 
 
 def _drawdown(points: list[object]) -> str:

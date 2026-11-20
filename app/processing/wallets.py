@@ -76,7 +76,9 @@ def threshold_hits(
     return hits
 
 
-def buy_hits(trade: ClassifiedTrade, settings: WhaleSettings) -> list[WhaleHit]:
+def buy_hits(
+    trade: ClassifiedTrade, settings: WhaleSettings, *, reserve_tao_rao: int | None = None
+) -> list[WhaleHit]:
     if trade.tx_type != "alpha_buy" or trade.tao_rao is None:
         return []
     return _hits(
@@ -88,6 +90,26 @@ def buy_hits(trade: ClassifiedTrade, settings: WhaleSettings) -> list[WhaleHit]:
         settings=settings,
         reason="alpha_buy",
         evidence={"formula_version": trade.formula_version, "value_basis": "tao_field"},
+        reserve_tao_rao=reserve_tao_rao,
+    )
+
+
+def sell_hits(
+    trade: ClassifiedTrade, settings: WhaleSettings, *, reserve_tao_rao: int | None = None
+) -> list[WhaleHit]:
+    """The value is the TAO paid out, the StakeRemoved TAO field."""
+    if trade.tx_type != "alpha_sell" or trade.tao_rao is None:
+        return []
+    return _hits(
+        event_type="large_sell",
+        wallet=trade.coldkey,
+        tao_rao=trade.tao_rao,
+        alpha_rao=trade.alpha_gross_rao,
+        value_tao_rao=trade.tao_rao,
+        settings=settings,
+        reason="alpha_sell",
+        evidence={"formula_version": trade.formula_version, "value_basis": "tao_field"},
+        reserve_tao_rao=reserve_tao_rao,
     )
 
 
@@ -222,6 +244,7 @@ def _hits(
     settings: WhaleSettings,
     reason: str,
     evidence: dict,
+    reserve_tao_rao: int | None = None,
 ) -> list[WhaleHit]:
     return [
         WhaleHit(
@@ -236,7 +259,7 @@ def _hits(
             reason=reason,
             evidence=evidence,
         )
-        for name, value in threshold_hits(value_tao_rao, settings)
+        for name, value in threshold_hits(value_tao_rao, settings, reserve_tao_rao=reserve_tao_rao)
     ]
 
 

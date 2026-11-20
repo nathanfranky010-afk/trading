@@ -13,6 +13,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+from isolation import hide_committed
 from sqlalchemy.pool import NullPool
 
 from app.config.loader import project_root
@@ -99,6 +101,7 @@ def test_whale_rows_round_trip() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection)
             session = Session(bind=connection)
             session.add(
                 Block(

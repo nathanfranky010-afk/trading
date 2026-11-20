@@ -1,5 +1,9 @@
 # Data sources
 
+## Spec 492 parser comparison — 2026-11-20
+
+A read-only session compared metadata at block 9,542,121 (spec 491) with finalized block 9,544,583 (spec 492). Stake, transfer, and fee event fields matched. Captured fixtures are in `tests/fixtures/chain/spec-492/`. `SUPPORTED_SPECS` is `{491, 492}`. The write-up is [RUNTIME_COMPATIBILITY.md](RUNTIME_COMPATIBILITY.md). Production live collection was not started.
+
 ## Re-verification — 2026-11-20T00:48:48Z
 
 Read-only `Subtensor("finney", retry_forever=False)`. SDK `bittensor` 11.3.0. No wallet and no extrinsic.

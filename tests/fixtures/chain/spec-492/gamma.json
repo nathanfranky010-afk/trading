@@ -1,0 +1,10 @@
+{
+  "pallet": "SubtensorModule",
+  "item": "SubnetGammaPrice",
+  "netuid": 1,
+  "block": 9544583,
+  "spec_version": 492,
+  "value": {
+    "bits": 108275622761905206
+  }
+}

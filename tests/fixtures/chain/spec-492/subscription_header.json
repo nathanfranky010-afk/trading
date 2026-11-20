@@ -1,0 +1,12 @@
+{
+  "number": 9544585,
+  "parentHash": "0x2fbfc0688f381e3d09414bffc56c4a086d6db5caa453204ddeb21d88a9c698fb",
+  "raw_keys": [
+    "digest",
+    "extrinsicsRoot",
+    "number",
+    "parentHash",
+    "stateRoot"
+  ],
+  "spec_version": 492
+}

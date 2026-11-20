@@ -1,7 +1,7 @@
 # Known limitations after the Phase 01 audit
 
 - Production `btis` holds 208 finalized blocks, about 41 minutes on 2026-11-19, spec 491 only. The probed head is block 9,544,087, spec 492.
-- `SdkChainReader.connect` rejects spec 492. The live collector cannot append the current head until a spec 492 parser suite exists. Phase 01 does not add that suite.
+- The collection parser accepts specs 491 and 492. `SdkChainReader.connect` still rejects every other spec. Production live collection has not been started. The backtest execution model is still spec 491 only.
 - Every stored pool row has NULL `spot_price_rao` and NULL `fee_rate`. Moving-price bits are present and are not spot.
 - `market_transactions`, candles, capital flows, indicators, alpha prices, TAO/USD, features, anomalies, emissions, and wallet transactions have 0 rows.
 - BTAS and BTSS tables are not on production. `btis_test` carries revisions through `0005_btbs_schema`. The warehouse rows above are on production only.

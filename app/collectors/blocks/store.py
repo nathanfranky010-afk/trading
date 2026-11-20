@@ -125,6 +125,25 @@ def _set_checkpoint(
     row.updated_at = datetime.now(timezone.utc)
 
 
+def attach_pools(session: Session, bundle: BlockBundle) -> int:
+    """Store pool rows for a block that is already committed. Existing rows stay."""
+    stored = 0
+    for pool in bundle.pools:
+        lifecycle = session.scalars(
+            select(SubnetLifecycle).where(
+                SubnetLifecycle.netuid == pool.netuid,
+                SubnetLifecycle.ended_block.is_(None),
+            )
+        ).one_or_none()
+        if lifecycle is None:
+            continue
+        if session.get(SubnetPoolSnapshot, (bundle.number, lifecycle.id)) is not None:
+            continue
+        _stage_pool(session, bundle, pool)
+        stored += 1
+    return stored
+
+
 def _stage_pool(session: Session, bundle: BlockBundle, pool: PoolView) -> None:
     lifecycle = session.scalars(
         select(SubnetLifecycle).where(

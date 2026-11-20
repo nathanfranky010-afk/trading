@@ -12,6 +12,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+from isolation import hide_committed
 from sqlalchemy.pool import NullPool
 
 from app.config.loader import load_config, project_root
@@ -67,6 +69,7 @@ def test_overlapping_windows_open_one_row_and_a_null_price_does_not_score() -> N
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection)
             session = Session(bind=connection)
             lifecycle = SubnetLifecycle(
                 netuid=1,

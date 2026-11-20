@@ -9,6 +9,8 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.analytics.pipeline import INGESTION, STATUSES as FAILURE_STATES, latest_status
+from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.database.models import (
     CapitalFlow,
     CollectionCheckpoint,
@@ -18,6 +20,7 @@ from app.database.models import (
     MarketOverview,
     MarketRegime,
     OpportunityScore,
+    Subnet,
     SubnetAnalysisSnapshot,
     SubnetCorrelation,
     SubnetLifecycle,
@@ -36,13 +39,30 @@ STREAMS = {
     "candles": "analytics_candles",
     "anomalies": "analytics_anomalies",
 }
+PASS_STREAMS = (
+    "analytics_market_overviews",
+    "analytics_subnet_analysis",
+    "analytics_trades",
+    "analytics_candles",
+    "analytics_flows",
+    "analytics_whales",
+    "analytics_anomalies",
+)
+
+
+PENDING_METHODS = {
+    STREAMS["scores"]: "No approved method turns raw measurements into 0–100 factor scores. No pass computes scores.",
+    STREAMS["regimes"]: "No numeric regime rule is approved. No pass assigns regime labels.",
+    STREAMS["correlations"]: "btas.correlation_min_observations is not set. No pass computes correlations.",
+    STREAMS["liquidity"]: "Quote sizes are unresolved: quotes.sizes_tao and btas.quote_sizes_tao differ. No pass stores runtime quotes.",
+}
 
 
 def render_dashboard(
     session: Session,
     *,
     window: str,
-    lifecycle_id: int | None,
+    lifecycle_id: int | str | None,
     min_tao_reserve: str | None,
     sort: str,
 ) -> tuple[int, str]:
@@ -53,8 +73,14 @@ def render_dashboard(
     minimum = _reserve(min_tao_reserve)
     if isinstance(minimum, str):
         return 400, _document(_error_block(400, "invalid_argument", minimum))
+    selected = _lifecycle(lifecycle_id)
+    if isinstance(selected, str):
+        return 400, _document(_error_block(400, "invalid_argument", selected))
     if session.scalars(select(CollectionCheckpoint.stream).where(CollectionCheckpoint.stream.like("analytics_%"))).first() is None:
-        return 503, _document(_error_block(503, "not_ready", "No analytics checkpoint"))
+        return 503, _document(_error_block(503, "not_ready", "No analytics checkpoint") + _passes(session))
+    if selected is not None and session.get(SubnetLifecycle, selected) is None:
+        return 404, _document(_error_block(404, "not_found", f"Lifecycle {selected} is not stored"))
+    lifecycle_id = selected
     sections = [
         _overview(session, window),
         _rankings(session, sort, minimum),
@@ -71,7 +97,7 @@ def render_dashboard(
     filters = f"""
     <form method="get" action="/dashboard">
       <label>Window <input name="window" value="{html.escape(window)}"></label>
-      <label>Lifecycle <input name="lifecycle_id" value="{'' if lifecycle_id is None else lifecycle_id}"></label>
+      <label>Lifecycle {_picker(session, lifecycle_id)}</label>
       <label>Minimum TAO reserve <input name="min_tao_reserve" value="{html.escape(min_tao_reserve or '')}"></label>
       <button type="submit">Apply filters</button>
     </form>
@@ -80,7 +106,67 @@ def render_dashboard(
       <a href="/dashboard?window={html.escape(window)}&sort=score">Sort by score</a>
     </nav>
     """
-    return 200, _document(filters + "".join(sections))
+    return 200, _document(filters + _passes(session) + "".join(sections))
+
+
+def _lifecycle(value: int | str | None) -> int | str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, int):
+        return value
+    try:
+        parsed = int(value)
+    except ValueError:
+        return "Lifecycle is not an integer"
+    if parsed < 1:
+        return "Lifecycle is not an integer"
+    return parsed
+
+
+def _picker(session: Session, selected: int | None) -> str:
+    rows = session.scalars(
+        select(SubnetLifecycle)
+        .where(SubnetLifecycle.ended_block.is_(None))
+        .order_by(SubnetLifecycle.netuid)
+    ).all()
+    names = {row.netuid: row.name for row in session.scalars(select(Subnet))}
+    options = ['<option value="">All lifecycles</option>']
+    for row in rows:
+        label = f"netuid {row.netuid}"
+        if names.get(row.netuid):
+            label += f" {names[row.netuid]}"
+        label += f" (lifecycle {row.id}, {row.market_kind})"
+        chosen = " selected" if row.id == selected else ""
+        options.append(f'<option value="{row.id}"{chosen}>{html.escape(label)}</option>')
+    return '<select name="lifecycle_id">' + "".join(options) + "</select>"
+
+
+def _passes(session: Session) -> str:
+    """One row per pass: its checkpoint and its last recorded state."""
+    ingestion = session.get(CollectionCheckpoint, INGESTION)
+    notes = []
+    if ingestion is None or ingestion.last_block is None:
+        notes.append("<p>Data not yet collected: no live_blocks checkpoint.</p>")
+    elif ingestion.spec_version is not None and ingestion.spec_version not in SUPPORTED_SPECS:
+        notes.append(
+            _error_block(409, "unsupported_runtime", f"Ingestion spec {ingestion.spec_version} is not in {sorted(SUPPORTED_SPECS)}")
+        )
+    rows = []
+    for stream in PASS_STREAMS:
+        checkpoint = session.get(CollectionCheckpoint, stream)
+        state = latest_status(session, stream)
+        rows.append(
+            [
+                stream,
+                "none" if checkpoint is None else checkpoint.last_block,
+                "not run" if state is None else state[0],
+                "" if state is None or state[1] is None else state[1],
+            ]
+        )
+    return _section(
+        "Pass status",
+        "".join(notes) + _table(["Dataset", "Checkpoint block", "Last pass", "Detail"], rows),
+    )
 
 
 def _overview(session: Session, window: str) -> str:
@@ -346,10 +432,14 @@ def _latest_reserve(session: Session, lifecycle_id: int) -> Decimal | None:
 
 
 def _gate(session: Session, stream: str) -> str | None:
-    checkpoint = session.get(CollectionCheckpoint, stream)
-    if checkpoint is None:
-        return _error_block(409, "coverage_gap", f"No checkpoint for {stream}")
-    return None
+    if session.get(CollectionCheckpoint, stream) is not None:
+        return None
+    if stream in PENDING_METHODS:
+        return _error_block(409, "method_not_configured", PENDING_METHODS[stream])
+    state = latest_status(session, stream)
+    if state is not None and state[0] in FAILURE_STATES:
+        return _error_block(409, state[0], f"{stream}: {state[1] or 'no detail'}")
+    return _error_block(409, "coverage_gap", f"No checkpoint for {stream}. No analytics pass has stored this dataset.")
 
 
 def _reserve(value: str | None) -> Decimal | str | None:
@@ -390,7 +480,8 @@ def _table(headers: list[str], rows: list[list[object]]) -> str:
 
 def _document(body: str) -> str:
     return (
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>BTAS</title></head>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTAS</title>"
+        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
         "<body><h1>BTAS research</h1>"
         + body
         + "</body></html>"

@@ -84,7 +84,7 @@ Nested decoding walks `call_args` for `Utility.batch`, `Utility.batch_all`, `Uti
 
 Committed data is finalized-only. The checkpoint stores the last hash. The next block must have `parentHash` equal to that hash and a number one higher. Otherwise the gap filler requests each missing height. If the hash at an already stored height differs, the maintenance transaction removes rows above the last matching ancestor and resets analytics cursors that have passed it.
 
-`spec_version()` is cached by the SDK for about a block and follows `state_getRuntimeVersion`. On change, the live process finishes the current block under the old parser, writes a `system_health` notice, and continues storing raw payloads. Typed market rows for the new spec are skipped until the parser registry marks the spec as supported. Raw collection does not stop.
+`spec_version()` is cached by the SDK for about a block and follows `state_getRuntimeVersion`. `SdkChainReader.connect` calls `require_supported` on that head spec before it opens the database. Specs 491 and 492 pass. Any other spec raises `RuntimeUnsupported` and writes nothing. The comparison and the captured fixtures are in [RUNTIME_COMPATIBILITY.md](RUNTIME_COMPATIBILITY.md).
 
 ## Historical reads
 
@@ -113,4 +113,4 @@ Phase 04 ships a fixture directory `tests/fixtures/chain/spec-491/` containing r
 - `SubnetGammaPrice` bits
 - the `StorageFunctionNotFound` payload shape for a missing item
 
-Parsers are golden-tested against those files. A new spec adds a new directory before typed ingestion is enabled.
+Parsers are golden-tested against those files. Spec 492 added `tests/fixtures/chain/spec-492/` after the metadata comparison in [RUNTIME_COMPATIBILITY.md](RUNTIME_COMPATIBILITY.md). A later spec still needs its own directory before it enters `SUPPORTED_SPECS`.

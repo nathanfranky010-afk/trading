@@ -1,6 +1,6 @@
 # Market calculations
 
-Every stored figure names its unit and its formula version. `stake-event-spec491-v1` and `pool-spec491-v1` are the versions this phase fixes. Later specs get a new version after their own golden fixtures pass.
+Every stored figure names its unit and its formula version. `stake-event-spec491-v1` and `pool-spec491-v1` are the versions this phase fixes. Later specs get a new version after their own golden fixtures pass. Spec 492 passed in `tests/test_chain_parse_492.py`, so its stake rows use `stake-event-spec492-v1` and its flows use `capital-flow-spec492-v1`. The fields and the fee identity are the same as spec 491.
 
 Chain base unit: 1 TAO = 1e9 rao, from SDK `RAO_PER_TAO`. Alpha amounts use the same 1e9 base unit per token. The spot integer `price_rao` is rao of TAO per 1 alpha (1e9 alpha-rao).
 

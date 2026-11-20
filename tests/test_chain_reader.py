@@ -102,10 +102,12 @@ class _Context:
 
 def test_supported_spec_passes_and_a_new_spec_fails_the_health_check() -> None:
     assert spec_status(491).supported is True
+    assert spec_status(492).supported is True
     require_supported(491)
-    assert spec_status(492).supported is False
-    with pytest.raises(RuntimeUnsupported, match="492"):
-        require_supported(492)
+    require_supported(492)
+    assert spec_status(493).supported is False
+    with pytest.raises(RuntimeUnsupported, match="493"):
+        require_supported(493)
 
 
 def test_connect_passes_configured_endpoints_and_rejects_an_unknown_spec() -> None:
@@ -116,7 +118,7 @@ def test_connect_passes_configured_endpoints_and_rejects_an_unknown_spec() -> No
         seen["fallback"] = list(settings.fallback_endpoints)
         seen["archive"] = list(settings.archive_endpoints)
         seen["retry_forever"] = settings.retry_forever
-        return _Context(_Client(spec=492))
+        return _Context(_Client(spec=493))
 
     reader = SdkChainReader(_settings(), opener=opener)
 

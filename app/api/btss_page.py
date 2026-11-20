@@ -108,7 +108,8 @@ def _rao(value: Decimal | None) -> str:
 
 def _document(body: str) -> str:
     return (
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>BTSS</title></head>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTSS</title>"
+        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
         "<body><h1>BTSS signals</h1>"
         + body
         + "</body></html>"

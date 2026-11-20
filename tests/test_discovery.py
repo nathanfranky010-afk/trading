@@ -10,6 +10,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+from isolation import hide_committed
 from sqlalchemy.pool import NullPool
 
 from app.collectors.subnets import apply_discovery, read_subnet_observations
@@ -123,6 +125,7 @@ def test_discovery_opens_closes_and_reopens_lifecycles() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            hide_committed(connection)
             _insert_block(connection, HEIGHT)
             _insert_block(connection, REMOVED)
             _insert_block(connection, REOPENED)

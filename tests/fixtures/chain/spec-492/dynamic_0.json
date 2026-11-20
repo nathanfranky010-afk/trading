@@ -1,0 +1,35 @@
+{
+  "netuid": 0,
+  "owner_hotkey": "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM",
+  "owner_coldkey": "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM",
+  "subnet_name": [
+    114,
+    111,
+    111,
+    116
+  ],
+  "token_symbol": [
+    206,
+    164
+  ],
+  "tempo": 100,
+  "last_step": 4919910,
+  "blocks_since_last_step": 4624673,
+  "emission": 0,
+  "alpha_in": 1344859157054407,
+  "alpha_out": 5541144491438839,
+  "tao_in": 5541144491438839,
+  "alpha_out_emission": 0,
+  "alpha_in_emission": 0,
+  "tao_in_emission": 0,
+  "pending_alpha_emission": 0,
+  "pending_root_emission": 0,
+  "subnet_volume": 60365092414248817,
+  "network_registered_at": 0,
+  "subnet_identity": null,
+  "moving_price": {
+    "bits": 0
+  },
+  "block": 9544583,
+  "spec_version": 492
+}

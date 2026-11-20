@@ -1,0 +1,5 @@
+{
+  "block": 9544583,
+  "spec_version": 492,
+  "state_error": "StorageFunctionNotFound: storage function SubtensorModule.SubnetGammaIn not found"
+}

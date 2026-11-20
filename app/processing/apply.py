@@ -15,7 +15,7 @@ from app.database.models import (
 )
 from app.processing.candles import Candle, bucket_start, execution_candle, spot_candle
 from app.processing.emissions import EmissionCopy
-from app.processing.trades import ClassifiedTrade, FeeMismatch, classify_stake
+from app.processing.trades import FEE_RATE, ClassifiedTrade, FeeMismatch, classify_stake
 
 
 def apply_stake_event(
@@ -29,6 +29,8 @@ def apply_stake_event(
     market_kind: str,
     companion_events: set[str] | frozenset[str] = frozenset(),
     spot_price_rao: int | None = None,
+    fee_rate: int = FEE_RATE,
+    spec_version: int = 491,
 ) -> ClassifiedTrade | None:
     try:
         trade = classify_stake(
@@ -36,6 +38,8 @@ def apply_stake_event(
             attributes,
             market_kind=market_kind,
             companion_events=companion_events,
+            fee_rate=fee_rate,
+            spec_version=spec_version,
         )
     except FeeMismatch as exc:
         session.add(

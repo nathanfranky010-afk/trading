@@ -25,6 +25,7 @@ def test_resume_does_not_move_ingestion_backward() -> None:
         with engine.connect() as connection:
             transaction = connection.begin()
             session = Session(bind=connection)
+            session.connection().exec_driver_sql("DELETE FROM btis.collection_checkpoints")
             session.add(CollectionCheckpoint(stream=INGESTION_STREAM, last_block=5))
             session.flush()
             with pytest.raises(AnalysisInterrupted):

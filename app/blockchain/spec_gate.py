@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from app.core.errors import RuntimeUnsupported
 
-SUPPORTED_SPECS = frozenset({491})
+SUPPORTED_SPECS = frozenset({491, 492})
 
 
 @dataclass(frozen=True)

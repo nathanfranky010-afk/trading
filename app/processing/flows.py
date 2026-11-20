@@ -13,6 +13,7 @@ from app.processing.candles import bucket_start
 from app.processing.trades import ClassifiedTrade
 
 FORMULA_VERSION = "capital-flow-spec491-v1"
+FORMULA_VERSIONS = {491: FORMULA_VERSION, 492: "capital-flow-spec492-v1"}
 INTERVALS = ("1m", "5m", "15m", "1h", "4h", "24h", "7d", "30d")
 
 

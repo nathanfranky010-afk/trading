@@ -96,6 +96,18 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
     async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
         return error(422, "validation", "Request validation failed", {"errors": jsonable_encoder(exc.errors())})
 
+    @app.get("/", response_class=HTMLResponse)
+    def home() -> HTMLResponse:
+        return HTMLResponse(
+            "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTIS</title>"
+            "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
+            "<body><h1>Research</h1><ul>"
+            "<li><a href=\"/dashboard\">BTAS dashboard</a></li>"
+            "<li><a href=\"/btss\">BTSS signals</a></li>"
+            "<li><a href=\"/btbs\">BTBS simulations</a></li>"
+            "</ul></body></html>"
+        )
+
     @app.get("/v1/market/overview")
     def overview(
         window: str,
@@ -424,7 +436,7 @@ def create_app(session_factory: Callable[[], Session], *, close_sessions: bool =
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(
         window: str = "5m",
-        lifecycle_id: int | None = None,
+        lifecycle_id: str | None = None,
         min_tao_reserve: str | None = None,
         sort: str = "rank",
         session: Session = Depends(sessions),
@@ -563,7 +575,11 @@ def _time(value: str | None) -> datetime | None | JSONResponse:
 
 def _btss_error(status: int, code: str, message: str) -> str:
     del status
-    return f"<!doctype html><html><body><h1>BTSS signals</h1><p>{code}. {message}</p></body></html>"
+    return (
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>BTSS</title>"
+        "<style>body{background:#fff;color:#111;font-family:sans-serif;margin:1.5rem}</style></head>"
+        f"<body><h1>BTSS signals</h1><p>{code}. {message}</p></body></html>"
+    )
 
 
 def error(status: int, code: str, message: str, details: dict[str, Any] | None = None) -> JSONResponse:

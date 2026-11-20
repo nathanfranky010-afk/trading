@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+from isolation import hide_committed
 from sqlalchemy.pool import NullPool
 
 from app.api.service import bind_address, create_app
@@ -64,6 +66,7 @@ def test_pagination_unknown_sort_not_found_and_execution_candles() -> None:
     engine = create_engine(url, poolclass=NullPool)
     connection = engine.connect()
     transaction = connection.begin()
+    hide_committed(connection)
     session = Session(bind=connection)
     app = create_app()
     app.state.session_factory = lambda: session
