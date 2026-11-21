@@ -23,11 +23,13 @@ from app.collectors.blocks.decode import (
 from app.collectors.blocks.loop import Header, ingest, next_header
 from app.collectors.blocks.store import checkpoint
 from app.config.settings import Settings
-from app.core.errors import QualityError, RuntimeUnsupported
+from app.collectors.blocks.catchup import catch_up
+from app.core.errors import ChainUnavailable, QualityError, RuntimeUnsupported
 from app.database.models import SystemHealth
 from app.database.partitions import ensure_block_span
 
 MAX_GAP = 30
+HEARTBEAT_SECONDS = 30
 
 
 async def serve(
@@ -36,34 +38,48 @@ async def serve(
     seconds: float | None = None,
     stop_after: int | None = None,
     on_committed=None,
+    reader=None,
+    catch_up_first: bool = True,
 ) -> int:
-    """Collect finalized blocks. `seconds` bounds a soak. The chain client never submits."""
-    reader = SdkChainReader(settings.chain)
+    """Collect finalized blocks. `seconds` bounds a soak. The chain client never submits.
+
+    A start, or a header more than MAX_GAP above the checkpoint, first fills the gap from the
+    checkpoint to the head. Cancellation stops between awaits: a block is committed whole or not at all.
+    """
+    before = asyncio.all_tasks()
+    reader = reader or SdkChainReader(settings.chain)
     await reader.connect()
     engine = create_engine(settings.database_url)
     committed = 0
     deadline = None if seconds is None else time.monotonic() + seconds
     subscription = None
     market = MarketStateReader(reader)
+    heartbeat = Heartbeat()
+
+    def beat(head: int) -> None:
+        heartbeat.maybe_write(engine, head)
+
     try:
+        if catch_up_first:
+            await _guarded(engine, catch_up(reader, engine, market, progress=beat))
         block_time = await reader.block_time()
         subscription = _headers(reader)
         while deadline is None or time.monotonic() < deadline:
-            header = await next_header(
-                subscription,
-                lambda: _poll(reader),
-                3 * block_time,
-            )
+            try:
+                header = await next_header(
+                    subscription,
+                    lambda: _poll(reader),
+                    3 * block_time,
+                )
+            except ChainUnavailable as exc:
+                heartbeat.write(engine, None, connected=False, error=exc)
+                raise
             if header is None:
                 continue
-            try:
-                bundle = await assemble(reader, header, market)
-                bundles = await _gap_bundles(reader, engine, bundle, market)
-            except RuntimeUnsupported as exc:
-                with Session(engine) as session:
-                    record_unsupported(session, exc)
-                    session.commit()
-                raise
+            if _missing(engine, header.number) > MAX_GAP:
+                await _guarded(engine, catch_up(reader, engine, market, progress=beat))
+                continue
+            bundle, bundles = await _guarded(engine, _bundles(reader, engine, header, market))
             with Session(engine) as session:
                 heights = [bundle.number]
                 if bundles:
@@ -72,6 +88,7 @@ async def serve(
                 ingest(session, bundle, bundles=bundles)
                 session.commit()
             committed += 1
+            heartbeat.maybe_write(engine, header.number)
             if on_committed is not None:
                 await on_committed(reader, engine, bundle)
             if stop_after is not None and committed >= stop_after:
@@ -82,12 +99,74 @@ async def serve(
             await subscription.aclose()
         await reader.close()
         engine.dispose()
-        current = asyncio.current_task()
-        pending = [task for task in asyncio.all_tasks() if task is not current and not task.done()]
-        for task in pending:
-            task.cancel()
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
+        await cancel_spawned(before)
+
+
+async def cancel_spawned(before: set[asyncio.Task]) -> None:
+    """Cancel the tasks started since `before`, such as the client's readers. Callers' tasks are kept."""
+    current = asyncio.current_task()
+    pending = [task for task in asyncio.all_tasks() - before if task is not current and not task.done()]
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+async def _bundles(reader, engine, header: Header, market: MarketStateReader):
+    bundle = await assemble(reader, header, market)
+    return bundle, await _gap_bundles(reader, engine, bundle, market)
+
+
+async def _guarded(engine, awaitable):
+    """Record a runtime rejection before it stops the process."""
+    try:
+        return await awaitable
+    except RuntimeUnsupported as exc:
+        with Session(engine) as session:
+            record_unsupported(session, exc)
+            session.commit()
+        raise
+
+
+def _missing(engine, number: int) -> int:
+    with Session(engine) as session:
+        last_block, _last_hash = checkpoint(session)
+    return 0 if last_block is None else number - last_block - 1
+
+
+class Heartbeat:
+    """A `system_health` row for the live process at most every HEARTBEAT_SECONDS."""
+
+    def __init__(self, interval: float = HEARTBEAT_SECONDS, clock=time.monotonic) -> None:
+        self._interval = interval
+        self._clock = clock
+        self._last: float | None = None
+
+    def maybe_write(self, engine, finalized: int) -> bool:
+        now = self._clock()
+        if self._last is not None and now - self._last < self._interval:
+            return False
+        self.write(engine, finalized)
+        return True
+
+    def write(self, engine, finalized: int | None, *, connected: bool = True, error: BaseException | None = None) -> None:
+        self._last = self._clock()
+        with Session(engine) as session:
+            last_block, _last_hash = checkpoint(session)
+            lag = None if finalized is None or last_block is None else max(finalized - last_block, 0)
+            session.add(
+                SystemHealth(
+                    process="live",
+                    sampled_at=datetime.now(timezone.utc),
+                    chain_connected=connected,
+                    finalized_height=finalized,
+                    committed_height=last_block,
+                    lag_blocks=lag,
+                    database_ok=True,
+                    last_error=None if error is None else f"{type(error).__name__}: {error}"[:500],
+                )
+            )
+            session.commit()
 
 
 def record_unsupported(session: Session, exc: RuntimeUnsupported, *, process: str = "live") -> SystemHealth:

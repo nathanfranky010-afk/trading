@@ -117,5 +117,7 @@ def _is_missing_storage(exc: BaseException) -> bool:
 def _is_transport(exc: BaseException) -> bool:
     if isinstance(exc, (OSError, ConnectionError, TimeoutError, asyncio.TimeoutError)):
         return True
+    if any(cls.__name__ == "RpcConnectionError" and cls.__module__.startswith("bittensor") for cls in type(exc).__mro__):
+        return True
     module = type(exc).__module__
     return module.startswith("websockets") or module.startswith("bittensor._transport")

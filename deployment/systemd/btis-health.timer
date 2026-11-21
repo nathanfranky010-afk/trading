@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the BTIS health check every minute
+PartOf=btis.target
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=btis-health.service
+
+[Install]
+WantedBy=btis.target

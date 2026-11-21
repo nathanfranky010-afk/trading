@@ -25,19 +25,40 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     from app.analytics.pipeline import run_pipeline
     from app.analytics.publish import publish
+    from app.core.errors import LockHeld
+    from app.database.locks import role_lock
+    from app.workers.service import is_service, preflight
 
     log = logging.getLogger("btis.workers")
+    preflight(settings, service=is_service(), urls=(settings.database_url,))
     engine = create_engine(settings.database_url)
     try:
-        with Session(engine) as session:
-            publish(session)
-            for result in run_pipeline(session, settings):
-                log.info("%s %s last_block=%s rows=%s %s", result.stream, result.status, result.last_block, result.rows, result.detail or "")
-            session.commit()
+        with role_lock(engine, LOCK):
+            with Session(engine) as session:
+                publish(session)
+                for result in run_pipeline(session, settings):
+                    log.info(
+                        "%s %s last_block=%s rows=%s %s",
+                        result.stream,
+                        result.status,
+                        result.last_block,
+                        result.rows,
+                        result.detail or "",
+                        extra={"stream": result.stream, "status": result.status, "height": result.last_block, "rows": result.rows},
+                    )
+                session.commit()
+    except LockHeld as exc:
+        log.info("%s; this pass is skipped", exc)
+        return 0
     finally:
         engine.dispose()
     return 0
 
 
+LOCK = "analytics"
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from app.workers.service import main_entry
+
+    main_entry("analytics", main)

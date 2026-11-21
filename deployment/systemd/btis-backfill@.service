@@ -1,0 +1,34 @@
+[Unit]
+Description=BTIS historical block backfill %i
+Documentation=file:///home/nathan/Documents/Trading/docs/DEPLOYMENT_RUNBOOK.md
+Requires=postgresql.service
+After=postgresql.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+# Instance name is START-END. The job resumes from its stored cursor and exits 0 when complete.
+Type=simple
+User=btis
+Group=btis
+WorkingDirectory=/home/nathan/Documents/Trading
+Environment=BTIS_ENV_FILE=/etc/btis/btis.env BTIS_SERVICE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/home/nathan/Documents/Trading
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.workers.backfill range %i
+Restart=on-failure
+RestartSec=60
+RestartPreventExitStatus=65 78 79
+KillSignal=SIGTERM
+TimeoutStopSec=30
+CPUQuota=50%
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

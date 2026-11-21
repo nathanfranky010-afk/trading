@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the BTIS analytics pass 5 minutes after the previous one ends
+PartOf=btis.target
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+Unit=btis-analytics.service
+
+[Install]
+WantedBy=btis.target

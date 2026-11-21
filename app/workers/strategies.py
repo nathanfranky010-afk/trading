@@ -23,17 +23,30 @@ def main(argv: list[str] | None = None) -> int:
             "configuration accepted; pass --run to open the database"
         )
         return 0
+    from app.core.errors import LockHeld
+    from app.database.locks import role_lock
     from app.strategy.publish import publish, research_registry
+    from app.workers.service import is_service, preflight
 
+    preflight(settings, service=is_service(), urls=(settings.database_url,))
     engine = create_engine(settings.database_url)
     try:
-        with Session(engine) as session:
-            publish(session, research_registry())
-            session.commit()
+        with role_lock(engine, LOCK):
+            with Session(engine) as session:
+                publish(session, research_registry())
+                session.commit()
+    except LockHeld as exc:
+        logging.getLogger("btis.workers").info("%s; this pass is skipped", exc)
+        return 0
     finally:
         engine.dispose()
     return 0
 
 
+LOCK = "strategies"
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from app.workers.service import main_entry
+
+    main_entry("strategies", main)

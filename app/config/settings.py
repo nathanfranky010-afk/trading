@@ -445,6 +445,8 @@ class Settings(BaseModel):
 
     database_url: str | None = None
     database_url_reader: str | None = None
+    mode: Literal["test", "production"] | None = None
+    production_approved: bool = False
     chain: ChainSettings
     api: ApiSettings = Field(default_factory=ApiSettings)
     log: LogSettings = Field(default_factory=LogSettings)

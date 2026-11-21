@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
+import time
 
 from app.config.loader import load_config
 from app.core.logging import configure_logging
 from app.workers.cli import build_parser
+
+LOCK = "live_blocks"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,11 +29,103 @@ def main(argv: list[str] | None = None) -> int:
             "configuration accepted; pass --collect to open the chain"
         )
         return 0
-    from app.collectors.blocks.service import serve
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
 
-    asyncio.run(serve(settings))
-    return 0
+    from app.collectors.blocks.service import serve
+    from app.database.locks import role_lock
+    from app.workers.service import is_service, preflight
+
+    preflight(settings, service=is_service(), urls=(settings.database_url,))
+    engine = create_engine(settings.database_url, poolclass=NullPool)
+    try:
+        with role_lock(engine, LOCK):
+            run_until_signal(serve_with_retry(lambda: serve(settings), progress=lambda: live_checkpoint(engine)))
+            return 0
+    finally:
+        engine.dispose()
+
+
+def live_checkpoint(engine) -> int | None:
+    from sqlalchemy.orm import Session
+
+    from app.collectors.blocks.store import checkpoint
+
+    with Session(engine) as session:
+        return checkpoint(session)[0]
+
+
+RETRY_FIRST_SECONDS = 15
+RETRY_CAP_SECONDS = 600
+
+
+async def serve_with_retry(
+    start,
+    *,
+    sleep=asyncio.sleep,
+    clock=time.monotonic,
+    progress=None,
+    first: float = RETRY_FIRST_SECONDS,
+    cap: float = RETRY_CAP_SECONDS,
+):
+    """Reconnect after ChainUnavailable with doubling delays. Every other error ends the run.
+
+    The delay starts again from `first` after a run that lasted `cap` seconds, or that changed
+    `progress()` (for example the stored checkpoint).
+    """
+    from app.core.errors import ChainUnavailable
+
+    log = logging.getLogger("btis.workers")
+    delay = first
+    while True:
+        started = clock()
+        marker = progress() if progress is not None else None
+        try:
+            return await start()
+        except ChainUnavailable as exc:
+            advanced = progress is not None and progress() != marker
+            if advanced or clock() - started >= cap:
+                delay = first
+            log.warning(
+                "chain unavailable; reconnecting in %.0f s: %s",
+                delay,
+                str(exc)[:300],
+                extra={"error_class": type(exc.__cause__ or exc).__name__, "status": "retry"},
+            )
+            await sleep(delay)
+            delay = min(cap, delay * 2)
+
+
+def run_until_signal(coroutine):
+    """Run until the coroutine ends or SIGTERM/SIGINT cancels it. Returns its result, or None after a signal."""
+    log = logging.getLogger("btis.workers")
+
+    async def runner():
+        task = asyncio.ensure_future(coroutine)
+        loop = asyncio.get_running_loop()
+        stopping: list[str] = []
+
+        def stop(name: str) -> None:
+            stopping.append(name)
+            task.cancel()
+
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, stop, sig.name)
+        try:
+            return await task
+        except asyncio.CancelledError:
+            if not stopping:
+                raise
+            log.info("stopped by %s", stopping[0], extra={"exit_code": 0})
+            return None
+        finally:
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                loop.remove_signal_handler(sig)
+
+    return asyncio.run(runner())
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from app.workers.service import main_entry
+
+    main_entry("live", main)

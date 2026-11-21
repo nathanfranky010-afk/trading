@@ -1,5 +1,35 @@
 # Progress
 
+## Automatic service deployment and recovery — 2026-11-21
+
+Status: implemented in the repository, not installed. The audit and approved plan are in `docs/DEPLOYMENT_AUDIT.md`, the design is in `docs/DEPLOYMENT.md`, procedures are in `docs/DEPLOYMENT_RUNBOOK.md`, and what was verified is in `docs/DEPLOYMENT_READINESS.md`.
+
+- **Units:** `deployment/systemd/`:
+  - `btis-live`, `btis-research` (8766) and `btis-api` (8080), all bound to 127.0.0.1;
+  - `btis-analytics.service` plus `.timer` (5 minutes after each pass);
+  - `btis-health.service` plus `.timer` (every minute);
+  - `btis-backfill@START-END.service` and `btis-backfill-gap.service`;
+  - `btis.target`.
+  
+  All run as `btis`, with hardening, a start limit, and no restart on exit codes 65, 78 and 79.
+- **Startup checks:** `app/workers/service.py`.
+  - The environment file must be private and named.
+  - `BTIS_MODE`: test mode accepts only `_test` databases; production needs `BTIS_PRODUCTION_APPROVED=yes`.
+  - A database ping, and the schema revision must equal head.
+  - Exit codes are 0, 1, 65, 75, 78 and 79.
+- **Locks:** PostgreSQL advisory locks per role (`app/database/locks.py`).
+- **Collector:**
+  - It catches up from the checkpoint on start and after a gap over 30, instead of stopping.
+  - It writes a heartbeat every 30 seconds, including during catch-up.
+  - It retries chain errors in-process with backoff. Endpoint rate-limit refusals are now classified as chain errors.
+  - Its cleanup cancels only the tasks it started. It used to cancel its caller, which turned every exit into a `CancelledError`.
+  - `SIGTERM` exits 0 between blocks.
+- **Backfill:** `app.workers.backfill gap | range START-END | status`. A range resumes from its job cursor, never stores a block twice, and blocks on a conflicting hash or an unsupported runtime (`app/collectors/historical/blocks.py`).
+- **Partitions:** `ensure_block_span` does nothing when the partitions exist, and otherwise serializes DDL and grants, which removes the concurrent `GRANT` failure.
+- **Health:** `app.monitoring.health` evaluates eight alerts from stored state and exits 1 on any alert.
+- **Templates:** `deployment/env/btis-{test,production}.env.example`, placeholders only.
+- **Tests:** `tests/test_service_recovery.py`. The collector-safe suite has 240 passed, 1 skipped, and the rewind test deselected until collection ends.
+
 ## Multi-runtime compatibility — 2026-11-21
 
 Status: done on `btis_test`. The audit is `docs/RUNTIME_DIAGNOSTIC.md`, and the results are in `docs/RUNTIME_COMPATIBILITY.md`.

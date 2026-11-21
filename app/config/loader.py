@@ -176,6 +176,12 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
         if not isinstance(raw["chain"], dict):
             raise ConfigError("chain must be a mapping")
         raw["chain"]["allow_fast_blocks"] = fast in {"1", "true", "yes"}
+    mode = env.get("BTIS_MODE", "").strip().lower()
+    if mode:
+        if mode not in {"test", "production"}:
+            raise ConfigError("BTIS_MODE must be test or production")
+        raw["mode"] = mode
+    raw["production_approved"] = env.get("BTIS_PRODUCTION_APPROVED", "").strip().lower() == "yes"
     auth_secret = env.get("BTIS_AUTH_SECRET", "").strip()
     if auth_secret:
         raw["auth_secret"] = auth_secret

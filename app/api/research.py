@@ -12,7 +12,11 @@ from sqlalchemy.pool import NullPool
 from app.api.app import create_app
 from app.auth.service import Authenticator
 from app.config.loader import load_config, research_database_url
+from app.workers.service import is_service, preflight
 
 settings = load_config(require_database=False)
-engine = create_engine(research_database_url(), poolclass=NullPool)
+database_url = research_database_url()
+if is_service():
+    preflight(settings, service=True, urls=(database_url,))
+engine = create_engine(database_url, poolclass=NullPool)
 app = create_app(sessionmaker(bind=engine), auth=Authenticator.from_settings(settings))

@@ -23,3 +23,11 @@ class ParseError(BtisError):
 
 class QualityError(BtisError):
     """A record failed a data-quality rule."""
+
+
+class DatabaseUnavailable(BtisError):
+    """The database could not be reached. Retrying later may succeed."""
+
+
+class LockHeld(BtisError):
+    """Another process holds this role's advisory lock."""

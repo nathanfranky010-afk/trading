@@ -1,0 +1,29 @@
+[Unit]
+Description=BTIS live-stream gap fill (run while btis-live is stopped)
+Documentation=file:///home/nathan/Documents/Trading/docs/DEPLOYMENT_RUNBOOK.md
+Requires=postgresql.service
+After=postgresql.service network-online.target
+Wants=network-online.target
+Conflicts=btis-live.service
+
+[Service]
+# btis-live also fills the gap when it starts. This unit fills it without subscribing.
+Type=oneshot
+User=btis
+Group=btis
+WorkingDirectory=/home/nathan/Documents/Trading
+Environment=BTIS_ENV_FILE=/etc/btis/btis.env BTIS_SERVICE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/home/nathan/Documents/Trading
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.workers.backfill gap
+KillSignal=SIGTERM
+TimeoutStartSec=infinity
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

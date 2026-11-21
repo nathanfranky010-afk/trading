@@ -1,16 +1,36 @@
 [Unit]
 Description=BTIS finalized-block collector
-After=postgresql.service
-# spec 492 is unsupported. --collect exits until a parser for that spec exists.
+Documentation=file:///home/nathan/Documents/Trading/docs/DEPLOYMENT_RUNBOOK.md
+PartOf=btis.target
+Requires=postgresql.service
+After=postgresql.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
+Type=simple
+User=btis
+Group=btis
 WorkingDirectory=/home/nathan/Documents/Trading
-Environment=PYTHONPATH=/home/nathan/Documents/Trading
-EnvironmentFile=/etc/btis/btis.env
+Environment=BTIS_ENV_FILE=/etc/btis/btis.env BTIS_SERVICE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/home/nathan/Documents/Trading
 ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.workers.live --collect
+# 65 data conflict, 78 configuration, 79 unsupported runtime: these need a person, not a restart.
 Restart=on-failure
-RestartSec=5
+RestartSec=15
+RestartPreventExitStatus=65 78 79
+KillSignal=SIGTERM
 TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=btis.target

@@ -9,6 +9,23 @@ from datetime import datetime, timezone
 from app.core.redaction import redact
 
 _CONFIGURED = False
+FIELDS = (
+    "process_role",
+    "mode",
+    "database",
+    "revision",
+    "stream",
+    "job_id",
+    "height",
+    "head",
+    "spec_version",
+    "lag_blocks",
+    "rows",
+    "status",
+    "alert",
+    "exit_code",
+    "error_class",
+)
 
 
 class JsonFormatter(logging.Formatter):
@@ -26,6 +43,10 @@ class JsonFormatter(logging.Formatter):
             "process": self._process,
             "message": redact(record.getMessage()),
         }
+        for name in FIELDS:
+            value = getattr(record, name, None)
+            if value is not None:
+                payload[name] = redact(value) if isinstance(value, str) else value
         if record.exc_info and record.exc_info[0] is not None:
             payload["error_class"] = record.exc_info[0].__name__
         return json.dumps(payload, default=str)

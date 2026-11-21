@@ -1,0 +1,7 @@
+[Unit]
+Description=BTIS collection, analytics, health checks and read pages
+Documentation=file:///home/nathan/Documents/Trading/docs/DEPLOYMENT_RUNBOOK.md
+Wants=btis-live.service btis-analytics.timer btis-health.timer btis-research.service btis-api.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,34 @@
+[Unit]
+Description=BTIS research pages (Analytics, Signals, Simulations)
+Documentation=file:///home/nathan/Documents/Trading/docs/DEPLOYMENT_RUNBOOK.md
+PartOf=btis.target
+Requires=postgresql.service
+After=postgresql.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=btis
+Group=btis
+WorkingDirectory=/home/nathan/Documents/Trading
+Environment=BTIS_ENV_FILE=/etc/btis/btis.env BTIS_SERVICE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/home/nathan/Documents/Trading
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m uvicorn app.api.research:app --host 127.0.0.1 --port 8766
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=65 78 79
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=btis.target

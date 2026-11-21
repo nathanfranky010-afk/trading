@@ -1,14 +1,172 @@
-"""Historical backfill command. Jobs begin in Phase 07."""
+"""Historical backfill command.
+
+`gap` fills the live stream from its checkpoint to the finalized head, then exits.
+`range --from A --to B` backfills a historical range below the live checkpoint and resumes its job.
+`status` lists block backfill jobs. Without a command, only the configuration is checked.
+"""
 
 from __future__ import annotations
 
-from app.workers.cli import load_worker_settings
+import json
+import logging
+
+from app.config.loader import load_config
+from app.core.errors import ChainUnavailable, QualityError, RuntimeUnsupported
+from app.core.logging import configure_logging
+from app.workers.cli import build_parser
+
+LIVE_LOCK = "live_blocks"
+RANGE_LOCK = "backfill_range"
+
+
+def _parser():
+    parser = build_parser("btis-backfill")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("gap", help="Fill the live stream from its checkpoint to the finalized head")
+    span = commands.add_parser("range", help="Backfill a historical block range below the live checkpoint")
+    span.add_argument("span", nargs="?", help="START-END, as used by btis-backfill@START-END.service")
+    span.add_argument("--from", dest="start", type=int)
+    span.add_argument("--to", dest="end", type=int)
+    span.add_argument("--batch", type=int, default=24)
+    commands.add_parser("status", help="List block backfill jobs")
+    return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_worker_settings("btis-backfill", argv, "backfill")
+    args = _parser().parse_args(argv)
+    settings = load_config(args.config, require_database=True)
+    configure_logging(settings.log.level, "backfill")
+    log = logging.getLogger("btis.workers")
+    if args.command is None:
+        log.info("configuration accepted; pass gap, range, or status")
+        return 0
+    if args.command == "range":
+        args.start, args.end = range_bounds(args.span, args.start, args.end)
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.workers.service import is_service, preflight
+
+    preflight(settings, service=is_service(), urls=(settings.database_url,))
+    engine = create_engine(settings.database_url, poolclass=NullPool)
+    try:
+        if args.command == "status":
+            print(json.dumps(job_rows(engine), indent=2, default=str))
+            return 0
+        if args.command == "gap":
+            return _gap(settings, engine)
+        return _range(settings, engine, args.start, args.end, args.batch)
+    finally:
+        engine.dispose()
+
+
+def range_bounds(span: str | None, start: int | None, end: int | None) -> tuple[int, int]:
+    from app.core.errors import ConfigError
+
+    if span is not None:
+        if start is not None or end is not None:
+            raise ConfigError("give START-END or --from/--to, not both")
+        parts = span.split("-")
+        if len(parts) != 2 or not all(part.isdigit() for part in parts):
+            raise ConfigError(f"range {span!r} must be START-END")
+        return int(parts[0]), int(parts[1])
+    if start is None or end is None:
+        raise ConfigError("range needs START-END or both --from and --to")
+    return start, end
+
+
+def job_rows(engine) -> list[dict]:
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from app.collectors.historical.blocks import KIND, SOURCE
+    from app.database.models import CollectionJob
+
+    with Session(engine) as session:
+        rows = session.scalars(
+            select(CollectionJob).where(CollectionJob.source == SOURCE, CollectionJob.kind == KIND).order_by(CollectionJob.id)
+        ).all()
+        return [
+            {
+                "id": row.id,
+                "start_block": row.start_block,
+                "end_block": row.end_block,
+                "cursor": row.cursor,
+                "status": row.status,
+                "attempt": row.attempt,
+                "last_error": row.last_error,
+            }
+            for row in rows
+        ]
+
+
+def _gap(settings, engine) -> int:
+    from app.blockchain.sdk import SdkChainReader
+    from app.collectors.blocks.catchup import catch_up
+    from app.database.locks import role_lock
+    from app.workers.live import live_checkpoint, run_until_signal, serve_with_retry
+
+    async def attempt() -> int:
+        reader = SdkChainReader(settings.chain)
+        try:
+            await reader.connect()
+            return await catch_up(reader, engine)
+        finally:
+            await reader.close()
+
+    def work():
+        return serve_with_retry(attempt, progress=lambda: live_checkpoint(engine))
+
+    with role_lock(engine, LIVE_LOCK):
+        run_until_signal(work())
+    return 0
+
+
+def _range(settings, engine, start: int, end: int, batch: int) -> int:
+    from sqlalchemy.orm import Session
+
+    from app.blockchain.sdk import SdkChainReader
+    from app.collectors.historical.blocks import range_job, run_range
+    from app.database.locks import role_lock
+    from app.workers.live import run_until_signal, serve_with_retry
+
+    with role_lock(engine, RANGE_LOCK):
+        with Session(engine) as session:
+            job = range_job(session, start, end)
+            session.commit()
+            job_id = job.id
+
+        async def attempt():
+            reader = SdkChainReader(settings.chain)
+            try:
+                await reader.connect()
+                job = await run_range(reader, engine, job_id, batch=batch)
+            finally:
+                await reader.close()
+            if job.status == "paused":
+                raise ChainUnavailable(job.last_error or "chain read failed; the job resumes from its cursor")
+            return job
+
+        def cursor():
+            from app.database.models import CollectionJob
+
+            with Session(engine) as session:
+                return session.get(CollectionJob, job_id).cursor
+
+        result = run_until_signal(serve_with_retry(attempt, progress=cursor))
+    if result is None:
+        return 0
+    log = logging.getLogger("btis.workers")
+    log.info("job %s", result.status, extra={"job_id": result.id, "status": result.status, "stream": f"backfill_{result.id}"})
+    if result.status == "blocked":
+        error = result.last_error or ""
+        if error.startswith("RuntimeUnsupported"):
+            raise RuntimeUnsupported(error)
+        raise QualityError(error)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from app.workers.service import main_entry
+
+    main_entry("backfill", main)
