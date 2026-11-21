@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from datetime import datetime, timezone
 
@@ -68,6 +69,23 @@ def test_repeated_sdk_event_index_stays_unique() -> None:
     )
     assert [row.event_index for row in rows] == [0, 1]
     assert rows[1].attributes["data"] == "a\\u0000b"
+
+
+def test_a_raw_multiaddress_keeps_no_ss58_signer_and_stores_the_address() -> None:
+    doc = json.loads((project_root() / "tests/fixtures/chain/spec-493/raw_signer.json").read_text(encoding="utf-8"))
+    rows = normalize_extrinsics(doc["extrinsics"], [])
+    assert [(row.module, row.function) for row in rows] == [
+        ("MevShield", "submit_encrypted"),
+        ("SubtensorModule", "add_stake_limit"),
+    ]
+    for row, raw in zip(rows, doc["extrinsics"]):
+        assert set(raw["address"]) == {"Raw"}
+        assert row.signer is None
+        assert row.call_json["signer_address"] == raw["address"]
+        assert row.decode_status == "decoded"
+    signed = normalize_extrinsics([{"address": {"Id": "5Cw8eqWUsWJvg8Z3pXhQu4KJCgWob5TcSbceDWs63pMiTkro"}, "call": {}}], [])
+    assert signed[0].signer == "5Cw8eqWUsWJvg8Z3pXhQu4KJCgWob5TcSbceDWs63pMiTkro"
+    assert "signer_address" not in signed[0].call_json
 
 
 def test_poll_fallback_after_subscription_silence() -> None:

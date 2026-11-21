@@ -18,6 +18,7 @@ BLOCK_CHILDREN = (
     "subnet_pool_snapshots",
     "blockchain_events",
     "extrinsics",
+    "runtime_upgrades",
     "blocks",
 )
 
@@ -34,12 +35,34 @@ ANALYTICS = (
 )
 
 
-def hide_committed(connection: Connection, *, blocks: bool = False, analytics: bool = False) -> None:
+SIMULATIONS = (
+    "DELETE FROM btbs.backtest_fills",
+    "DELETE FROM btbs.backtest_ledger_entries",
+    "DELETE FROM btbs.backtest_orders",
+    "DELETE FROM btbs.backtest_positions",
+    "DELETE FROM btbs.backtest_equity_points",
+    "DELETE FROM btbs.backtest_metrics",
+    "DELETE FROM btbs.backtest_warnings",
+    "DELETE FROM btbs.backtest_data_manifests",
+    "DELETE FROM btbs.backtest_strategy_versions",
+    "DELETE FROM btbs.backtest_validation_folds",
+    "DELETE FROM btbs.backtest_optimization_trials",
+    "DELETE FROM btbs.backtest_artifacts",
+    "DELETE FROM btbs.backtest_runs",
+    "DELETE FROM btis.liquidity_estimates",
+)
+
+
+def hide_committed(connection: Connection, *, blocks: bool = False, analytics: bool = False, simulations: bool = False) -> None:
     """Move committed lifecycles off the netuids and registrations that tests insert.
 
     `blocks=True` also removes committed chain rows, for tests that rewind above their own heights.
     `analytics=True` removes committed pass output, for tests that count whole tables.
+    `simulations=True` removes committed BTBS runs and stored quotes.
     """
+    if simulations:
+        for statement in SIMULATIONS:
+            connection.exec_driver_sql(statement)
     if analytics:
         for table in ANALYTICS:
             connection.exec_driver_sql(f"DELETE FROM btis.{table}")

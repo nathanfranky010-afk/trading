@@ -46,6 +46,7 @@ EXPECTED_TABLES = {
     "market_anomalies",
     "trading_features",
     "collection_checkpoints",
+    "runtime_upgrades",
     "collection_jobs",
     "data_quality_reports",
     "data_quality_issues",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Awaitable, Callable
 
+from app.blockchain.parse import RuntimeLabel, parse_last_runtime_upgrade
 from app.blockchain.spec_gate import require_supported
 from app.config.settings import ChainSettings
 from app.core.errors import ChainUnavailable, RuntimeUnsupported
@@ -51,6 +52,9 @@ class SdkChainReader:
 
     async def spec_version(self) -> int:
         return int(await self._guard(self._client.spec_version()))
+
+    async def executing_spec(self, height: int) -> RuntimeLabel:
+        return parse_last_runtime_upgrade(await self.storage("System", "LastRuntimeUpgrade", [], height))
 
     async def finalized_height(self) -> int:
         return int(await self._guard(self._client.finalized_block()))

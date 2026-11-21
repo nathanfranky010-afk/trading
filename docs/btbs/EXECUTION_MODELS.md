@@ -1,5 +1,21 @@
 # Execution models
 
+## runtime-quote-v1 (warehouse runs)
+
+`app/backtesting/execution/runtime_quote.py` settles a simulated order from a stored runtime quote. It covers specs 491, 492, and 493 on `alpha_amm` lifecycles. Runs on stored blocks use this model.
+
+- A BUY spends exactly the order size, which is one of `quotes.sizes_tao`. A SELL sells the whole alpha position.
+- The quote is `sim_swap_tao_for_alpha` or `sim_swap_alpha_for_tao` at the decision block, for exactly that size. It is fetched read-only by `app/workers/backtest.py` through `MarketStateReader.quote_*` and stored in `btis.liquidity_estimates` with model `btas-liquidity-v1`. A sell row's `size_rao` is in alpha rao, and its `price_impact` is NULL.
+- The fill uses the quote's integers. On a buy, alpha out is the quote output and the fee is in TAO. On a sell, TAO out is the quote output and the fee is in alpha. The runtime slippage already contains the fee, so the fee is never added a second time.
+- The fee identity `size * fee_rate // 65535` is a cross-check. A difference stores a `fee_identity_mismatch` warning and keeps the runtime fee.
+- Execution price is `execution_price_rao`. On a buy, it is computed on the input net of the fee. Cost against spot is `size - alpha_out * spot // 1e9` on a buy and `alpha * spot // 1e9 - tao_out` on a sell.
+- The rejection reasons are `unsupported_spec`, `root_not_amm`, `unsupported_market`, `unsupported_operation`, `zero_input`, `no_quote`, `quote_mismatch`, `incomplete_quote`, and `insufficient_liquidity`. A rejection stores no amounts.
+- Timing: the quote reads the state after the decision block. The fill therefore stands for an order placed first in the next block. Other trades in that block are not modeled.
+
+Run 10 on `btis_test` (netuid 1, 10 TAO) bought 1,706,627,097,776 alpha rao. The fee was 5,035,477, which matches the identity. The price was 5,856,560 against spot 5,853,871.
+
+## stake-event-spec491-v1 (fixture path)
+
 The registered model is `stake-event-spec491-v1` for Finney, spec 491, operations `alpha_buy` and `alpha_sell`, from block 0 with no end block. Spec 492 has no model. `resolve` returns None for it.
 
 The fee is the identity in `docs/MARKET_CALCULATIONS.md`, computed with the existing denominator:

@@ -13,7 +13,10 @@ class ChainReader(Protocol):
         """Close the socket."""
 
     async def spec_version(self) -> int:
-        """Connected runtime spec."""
+        """Head runtime spec. Blocks are labeled with `executing_spec` instead."""
+
+    async def executing_spec(self, height: int):
+        """`System.LastRuntimeUpgrade` at one height: the runtime that executed that block."""
 
     async def finalized_height(self) -> int:
         """Latest finalized block number."""

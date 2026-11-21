@@ -41,7 +41,7 @@ Process up, database ping, latest `system_health` sample. `200` when the API can
 
 ### `GET /collection/status`
 
-Checkpoints, active jobs, lag, last error class, backfill cursors.
+Checkpoints, active jobs, lag, last error class, backfill cursors. `runtime_upgrades` lists each recorded upgrade: `code_updated_block`, `first_block`, `from_spec`, `to_spec`, `spec_name`, and `source`. NULL fields were not observed.
 
 ### `GET /subnets`
 

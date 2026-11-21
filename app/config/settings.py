@@ -375,6 +375,69 @@ class BtasSettings(BaseModel):
         return value
 
 
+class BtbsRiskSettings(BaseModel):
+    """Optional order gates for `app.backtesting.risk.RiskPolicy`. Unset means the gate is off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_positions: int | None = None
+    max_order_tao: Decimal | None = None
+    max_drawdown_tao: Decimal | None = None
+    max_loss_tao: Decimal | None = None
+    max_concentration_bps: int | None = None
+    enforce_reserve: bool = True
+
+    @field_validator("max_order_tao", "max_drawdown_tao", "max_loss_tao", mode="before")
+    @classmethod
+    def positive_tao(cls, value: object) -> Decimal | None:
+        if value is None:
+            return None
+        amount = _decimal(value)
+        if amount <= 0:
+            raise ValueError("btbs.risk TAO limits must be > 0 when set")
+        return amount
+
+    @field_validator("max_positions", "max_concentration_bps")
+    @classmethod
+    def positive_count(cls, value: int | None) -> int | None:
+        if value is not None and value < 1:
+            raise ValueError("btbs.risk counts must be >= 1 when set")
+        return value
+
+
+class BtbsSettings(BaseModel):
+    """Historical simulation. Fills use stored runtime quotes; the risk-free rate is never assumed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bar_interval: str = "5m"
+    history_bars: int = 64
+    risk_free_per_period: Decimal | None = None
+    max_quote_rounds: int = 200
+    max_quotes_per_run: int = 2000
+    quote_concurrency: int = 1
+    risk: BtbsRiskSettings = Field(default_factory=BtbsRiskSettings)
+
+    @field_validator("bar_interval")
+    @classmethod
+    def known_interval(cls, value: str) -> str:
+        if value not in DURATION_SECONDS:
+            raise ValueError(f"btbs.bar_interval must be one of {sorted(DURATION_SECONDS)}")
+        return value
+
+    @field_validator("risk_free_per_period", mode="before")
+    @classmethod
+    def risk_free(cls, value: object) -> Decimal | None:
+        return None if value is None else _decimal(value)
+
+    @field_validator("history_bars", "max_quote_rounds", "max_quotes_per_run", "quote_concurrency")
+    @classmethod
+    def at_least_one(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("btbs counts must be >= 1")
+        return value
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -391,6 +454,7 @@ class Settings(BaseModel):
     whales: WhaleSettings = Field(default_factory=WhaleSettings)
     anomalies: AnomalySettings = Field(default_factory=AnomalySettings)
     btas: BtasSettings = Field(default_factory=BtasSettings)
+    btbs: BtbsSettings = Field(default_factory=BtbsSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None

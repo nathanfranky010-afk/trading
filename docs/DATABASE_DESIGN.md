@@ -307,6 +307,10 @@ Wide `NUMERIC` columns for the feature list in the master specification, plus `a
 
 PK `(stream)`. `stream` examples: `live_blocks`, `analytics_trades`, `analytics_features`, `backfill_blocks`. Columns: `last_block`, `last_hash`, `spec_version`, `updated_at`. The live checkpoint row is updated in the same transaction as the block insert.
 
+### runtime_upgrades
+
+PK `id`. Unique `code_updated_block` and unique `first_block`, both referencing `blocks`. Checks: at least one of the two is set; `first_block` and `to_spec` are set together; when both blocks are set, `first_block = code_updated_block + 1`. A rewind deletes rows above the kept block and reopens a row whose `first_block` was removed. Migration `0010_runtime_upgrades`.
+
 ### collection_jobs
 
 PK `id`. Source, kind, start block, end block, cursor, status (`queued`, `running`, `paused`, `completed`, `blocked`), attempt count, next_run_at, last_error, rate limit snapshot.

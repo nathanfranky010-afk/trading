@@ -282,12 +282,12 @@ def test_unsupported_runtime_stops_before_the_block() -> None:
     try:
         session = Session(bind=connection)
         _store(session)
-        session.get(Block, _height(20)).spec_version = 493
+        session.get(Block, _height(20)).spec_version = 494
         session.flush()
         results = {result.stream: result for result in run_pipeline(session, _settings(), now=START + timedelta(hours=1))}
         assert results[TRADES].status == "unsupported_runtime"
         assert session.get(CollectionCheckpoint, TRADES).last_block == _height(19)
-        assert "493" in results[TRADES].detail
+        assert "494" in results[TRADES].detail
         assert session.get(CollectionCheckpoint, CANDLES) is None
     finally:
         transaction.rollback()

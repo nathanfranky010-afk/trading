@@ -36,15 +36,20 @@ class BacktestRun(BtbsBase):
             name="status_known",
         ),
         CheckConstraint(
-            "fidelity_label IN ('restricted-fixture-replay', 'unverified-warehouse')",
+            "fidelity_label IN ('restricted-fixture-replay', 'unverified-warehouse', 'quoted-warehouse-replay')",
             name="fidelity_known",
         ),
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
         CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
         CheckConstraint(
-            "supported_parser = false OR spec_version = 491",
-            name="parser_only_for_491",
+            "supported_parser = false OR spec_version IN (491, 492, 493)",
+            name="parser_supported_spec",
         ),
+        CheckConstraint("status <> 'failed' OR error IS NOT NULL", name="failure_explained"),
+        UniqueConstraint("run_key", name="uq_backtest_runs_run_key"),
+        nonnegative("initial_capital_rao"),
+        nonnegative("order_size_rao"),
+        nonnegative("final_value_rao"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -62,6 +67,20 @@ class BacktestRun(BtbsBase):
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
     statement: Mapped[str] = mapped_column(Text)
+    run_key: Mapped[str | None] = mapped_column(Text)
+    strategy: Mapped[str | None] = mapped_column(Text)
+    strategy_version: Mapped[str | None] = mapped_column(Text)
+    strategy_config: Mapped[dict | None] = mapped_column(JSONB)
+    netuids: Mapped[list | None] = mapped_column(JSONB)
+    from_block: Mapped[int | None] = mapped_column(BigInteger)
+    to_block: Mapped[int | None] = mapped_column(BigInteger)
+    initial_capital_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    order_size_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    execution_model: Mapped[str | None] = mapped_column(Text)
+    final_value_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    net_pnl_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    total_return: Mapped[Decimal | None] = mapped_column(RATIO)
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class BacktestDataManifest(BtbsBase):
@@ -95,7 +114,7 @@ class BacktestOrder(BtbsBase):
             name="action_known",
         ),
         CheckConstraint(
-            "status IN ('intent', 'rejected', 'cancelled')",
+            "status IN ('intent', 'filled', 'rejected', 'cancelled')",
             name="status_known",
         ),
         CheckConstraint(
@@ -122,7 +141,13 @@ class BacktestOrder(BtbsBase):
 class BacktestFill(BtbsBase):
     __tablename__ = "backtest_fills"
     __table_args__ = (
-        CheckConstraint("quality IN ('not_observed', 'fixture')", name="quality_known"),
+        CheckConstraint("quality IN ('not_observed', 'fixture', 'runtime_quote')", name="quality_known"),
+        CheckConstraint(
+            "quality <> 'runtime_quote' OR (quantity_rao IS NOT NULL AND tao_rao IS NOT NULL AND quote_block IS NOT NULL)",
+            name="quoted_fill_complete",
+        ),
+        nonnegative("tao_rao"),
+        nonnegative("spot_rao"),
         CheckConstraint(
             "quality <> 'not_observed' OR ("
             "quantity_rao IS NULL AND price_rao IS NULL AND fee_rao IS NULL)",
@@ -141,6 +166,13 @@ class BacktestFill(BtbsBase):
     fee_asset: Mapped[str | None] = mapped_column(Text)
     quality: Mapped[str] = mapped_column(Text)
     pool_block: Mapped[int | None] = mapped_column(BigInteger)
+    tao_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    quote_block: Mapped[int | None] = mapped_column(BigInteger)
+    quote_direction: Mapped[str | None] = mapped_column(Text)
+    quote_size_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    spot_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    cost_vs_spot_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    model_version: Mapped[str | None] = mapped_column(Text)
 
 
 class BacktestLedgerEntry(BtbsBase):
@@ -182,6 +214,8 @@ class BacktestEquityPoint(BtbsBase):
     as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     tao_equity_rao: Mapped[Decimal | None] = mapped_column(RAO)
     usd_equity: Mapped[Decimal | None] = mapped_column(USD)
+    block_number: Mapped[int | None] = mapped_column(BigInteger)
+    cash_tao_rao: Mapped[Decimal | None] = mapped_column(RAO)
 
 
 class BacktestMetric(BtbsBase):

@@ -14,6 +14,7 @@ from app.database.models import (
     BlockchainEvent,
     CollectionCheckpoint,
     Extrinsic,
+    RuntimeUpgrade,
     SubnetLifecycle,
     SubnetPoolSnapshot,
 )
@@ -80,9 +81,49 @@ def stage_block(
         )
     for pool in bundle.pools:
         _stage_pool(session, bundle, pool)
+    note_runtime(session, bundle, source=source)
     _set_checkpoint(session, bundle.number, bundle.block_hash, bundle.spec_version, stream)
     session.flush()
     return "staged"
+
+
+def note_runtime(session: Session, bundle: BlockBundle, *, source: str = "live") -> None:
+    """Record a `System.CodeUpdated` block and the first block of the next runtime."""
+    if any(event.module == "System" and event.event_name == "CodeUpdated" for event in bundle.events):
+        row = _upgrade_at(session, RuntimeUpgrade.code_updated_block, bundle.number)
+        if row is None:
+            row = RuntimeUpgrade(
+                code_updated_block=bundle.number,
+                from_spec=bundle.spec_version,
+                spec_name=bundle.spec_name,
+                source=source,
+            )
+            session.add(row)
+        following = session.get(Block, bundle.number + 1)
+        if following is not None and following.spec_version is not None:
+            row.first_block, row.to_spec = following.block_number, following.spec_version
+        session.flush()
+    previous = session.get(Block, bundle.number - 1)
+    if previous is None or _upgrade_at(session, RuntimeUpgrade.first_block, bundle.number) is not None:
+        return
+    pending = _upgrade_at(session, RuntimeUpgrade.code_updated_block, previous.block_number)
+    if pending is not None:
+        pending.first_block, pending.to_spec = bundle.number, bundle.spec_version
+    elif previous.spec_version is not None and previous.spec_version != bundle.spec_version:
+        session.add(
+            RuntimeUpgrade(
+                first_block=bundle.number,
+                from_spec=previous.spec_version,
+                to_spec=bundle.spec_version,
+                spec_name=bundle.spec_name,
+                source=source,
+            )
+        )
+    session.flush()
+
+
+def _upgrade_at(session: Session, column, number: int) -> RuntimeUpgrade | None:
+    return session.scalars(select(RuntimeUpgrade).where(column == number)).one_or_none()
 
 
 def rewind_above(session: Session, keep_hash: str) -> int | None:
@@ -90,6 +131,16 @@ def rewind_above(session: Session, keep_hash: str) -> int | None:
     kept = session.scalars(select(Block).where(Block.block_hash == keep_hash)).one_or_none()
     if kept is None:
         return None
+    connection = session.connection()
+    connection.exec_driver_sql(
+        "DELETE FROM btis.runtime_upgrades WHERE code_updated_block > %s"
+        " OR (code_updated_block IS NULL AND first_block > %s)",
+        (kept.block_number, kept.block_number),
+    )
+    connection.exec_driver_sql(
+        "UPDATE btis.runtime_upgrades SET first_block = NULL, to_spec = NULL WHERE first_block > %s",
+        (kept.block_number,),
+    )
     for table in ("blockchain_events", "extrinsics", "subnet_pool_snapshots", "blocks"):
         session.connection().exec_driver_sql(
             f"DELETE FROM btis.{table} WHERE block_number > %s",

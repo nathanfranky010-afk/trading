@@ -1,0 +1,15 @@
+{
+  "block": 9549419,
+  "spec_version": 493,
+  "count": 1,
+  "sample_attr_type": "dict",
+  "sample": {
+    "origin_coldkey": "5Exd8nfrbn8jmXjrxioKf81FcWngsnfxSsHWtvswpNLF7YA2",
+    "destination_coldkey": "5GNvr71j6uCCXhFJMehSCUXpffhsSzYwHwL6x8N2Z8fvVG8d",
+    "origin_hotkey": "5HK5tp6t2S59DywmHRWPBVJeJ86T61KjurYqeooqj8sREpeN",
+    "destination_hotkey": "5HK5tp6t2S59DywmHRWPBVJeJ86T61KjurYqeooqj8sREpeN",
+    "origin_netuid": 44,
+    "destination_netuid": 44,
+    "amount": 15238057
+  }
+}

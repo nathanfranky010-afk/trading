@@ -75,6 +75,20 @@ btas:
     global_min_reserve_share: "0.9"
   alert_cooldown_seconds: null
   schedule_seconds: null
+btbs:
+  bar_interval: 5m
+  history_bars: 64
+  risk_free_per_period: null
+  max_quote_rounds: 200
+  max_quotes_per_run: 2000
+  quote_concurrency: 1
+  risk:
+    max_positions: null
+    max_order_tao: null
+    max_drawdown_tao: null
+    max_loss_tao: null
+    max_concentration_bps: null
+    enforce_reserve: true
 auth:
   session_hours: 12
   secure_cookie: false

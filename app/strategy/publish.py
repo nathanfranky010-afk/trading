@@ -81,7 +81,7 @@ def publish(session: Session, registry: Registry, updated_at: datetime | None = 
         for name in sorted(registry._entries):
             entry = registry._entries[name]
             config_hash = entry.strategy.validate_config({})
-            context = _context(lifecycle, block, pool, config_hash)
+            context = pool_context(lifecycle, block, pool, config_hash)
             try:
                 signal = registry.evaluate_one(name, {}, context)
             except Exception:
@@ -117,7 +117,7 @@ def _latest_pool(session: Session, lifecycle_id: int, as_of_block: int) -> Subne
     return rows.first()
 
 
-def _context(lifecycle: SubnetLifecycle, block: Block, pool: SubnetPoolSnapshot, config_hash: str) -> StrategyContext:
+def pool_context(lifecycle: SubnetLifecycle, block: Block, pool: SubnetPoolSnapshot, config_hash: str) -> StrategyContext:
     spot = None if pool.spot_price_rao is None else int(pool.spot_price_rao)
     quality = "complete" if spot is not None and pool.fee_rate is not None else "incomplete"
     identity = SubnetIdentity(

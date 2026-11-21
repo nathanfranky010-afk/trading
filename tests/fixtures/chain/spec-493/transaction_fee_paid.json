@@ -1,0 +1,13 @@
+{
+  "block": 9552214,
+  "spec_version": 493,
+  "module": "TransactionPayment",
+  "event_name": "TransactionFeePaid",
+  "attribute_shape": "named",
+  "keys": [
+    "who",
+    "actual_fee",
+    "tip"
+  ],
+  "observed_actual_fee": 113304
+}

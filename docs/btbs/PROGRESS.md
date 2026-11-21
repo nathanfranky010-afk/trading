@@ -1,5 +1,22 @@
 # BTBS progress
 
+## Historical simulation and dashboard — 2026-11-20
+
+Status: Phases 02 to 04 are done on `btis_test`. The `btis_test` reset and the 24-hour collection come next. Production `btis` is not migrated.
+
+- Diagnostic and decisions: `docs/btbs/SIMULATION_DIAGNOSTIC.md`.
+- Schema: migration `0008_btbs_runs` adds the run controls and results, quoted fill columns, equity block and cash, the unique `run_key`, and the specs 491 and 492 check. It is applied to `btis_test`.
+- Code:
+  - `app/backtesting/execution/runtime_quote.py`: the `runtime-quote-v1` model.
+  - `app/backtesting/warehouse.py`: the loader and decision points.
+  - `app/backtesting/runner.py`: prepare, claim, simulate, persist, and fail.
+  - `app/workers/backtest.py`: the CLI and the read-only quote fetcher.
+  - Settings: the `btbs:` block.
+  - `app/api/btbs_page.py`, `btbs_read.py`, and `app.py`: the dashboard and API filters.
+- Run 10 (`buy_and_hold`, netuid 1, blocks 9,547,568 to 9,547,868, 100 TAO, 10-TAO orders) completed. Final value is 99,980,762,630 rao and net P&L is −19,237,370 rao. Both fee identities match, the ledger reconciles, and Sharpe is NULL with the `sharpe_not_computed` warning.
+- A bug was fixed during verification: net P&L was first measured from the post-buy equity point. The first equity point is now the initial capital. The runner version is part of the run key.
+- Tests: `tests/test_btbs_quote_model.py` (16) and `tests/test_btbs_runner.py` (18) are new, and `tests/test_btbs_api.py` was extended. They cover missing data, unsupported spec, invalid requests, success, quote failures, retry, duplicates, accounting, costs, the API, the dashboard, reproducibility, and look-ahead. The safe suite passes.
+
 ## Phase 01 — Existing system readiness audit
 
 Status: **accepted** when Phase 02 was requested.

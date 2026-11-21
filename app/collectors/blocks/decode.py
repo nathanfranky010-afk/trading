@@ -67,6 +67,7 @@ class BlockBundle:
     pools: list[PoolView] = field(default_factory=list)
     state_root: str | None = None
     extrinsics_root: str | None = None
+    spec_name: str | None = None
 
 
 def json_safe(value: Any) -> Any:
@@ -128,21 +129,35 @@ def normalize_extrinsics(raw_extrinsics: list[dict | None], events: list[RawEven
             continue
         call = raw.get("call") or {}
         fee, tip = _fee(index, events)
+        address = raw.get("signer") or raw.get("address")
+        signer = _ss58(address)
+        document = normalize_call(call, raw.get("extrinsic_hash"))
+        if address is not None and signer is None:
+            document["signer_address"] = address
         rows.append(
             RawExtrinsic(
                 index=index,
                 extrinsic_hash=raw.get("extrinsic_hash"),
                 module=call.get("call_module"),
                 function=call.get("call_function"),
-                signer=raw.get("signer") or raw.get("address"),
+                signer=signer,
                 success=_success(index, events),
                 fee_rao=fee,
                 tip_rao=tip,
-                call_json=json_safe(normalize_call(call, raw.get("extrinsic_hash"))),
+                call_json=json_safe(document),
                 decode_status="decoded",
             )
         )
     return rows
+
+
+def _ss58(address: Any) -> str | None:
+    """`MultiAddress::Id` is an SS58 account. Other variants such as `Raw` have no SS58 form."""
+    if isinstance(address, str):
+        return address
+    if isinstance(address, dict) and set(address) == {"Id"} and isinstance(address["Id"], str):
+        return address["Id"]
+    return None
 
 
 def normalize_call(call: dict, extrinsic_hash: str | None = None) -> dict:

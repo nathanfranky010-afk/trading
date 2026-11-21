@@ -22,6 +22,8 @@ from app.database.models.btbs import (
     BacktestWarning,
 )
 
+from isolation import SIMULATIONS
+
 WHEN = datetime(2026, 11, 19, tzinfo=timezone.utc)
 
 
@@ -50,6 +52,8 @@ def test_backtest_routes_are_read_only() -> None:
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
+            for statement in SIMULATIONS:
+                connection.exec_driver_sql(statement)
             session = Session(bind=connection)
             client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
             empty = client.get("/btbs")
@@ -111,10 +115,24 @@ def test_backtest_routes_are_read_only() -> None:
             compared = client.get("/v1/backtests/compare", params={"left": first.id, "right": second.id})
             assert compared.json()["ranked"] is None
             assert [row["id"] for row in compared.json()["runs"]] == [first.id, second.id]
+            assert compared.json()["controls_match"] is True
             page = client.get("/btbs")
             assert "Stored simulations" in page.text
-            assert '<b><span title="20 rao">0.00000002</span></b><span>Max drawdown (TAO)' in page.text
+            assert f'href="/btbs?run={first.id}"' in page.text
             assert 'method="post"' not in page.text
+            selected = client.get("/btbs", params={"run": first.id})
+            assert selected.status_code == 200
+            assert '<b><span title="20 rao">0.00000002</span></b><span>Max drawdown (TAO)' in selected.text
+            assert "missing_spot" in selected.text
+            assert "order_size" in selected.text
+            assert "<svg" in selected.text
+            assert 'method="post"' not in selected.text
+            both = client.get("/btbs", params=[("compare", first.id), ("compare", second.id)])
+            assert "Performance comparison" in both.text
+            assert "not ranked" in both.text
+            assert client.get("/btbs", params={"run": 999999999}).status_code == 404
+            assert client.get("/btbs", params={"netuid": "x"}).status_code == 400
+            assert "No run matches these filters." in client.get("/btbs", params={"status": "failed"}).text
             transaction.rollback()
     finally:
         engine.dispose()

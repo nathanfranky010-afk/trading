@@ -1,6 +1,6 @@
-"""Parse captured Finney payloads for specs 491 and 492. No network and no SDK.
+"""Parse captured Finney payloads for specs 491, 492, and 493. No network and no SDK.
 
-The spec 492 metadata comparison kept the same stake, transfer, and fee event fields as spec 491. These functions decode that shape. A later spec is not implied.
+The spec 492 and spec 493 metadata comparisons kept the same stake, transfer, and fee event fields as spec 491. These functions decode that shape. A later spec is not implied.
 """
 
 from __future__ import annotations
@@ -68,8 +68,21 @@ def parse_gamma_bits(value: Any) -> int | None:
 
 
 def fee_matches(gross_rao: int, fee_rao: int, fee_rate: int = 33) -> bool:
-    """Floor division observed on the captured spec 491 and spec 492 stake events."""
+    """Floor division observed on the captured spec 491, 492, and 493 stake events."""
     return fee_rao == (gross_rao * fee_rate) // FEE_RATE_DENOMINATOR
+
+
+@dataclass(frozen=True)
+class RuntimeLabel:
+    spec_version: int
+    spec_name: str
+
+
+def parse_last_runtime_upgrade(value: Any) -> RuntimeLabel:
+    """`System.LastRuntimeUpgrade` read at block N names the runtime that executed N."""
+    if not isinstance(value, dict) or value.get("spec_version") is None or not value.get("spec_name"):
+        raise ParseError("LastRuntimeUpgrade is missing spec_version or spec_name")
+    return RuntimeLabel(int(value["spec_version"]), str(value["spec_name"]))
 
 
 def storage_missing_message(payload: dict) -> str:

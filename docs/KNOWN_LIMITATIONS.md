@@ -2,6 +2,15 @@
 
 These are facts from the Phase 01 verification. Later phases must not hide them by inventing values.
 
+## Collector runtime labels (found 2026-11-20, fixed 2026-11-21)
+
+- Until 2026-11-21 the collector checked the runtime only at connect and labeled each block with the head spec at collection time. It now labels each block from `System.LastRuntimeUpgrade` at that block, and rejects an unsupported runtime before writing it.
+- Rows stored before the fix keep their labels. In `btis_test`, blocks 9,549,410 to 9,549,412 were executed by spec 492 and are still labeled 493, by decision. The stake and flow formulas of 492 and 493 are the same, so only the formula version name of their derived rows differs. No `runtime_upgrades` row exists for the 492 → 493 boundary in `btis_test`, because those blocks were stored before the table existed.
+
+## Extrinsic signers (found 2026-11-21)
+
+- Some extrinsics carry a `MultiAddress::Raw` address, for example block 9,550,131, extrinsics 3 (`MevShield.submit_encrypted`) and 4 (`SubtensorModule.add_stake_limit`). A raw address has no SS58 form, so `extrinsics.signer` is NULL and `call_json.signer_address` keeps the address as decoded. Wallet attribution does not use these extrinsics.
+
 ## Chain and SDK
 
 - The installed SDK is 11.3.0. Its generated storage catalog does not include `SubnetGammaPrice`, which is readable on spec 491. It also does not include items that the public code browser mentions and this runtime rejects (`SubnetGammaIn`, `UserLiquidityEnabled`).

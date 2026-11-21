@@ -24,6 +24,7 @@ from app.database.models import (
     DataQualityReport,
     MarketAnomaly,
     MarketCandle,
+    RuntimeUpgrade,
     Subnet,
     SubnetLifecycle,
     SubnetPoolSnapshot,
@@ -149,7 +150,23 @@ def create_app(settings: Settings | None = None, *, auth: Authenticator | None) 
             {"id": row.id, "source": row.source, "kind": row.kind, "status": row.status, "cursor": row.cursor}
             for row in session.scalars(select(CollectionJob)).all()
         ]
-        return {"checkpoint": None if checkpoint is None else checkpoint.stream, "checkpoints": checkpoints, "jobs": jobs}
+        upgrades = [
+            {
+                "code_updated_block": row.code_updated_block,
+                "first_block": row.first_block,
+                "from_spec": row.from_spec,
+                "to_spec": row.to_spec,
+                "spec_name": row.spec_name,
+                "source": row.source,
+            }
+            for row in session.scalars(select(RuntimeUpgrade).order_by(RuntimeUpgrade.id)).all()
+        ]
+        return {
+            "checkpoint": None if checkpoint is None else checkpoint.stream,
+            "checkpoints": checkpoints,
+            "jobs": jobs,
+            "runtime_upgrades": upgrades,
+        }
 
     @app.get("/subnets")
     def subnets(

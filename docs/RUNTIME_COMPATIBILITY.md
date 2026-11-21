@@ -1,5 +1,34 @@
 # Runtime compatibility
 
+## Specs 491, 492, and 493 — 2026-11-21
+
+The audit is in [RUNTIME_DIAGNOSTIC.md](RUNTIME_DIAGNOSTIC.md). Read-only, from `wss://archive.chain.opentensor.ai:443` with SDK 11.3.0.
+
+### Boundaries
+
+| Upgrade | `System.CodeUpdated` block (old runtime executes it) | First block of the new runtime |
+| --- | --- | --- |
+| 491 → 492 | 9,542,321 | 9,542,322 |
+| 492 → 493 | 9,549,412 | 9,549,413 |
+
+At all six blocks around the boundaries, `System.LastRuntimeUpgrade` read at block N equals the runtime that the SDK codec uses to decode N. `state_getRuntimeVersion` at the `CodeUpdated` block already reports the new spec, so it is not used as a block label. The spec name `node-subtensor` and transaction version 1 do not change.
+
+### Metadata
+
+V15 metadata at 9,542,121 (491), 9,542,322 (492), and 9,549,413 (493) was compared across all 29 pallets: calls, events, and runtime API inputs and outputs by fully resolved type shape, and storage by value type name, plus constants and errors.
+
+- 491 → 492: no difference in any section.
+- 492 → 493: only the gamma, service, and timelock items listed under "Spec 493 review" below.
+
+`tests/fixtures/chain/metadata/spec-49X.json` holds a digest per item. `tests/test_runtime_transitions.py` checks that the events, storage, and runtime APIs BTIS reads have the same digest in all three specs, and that the 492 → 493 differences are exactly the reviewed list.
+
+### Implementation
+
+- `app/blockchain/runtimes.py` is the registry. Each spec has a `RuntimeProfile` with its stake decoders, formula versions, fixture directory, and metadata digest. `SUPPORTED_SPECS` and the trade and flow formula maps derive from it. The three specs share the 6-field tuple decoder, because the metadata is the same for every record BTIS decodes.
+- Each block is labeled from `System.LastRuntimeUpgrade` at that block (`SdkChainReader.executing_spec`). An unknown spec or spec name stops the block before any other read.
+- `btis.runtime_upgrades` (migration `0010_runtime_upgrades`) records each `CodeUpdated` block and the first block of the next runtime. `/collection/status` lists the rows.
+- Fixtures for the six boundary blocks are in `tests/fixtures/chain/transitions/`, captured through `SdkChainReader`. In the two `CodeUpdated` blocks, the runtime WASM argument (about 2.9 MB) is replaced by `{"elided_hex": {"bytes", "sha256"}}`. Everything else is as decoded.
+
 Read-only Finney session on 2026-11-20. SDK `bittensor` 11.3.0. No extrinsic was submitted. `sim_swap_*` was not called. Production collection was not started.
 
 ## Metadata
@@ -35,6 +64,41 @@ Fixtures are in `tests/fixtures/chain/spec-492/`. They are the decoded chain val
 
 Both stake fees match `(gross * 33) // 65535`. That is the observation for these two events. It does not add a spec 492 backtest execution model. `app/backtesting` still settles only spec 491.
 
+## Spec 493 review — 2026-11-20
+
+Read-only review after Finney upgraded during the `btis_test` collection. No extrinsic was submitted, and no application code changed.
+
+### Upgrade boundary
+
+- Block 9,549,412 holds `System.CodeUpdated`. It was executed by spec 492, and its post-state reports spec 493.
+- Block 9,549,413 is the first block executed by spec 493. `state_getRuntimeVersion` reports 492 through 9,549,411 and 493 from 9,549,412.
+- Spec name `node-subtensor` and transaction version 1 are unchanged.
+
+### Metadata, 9,549,411 (spec 492) against 9,549,413 (spec 493)
+
+- No pallet was added or removed. `Swap`, `Balances`, `System`, and `TransactionPayment` have identical calls, errors, storage, and constants.
+- `StakeAdded`, `StakeRemoved`, `StakeAndHotkeyTransferred`, `Balances.Transfer`, and `TransactionFeePaid` have the same fields and types.
+- `SwapRuntimeApi`, `SubnetInfoRuntimeApi`, and `StakeInfoRuntimeApi` have the same methods and signatures.
+- Changes are confined to features BTIS does not read:
+  - `SubtensorModule` changed `mint_gamma`, `mint_gamma_with_stake`, `set_service`, and `spend_gamma`, removed `set_gamma_deposit_spender`, and added error `ServiceDoesNotExist` and storage `GammaSpent` and `MaxTimelockedCommitsPerHotkey`.
+  - `AdminUtils` added `sudo_set_max_timelocked_commits_per_hotkey`.
+  - The events `GammaEmissionMinted`, `GammaMinted`, `GammaSpent`, and `ServiceSet` lost their `spender` field, and the new event `MaxTimelockedCommitsPerHotkeySet` was added.
+  - `GammaRuntimeApi` deposit types changed.
+  - Other runtime API differences come from the changed call and extrinsic types.
+
+### Data checks
+
+- **Stored state matches the chain.** At block 9,549,700, netuids 1, 4, 19, and 64 have the same spot (`current_alpha_price_all`), `Swap.FeeRate`, `SubnetTAO`, and `SubnetAlphaIn` as the rows the collector stored.
+- **Quotes match the fee identity.** At block 9,549,700, `sim_swap_tao_for_alpha` (10 TAO) and `sim_swap_alpha_for_tao` (the resulting alpha) on netuids 1 and 64 return the same fields as on spec 492. Both fees match `size * 33 // 65535`. Netuid 1 buy: fee 5,035,477, alpha out 1,703,886,490,354. Netuid 1 sell: alpha fee 857,988,161, TAO out 9,980,773,695.
+- **Stake events match the fee identity.** Stored stake events from blocks 9,549,413 to 9,549,743 give these results:
+  - 216 `StakeAdded` and 384 `StakeRemoved` events match the fee identity.
+  - 89 `StakeAdded` events have fee 0, the same pattern seen on spec 492.
+  - 2 `StakeAdded` events come from `burned_register` (netuid 24). Their fee is twice the identity (50,354 against 25,177), alongside `CollateralLocked`. This registration path exists in both specs. The analytics pass quarantines these events.
+
+### Status
+
+Spec 493 support was approved on 2026-11-20 and added. Fixtures captured read-only from Finney are in `tests/fixtures/chain/spec-493/`, and `tests/test_chain_parse_493.py` checks their golden values. Spec 493 trades use `stake-event-spec493-v1` and its flows use `capital-flow-spec493-v1`. The fields and the fee identity are the same as on spec 492. Migration `0009_btbs_spec493` adds 493 to the BTBS run spec check.
+
 ## Supported set
 
-`SUPPORTED_SPECS` is `{491, 492}`. `SdkChainReader.connect` accepts those specs and still raises `RuntimeUnsupported` for any other spec. The readiness checkpoints are unchanged: a dashboard without an `analytics_%` row stays 503, and a signals page without a strategy checkpoint stays 503.
+`SUPPORTED_SPECS` is `{491, 492, 493}`. `SdkChainReader.connect` accepts those specs and still raises `RuntimeUnsupported` for any other spec. The readiness checkpoints are unchanged: a dashboard without an `analytics_%` row stays 503, and a signals page without a strategy checkpoint stays 503.

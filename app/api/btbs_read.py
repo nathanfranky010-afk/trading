@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.btss_read import dump_row
+from app.database.models import Block
 from app.database.models.btbs import (
     BacktestDataManifest,
     BacktestEquityPoint,
@@ -28,6 +29,9 @@ def list_runs(
     cursor_id: int | None,
     started_from: datetime | None,
     started_to: datetime | None,
+    strategy: str | None = None,
+    status: str | None = None,
+    netuid: int | None = None,
 ) -> tuple[list[BacktestRun], int | None]:
     query = select(BacktestRun).order_by(BacktestRun.id.desc())
     if cursor_id is not None:
@@ -36,6 +40,12 @@ def list_runs(
         query = query.where(BacktestRun.started_at >= started_from)
     if started_to is not None:
         query = query.where(BacktestRun.started_at <= started_to)
+    if strategy:
+        query = query.where(BacktestRun.strategy == strategy)
+    if status:
+        query = query.where(BacktestRun.status == status)
+    if netuid is not None:
+        query = query.where(BacktestRun.netuids.contains([netuid]))
     rows = list(session.scalars(query.limit(limit + 1)).all())
     page = rows[:limit]
     nxt = page[-1].id if len(rows) > limit else None
@@ -44,6 +54,26 @@ def list_runs(
 
 def run_row(session: Session, run_id: int) -> BacktestRun | None:
     return session.get(BacktestRun, run_id)
+
+
+def metric_values(session: Session, run_ids: list[int]) -> dict[int, dict[str, object]]:
+    """Stored metric values by run. A metric that was not applicable maps to None."""
+    values: dict[int, dict[str, object]] = {run_id: {} for run_id in run_ids}
+    if not run_ids:
+        return values
+    for row in session.scalars(select(BacktestMetric).where(BacktestMetric.run_id.in_(run_ids))):
+        values[row.run_id][row.name] = row.value if row.applicable else None
+    return values
+
+
+def strategies(session: Session) -> list[str]:
+    return [name for name in session.scalars(select(BacktestRun.strategy).where(BacktestRun.strategy.is_not(None)).distinct().order_by(BacktestRun.strategy))]
+
+
+def block_times(session: Session, numbers: set[int]) -> dict[int, datetime]:
+    if not numbers:
+        return {}
+    return {row.block_number: row.block_time for row in session.scalars(select(Block).where(Block.block_number.in_(numbers)))}
 
 
 def metrics(session: Session, run_id: int) -> list[BacktestMetric]:

@@ -11,6 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.blockchain.market import MarketStateReader
+from app.blockchain.runtimes import runtime_profile
 from app.blockchain.sdk import SdkChainReader
 from app.collectors.blocks.decode import (
     BlockBundle,
@@ -23,6 +24,7 @@ from app.collectors.blocks.loop import Header, ingest, next_header
 from app.collectors.blocks.store import checkpoint
 from app.config.settings import Settings
 from app.core.errors import QualityError, RuntimeUnsupported
+from app.database.models import SystemHealth
 from app.database.partitions import ensure_block_span
 
 MAX_GAP = 30
@@ -54,8 +56,14 @@ async def serve(
             )
             if header is None:
                 continue
-            bundle = await assemble(reader, header, market)
-            bundles = await _gap_bundles(reader, engine, bundle, market)
+            try:
+                bundle = await assemble(reader, header, market)
+                bundles = await _gap_bundles(reader, engine, bundle, market)
+            except RuntimeUnsupported as exc:
+                with Session(engine) as session:
+                    record_unsupported(session, exc)
+                    session.commit()
+                raise
             with Session(engine) as session:
                 heights = [bundle.number]
                 if bundles:
@@ -82,6 +90,22 @@ async def serve(
             await asyncio.gather(*pending, return_exceptions=True)
 
 
+def record_unsupported(session: Session, exc: RuntimeUnsupported, *, process: str = "live") -> SystemHealth:
+    """One health sample naming the rejected block. No block row is written. The caller commits."""
+    last_block, _last_hash = checkpoint(session)
+    row = SystemHealth(
+        process=process,
+        sampled_at=datetime.now(timezone.utc),
+        chain_connected=True,
+        committed_height=last_block,
+        database_ok=True,
+        last_error=f"RuntimeUnsupported: {exc}"[:500],
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
 async def _gap_bundles(
     reader: SdkChainReader, engine, bundle: BlockBundle, market: MarketStateReader | None = None
 ) -> dict | None:
@@ -101,11 +125,16 @@ async def _gap_bundles(
 async def assemble(
     reader: SdkChainReader, header: Header, market: MarketStateReader | None = None
 ) -> BlockBundle:
+    label = await reader.executing_spec(header.number)
+    try:
+        runtime_profile(label.spec_version, label.spec_name)
+    except RuntimeUnsupported as exc:
+        raise RuntimeUnsupported(f"block {header.number}: {exc}") from exc
+    spec_version = label.spec_version
     raw = await reader.block(header.number)
     events = normalize_events(await reader.events(header.number))
     extrinsics = normalize_extrinsics(raw.get("extrinsics") or [], events)
     market = market or MarketStateReader(reader)
-    spec_version = await reader.spec_version()
     infos = [
         info
         for info in await market.dynamic_info_all(header.number)
@@ -144,6 +173,7 @@ async def assemble(
         pools=pools,
         state_root=raw.get("stateRoot"),
         extrinsics_root=raw.get("extrinsicsRoot"),
+        spec_name=label.spec_name,
     )
 
 

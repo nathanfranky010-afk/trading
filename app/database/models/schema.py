@@ -864,6 +864,44 @@ class CollectionCheckpoint(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class RuntimeUpgrade(Base):
+    """One runtime upgrade seen in stored blocks. NULL fields were not observed."""
+
+    __tablename__ = "runtime_upgrades"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["code_updated_block"],
+            ["blocks.block_number"],
+            ondelete="RESTRICT",
+            name="fk_runtime_upgrades_code_updated_block",
+        ),
+        ForeignKeyConstraint(
+            ["first_block"],
+            ["blocks.block_number"],
+            ondelete="RESTRICT",
+            name="fk_runtime_upgrades_first_block",
+        ),
+        CheckConstraint("code_updated_block IS NOT NULL OR first_block IS NOT NULL", name="observed"),
+        CheckConstraint("(first_block IS NULL) = (to_spec IS NULL)", name="first_block_has_spec"),
+        CheckConstraint(
+            "code_updated_block IS NULL OR first_block IS NULL OR first_block = code_updated_block + 1",
+            name="first_block_follows",
+        ),
+        CheckConstraint("source IN ('live', 'backfill')", name="source_known"),
+        Index("ux_runtime_upgrades_code_updated_block", "code_updated_block", unique=True),
+        Index("ux_runtime_upgrades_first_block", "first_block", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    code_updated_block: Mapped[int | None] = mapped_column(BigInteger)
+    first_block: Mapped[int | None] = mapped_column(BigInteger)
+    from_spec: Mapped[int] = mapped_column(Integer)
+    to_spec: Mapped[int | None] = mapped_column(Integer)
+    spec_name: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+
+
 class CollectionJob(Base):
     __tablename__ = "collection_jobs"
     __table_args__ = (

@@ -1,0 +1,11 @@
+{
+  "block": 9552214,
+  "spec_version": 493,
+  "count": 1,
+  "sample_attr_type": "dict",
+  "sample": {
+    "from": "5EYCAe5jLQhn6ofDSw4GhzgJRPJ1MKohHT82dVf2udMMo854",
+    "to": "5CHrQZ2uwwz3YvSg7pCf4HSzK9pAu4RPsfxuy6dmvDMAXFAp",
+    "amount": 29720175077
+  }
+}

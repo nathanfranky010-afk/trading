@@ -8,12 +8,13 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.blockchain.runtimes import PROFILES
 from app.database.models import CapitalFlow
 from app.processing.candles import bucket_start
 from app.processing.trades import ClassifiedTrade
 
-FORMULA_VERSION = "capital-flow-spec491-v1"
-FORMULA_VERSIONS = {491: FORMULA_VERSION, 492: "capital-flow-spec492-v1"}
+FORMULA_VERSION = PROFILES[491].flow_formula
+FORMULA_VERSIONS = {spec: profile.flow_formula for spec, profile in PROFILES.items()}
 INTERVALS = ("1m", "5m", "15m", "1h", "4h", "24h", "7d", "30d")
 
 

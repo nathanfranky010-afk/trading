@@ -1,0 +1,20 @@
+{
+  "spec_version": 493,
+  "transaction_version": 1,
+  "StakeAdded": {
+    "block": 9552210,
+    "netuid": 8,
+    "fee_rate": 33,
+    "gross": 4173548585,
+    "fee": 2101580,
+    "identity": true
+  },
+  "StakeRemoved": {
+    "block": 9552214,
+    "netuid": 48,
+    "fee_rate": 33,
+    "gross": 3293043125574,
+    "fee": 1658204366,
+    "identity": true
+  }
+}

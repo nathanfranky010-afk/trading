@@ -1,5 +1,39 @@
 # Progress
 
+## Multi-runtime compatibility — 2026-11-21
+
+Status: done on `btis_test`. The audit is `docs/RUNTIME_DIAGNOSTIC.md`, and the results are in `docs/RUNTIME_COMPATIBILITY.md`.
+
+- **Metadata:** a full comparison of specs 491, 492, and 493. 491 and 492 are identical, and 493 changes only gamma, service, and timelock items, none of which BTIS reads.
+- **Boundaries:**
+  - 491 → 492: `CodeUpdated` in block 9,542,321; first spec 492 block 9,542,322.
+  - 492 → 493: `CodeUpdated` in block 9,549,412; first spec 493 block 9,549,413.
+- **Code:**
+  - `app/blockchain/runtimes.py` holds the per-spec profiles.
+  - `SdkChainReader.executing_spec` reads `System.LastRuntimeUpgrade` for each block, and `assemble` labels and gates each block with it.
+  - `btis.runtime_upgrades` records each upgrade (migration `0010_runtime_upgrades`, applied to `btis_test` only).
+  - A rejected runtime writes a `system_health` sample, and `/collection/status` lists the upgrades.
+- **Fixtures:**
+  - `tests/fixtures/chain/transitions/`: the six boundary blocks.
+  - `tests/fixtures/chain/metadata/`: per-item digests for the three specs.
+  - `tests/fixtures/chain/spec-493/raw_signer.json`.
+- **Tests:** `tests/test_runtime_transitions.py`.
+- **Signer fix:** the collector stopped on block 9,550,131, where two extrinsics carry a `MultiAddress::Raw` address. `extrinsics.signer` is now NULL for an address with no SS58 form, and `call_json.signer_address` keeps the address. The backfill was restarted on this code.
+- **Not changed:** blocks 9,549,410 to 9,549,412 in `btis_test` keep their 493 label, by decision.
+
+## Spec 493 support — 2026-11-20
+
+Status: done on `btis_test`. Finney upgraded to spec 493 at block 9,549,412 (`System.CodeUpdated`; block 9,549,413 is the first one executed by 493). The read-only review is in `docs/RUNTIME_COMPATIBILITY.md`. The stake, transfer, and fee events, the Swap and System pallets, and the runtime APIs BTIS reads are unchanged.
+
+- `SUPPORTED_SPECS` is `{491, 492, 493}`. Formula versions `stake-event-spec493-v1` and `capital-flow-spec493-v1`. BTBS `runtime-quote-v1` accepts 491 to 493.
+- Fixtures: `tests/fixtures/chain/spec-493/` (12 files). Tests: `tests/test_chain_parse_493.py`. The unsupported-spec tests now use 494.
+- Migration `0009_btbs_spec493` widens the BTBS run spec check. It is applied to `btis_test` only. The `0008` downgrade now refuses to run while quoted runs exist.
+- Collection restarted: the stored blocks were kept, the gap from block 9,549,744 is backfilled through the archive, and live collection follows. The collector's spec labels are a known limitation (`docs/KNOWN_LIMITATIONS.md`).
+
+## BTBS historical simulation and dashboard — 2026-11-20
+
+Status: Phases 02 to 04 are done on `btis_test`. Details are in `docs/btbs/PROGRESS.md`. Runs start with `python -m app.workers.backtest run …` (see `docs/btbs/RUNBOOK.md`) and fill from stored read-only runtime quotes (`docs/btbs/EXECUTION_MODELS.md`). `/btbs` shows run history, detail, equity, trades, limitations, and comparison. Migration `0008_btbs_runs` is applied to `btis_test` only. Next: reset `btis_test` and collect for 24 hours or more.
+
 ## BTAS quantitative methods — approved and implemented, 2026-11-20
 
 Approved: scores, correlations, regimes, chain-emission fundamentals, reserve-only liquidity, the correlation `evidence` column, and anomaly fix A plus C. Definitions are in `docs/btas/METHODS_PROPOSAL.md`, which also lists where the implementation adds to the proposal.
@@ -73,7 +107,7 @@ No documented rule covers any of these groups.
 
 Status: implemented. Production live collection was not started.
 
-Metadata at block 9,542,121 (spec 491) and finalized block 9,544,583 (spec 492) kept the same stake, transfer, fee, and focused storage types. Captured Finney events are in `tests/fixtures/chain/spec-492/`. Both captured stake fees match `(gross * 33) // 65535`. `SUPPORTED_SPECS` is `{491, 492}`. Spec 493 still raises `RuntimeUnsupported`. The backtest execution model remains spec 491. Dashboard and signal routes still return 503 when their checkpoints are absent. The write-up is `docs/RUNTIME_COMPATIBILITY.md`.
+Metadata at block 9,542,121 (spec 491) and finalized block 9,544,583 (spec 492) kept the same stake, transfer, fee, and focused storage types. Captured Finney events are in `tests/fixtures/chain/spec-492/`. Both captured stake fees match `(gross * 33) // 65535`. `SUPPORTED_SPECS` is `{491, 492}`. At the time, spec 493 raised `RuntimeUnsupported` (it was added later; see "Spec 493 support"). The backtest execution model remains spec 491. Dashboard and signal routes still return 503 when their checkpoints are absent. The write-up is `docs/RUNTIME_COMPATIBILITY.md`.
 
 ## Phase 01 re-verification — 2026-11-20
 

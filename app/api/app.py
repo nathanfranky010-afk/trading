@@ -20,6 +20,7 @@ from app.api.btbs_page import render_btbs
 from app.api.btbs_read import equity as btbs_equity
 from app.api.btbs_read import list_runs as btbs_runs
 from app.api.btbs_read import manifests as btbs_manifests
+from app.api.btbs_read import metric_values as btbs_metric_values
 from app.api.btbs_read import metrics as btbs_metrics
 from app.api.btbs_read import run_row as btbs_run
 from app.api.btbs_read import trades as btbs_trades
@@ -475,6 +476,9 @@ def create_app(
         sort: str = "id",
         started_from: str | None = None,
         started_to: str | None = None,
+        strategy: str | None = None,
+        status: str | None = None,
+        netuid: int | None = None,
         session: Session = Depends(sessions),
     ) -> JSONResponse:
         if sort != "id":
@@ -494,7 +498,9 @@ def create_app(
         end = _time(started_to)
         if isinstance(end, JSONResponse):
             return end
-        rows, nxt = btbs_runs(session, limit=limit, cursor_id=cursor_id, started_from=start, started_to=end)
+        rows, nxt = btbs_runs(
+            session, limit=limit, cursor_id=cursor_id, started_from=start, started_to=end, strategy=strategy, status=status, netuid=netuid
+        )
         return JSONResponse(
             {
                 "rows": [dump_row(row) for row in rows],
@@ -509,7 +515,10 @@ def create_app(
         second = btbs_run(session, right)
         if first is None or second is None:
             return error(404, "not_found", "Run was not found")
-        return JSONResponse({"simulation": True, "ranked": None, "runs": [dump_row(first), dump_row(second)]})
+        controls = {(run.from_block, run.to_block, tuple(run.netuids or ()), run.initial_capital_rao, run.order_size_rao) for run in (first, second)}
+        values = btbs_metric_values(session, [first.id, second.id])
+        runs = [{**dump_row(run), "metrics": jsonable_encoder(values[run.id])} for run in (first, second)]
+        return JSONResponse({"simulation": True, "ranked": None, "controls_match": len(controls) == 1, "runs": runs})
 
     @app.get("/v1/backtests/{run_id}")
     def backtest_detail(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
@@ -543,8 +552,27 @@ def create_app(
         return _btbs_child(session, run_id, btbs_manifests)
 
     @app.get("/btbs", response_class=HTMLResponse)
-    def btbs_page(session: Session = Depends(sessions)) -> HTMLResponse:
-        return HTMLResponse(render_btbs(session))
+    def btbs_page(
+        run: str | None = None,
+        strategy: str | None = None,
+        status: str | None = None,
+        netuid: str | None = None,
+        compare: list[str] = Query(default=[]),
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
+        try:
+            run_id = int(run) if run else None
+            subnet = int(netuid) if netuid not in (None, "") else None
+            selected = [int(value) for value in compare]
+        except ValueError:
+            return HTMLResponse(
+                layout.page("Simulations", layout.state_block(400, "invalid_argument", "run, netuid, and compare take whole numbers."), active="/btbs"),
+                status_code=400,
+            )
+        status_code, body = render_btbs(
+            session, run_id=run_id, strategy=strategy or None, status=status or None, netuid=subnet, compare=selected
+        )
+        return HTMLResponse(body, status_code=status_code)
 
     @app.get("/v1/coverage")
     def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:

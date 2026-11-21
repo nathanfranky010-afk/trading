@@ -115,18 +115,18 @@ class PreflightReport:
     cells: tuple[CoverageCell, ...]
 
 
-def preflight(sample: HistorySample, mode: Mode = "strict") -> PreflightReport:
-    """Accept a complete sample. Strict mode rejects a missing mandatory field."""
-    hard, soft = _inspect(sample)
+def preflight(sample: HistorySample, mode: Mode = "strict", specs: frozenset[int] = frozenset({491})) -> PreflightReport:
+    """Accept a complete sample. Strict mode rejects a missing mandatory field. A spec outside `specs` is rejected."""
+    hard, soft = _inspect(sample, specs)
     if hard or (mode == "strict" and soft):
         raise PreflightFailure(hard + soft)
     return PreflightReport(mode, soft, _cells(sample, soft))
 
 
-def _inspect(sample: HistorySample) -> tuple[tuple[str, ...], tuple[str, ...]]:
+def _inspect(sample: HistorySample, specs: frozenset[int]) -> tuple[tuple[str, ...], tuple[str, ...]]:
     hard: list[str] = []
     soft: list[str] = []
-    _blocks(sample.blocks, hard)
+    _blocks(sample.blocks, hard, specs)
     _events(sample.events, sample.trades, hard, soft)
     _pools(sample, hard, soft)
     _trades(sample, hard, soft)
@@ -136,7 +136,7 @@ def _inspect(sample: HistorySample) -> tuple[tuple[str, ...], tuple[str, ...]]:
     return _unique(hard), _unique(soft)
 
 
-def _blocks(blocks: tuple[BlockSample, ...], hard: list[str]) -> None:
+def _blocks(blocks: tuple[BlockSample, ...], hard: list[str], specs: frozenset[int]) -> None:
     if not blocks:
         hard.append("missing_block")
         return
@@ -160,7 +160,7 @@ def _blocks(blocks: tuple[BlockSample, ...], hard: list[str]) -> None:
             hard.append("non_finalized")
         if row.spec_version is None:
             hard.append("missing_spec")
-        elif row.spec_version != 491:
+        elif row.spec_version not in specs:
             hard.append("unsupported_spec")
         if row.block_time is None:
             hard.append("missing_time")

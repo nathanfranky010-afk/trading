@@ -26,7 +26,7 @@ Units apply everywhere: `*_rao` and `volume_counter` are `NUMERIC(78,0)` chain i
 | `extrinsic_hash` | Hash from the decoded extrinsic, NULL if undecodable |
 | `module` | Outer `call_module` |
 | `function` | Outer `call_function` |
-| `signer` | SS58 signer when the extrinsic is signed |
+| `signer` | SS58 signer when the extrinsic is signed. NULL for an address with no SS58 form, such as `MultiAddress::Raw`; `call_json.signer_address` keeps that address |
 | `success` | True on `ExtrinsicSuccess`, false on `ExtrinsicFailed`, NULL if neither event was found |
 | `fee_rao` | `TransactionFeePaid.actual_fee` |
 | `tip_rao` | `TransactionFeePaid.tip` |
@@ -283,6 +283,18 @@ Bookkeeping columns: `available_at`, `availability_basis` (`block_time` or `inge
 | `last_hash` | Hash required for the parent check on `live_blocks` |
 | `spec_version` | Spec of that block |
 | `updated_at` | Commit time |
+
+## runtime_upgrades
+
+| Column | Meaning |
+| --- | --- |
+| `code_updated_block` | Block holding `System.CodeUpdated`. NULL when the label changed without an observed `CodeUpdated` |
+| `first_block` | First block executed by the new runtime. NULL until that block is stored |
+| `from_spec` | Runtime that executed `code_updated_block`, or the block before `first_block` |
+| `to_spec` | Runtime that executed `first_block`. NULL until that block is stored |
+| `spec_name` | `System.LastRuntimeUpgrade.spec_name` |
+| `source` | `live` or `backfill` |
+| `detected_at` | Insert time |
 
 ## collection_jobs
 
