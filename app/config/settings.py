@@ -120,8 +120,9 @@ class AnomalySettings(BaseModel):
     z_high: Decimal = Decimal("4")
     z_critical: Decimal = Decimal("6")
     cooldown_buckets: int = 1
+    min_return_std: Decimal = Decimal("0.00001")
 
-    @field_validator("z_high", "z_critical", mode="before")
+    @field_validator("z_high", "z_critical", "min_return_std", mode="before")
     @classmethod
     def as_decimal(cls, value: object) -> Decimal:
         return Decimal(str(value))
@@ -137,6 +138,8 @@ class AnomalySettings(BaseModel):
     def active_within_window(self) -> AnomalySettings:
         if not 0 <= self.min_active_returns <= self.min_points:
             raise ValueError("anomalies.min_active_returns must be between 0 and min_points")
+        if self.min_return_std <= 0:
+            raise ValueError("anomalies.min_return_std must be positive")
         return self
 
 

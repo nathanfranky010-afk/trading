@@ -42,13 +42,23 @@ class SdkChainReader:
         return float(await self._guard(self._client.block_time()))
 
     async def finalized_headers(self):
-        async for header in self._client.blocks(finalized=True):
-            raw = header.raw or {}
-            yield {
-                "number": header.number,
-                "parent_hash": header.parent_hash,
-                "hash": raw.get("hash"),
-            }
+        """Yield finalized headers. A dropped subscription becomes ChainUnavailable so the caller reconnects."""
+        try:
+            async for header in self._client.blocks(finalized=True):
+                raw = header.raw or {}
+                yield {
+                    "number": header.number,
+                    "parent_hash": header.parent_hash,
+                    "hash": raw.get("hash"),
+                }
+        except Exception as exc:
+            if isinstance(exc, (ChainUnavailable, RuntimeUnsupported)):
+                raise
+            if _is_missing_storage(exc):
+                raise RuntimeUnsupported(str(exc)) from exc
+            if _is_transport(exc) or _is_chain_stream_error(exc):
+                raise ChainUnavailable(str(exc)) from exc
+            raise
 
     async def spec_version(self) -> int:
         return int(await self._guard(self._client.spec_version()))
@@ -112,6 +122,11 @@ def _open_subtensor(settings: ChainSettings):
 
 def _is_missing_storage(exc: BaseException) -> bool:
     return type(exc).__name__ == "StorageFunctionNotFound"
+
+
+def _is_chain_stream_error(exc: BaseException) -> bool:
+    """A public chain-client failure while reading the header stream. The name is matched so this module does not import bittensor."""
+    return type(exc).__name__ == "ChainError" and type(exc).__module__.startswith("bittensor")
 
 
 def _is_transport(exc: BaseException) -> bool:

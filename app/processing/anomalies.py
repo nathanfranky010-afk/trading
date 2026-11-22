@@ -69,11 +69,17 @@ def zscore(values: list[Decimal | None], *, min_points: int) -> Decimal | None:
     return (observed[-1] - mean) / variance.sqrt()
 
 
-def prior_zscore(values: list[Decimal | None], *, min_points: int, min_active: int = 0) -> Decimal | None:
+def prior_zscore(
+    values: list[Decimal | None],
+    *,
+    min_points: int,
+    min_active: int = 0,
+    min_std: Decimal | None = None,
+) -> Decimal | None:
     """The last value against the `min_points` values before it: `(x - mean_prior) / population std_prior`.
 
     The current value is outside its own baseline, so |z| has no sqrt(n - 1) ceiling. NULL when the window is
-    short or incomplete, std is 0, or fewer than `min_active` baseline values are non-zero.
+    short or incomplete, std is 0, std is below `min_std`, or fewer than `min_active` baseline values are non-zero.
     """
     if len(values) < min_points + 1 or any(point is None for point in values):
         return None
@@ -86,7 +92,10 @@ def prior_zscore(values: list[Decimal | None], *, min_points: int, min_active: i
     variance = sum((point - mean) ** 2 for point in prior) / Decimal(len(prior))
     if variance == 0:
         return None
-    return (current - mean) / variance.sqrt()
+    deviation = variance.sqrt()
+    if min_std is not None and deviation < min_std:
+        return None
+    return (current - mean) / deviation
 
 
 def score_return(values: list[Decimal | None], settings: AnomalySettings) -> Score | None:
@@ -96,7 +105,12 @@ def score_return(values: list[Decimal | None], settings: AnomalySettings) -> Sco
     """
     if any(point is None for point in values):
         return None
-    score = prior_zscore(values, min_points=settings.min_points, min_active=settings.min_active_returns)
+    score = prior_zscore(
+        values,
+        min_points=settings.min_points,
+        min_active=settings.min_active_returns,
+        min_std=settings.min_return_std,
+    )
     if score is None or abs(score) < settings.z_high:
         return None
     severity = "critical" if abs(score) >= settings.z_critical else "high"
@@ -112,6 +126,7 @@ def score_return(values: list[Decimal | None], settings: AnomalySettings) -> Sco
             "z_high": str(settings.z_high),
             "z_critical": str(settings.z_critical),
             "std": "population",
+            "min_return_std": str(settings.min_return_std),
             "cooldown_buckets": settings.cooldown_buckets,
         },
     )
@@ -158,7 +173,7 @@ def record_return(
             threshold=score.threshold,
             severity=score.severity,
             opened_at=opened_at,
-            evidence={"points": len(values)},
+            evidence={"points": len(values), "return": str(values[-1])},
             status="open",
         )
     )

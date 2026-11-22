@@ -52,6 +52,14 @@ Paths below assume the repository at `/home/nathan/Documents/Trading`.
 
 ## 2. Start, stop, status
 
+Start only after `docs/DEPLOYMENT_READINESS.md` says the six deferred tests passed, and only with approval. Before `systemctl start`:
+
+- the temporary collector (`/tmp/btis_backfill_collect.py`) must be stopped, because it holds the `live_blocks` lock;
+- nothing may be listening on 127.0.0.1:8766 or 127.0.0.1:8080;
+- `/etc/btis/btis.env` must be the test file (`BTIS_MODE=test`, database names ending in `_test`).
+
+The exact command list is in section 5 of `docs/DEPLOYMENT_READINESS.md`.
+
 | Action | Command |
 | --- | --- |
 | Start everything | `sudo systemctl start btis.target` |
@@ -68,7 +76,7 @@ A stop sends `SIGTERM`. The collector finishes or rolls back the open block, kee
 
 ## 3. Startup order and first start
 
-`btis-live` first catches up from its checkpoint to the finalized head, then subscribes. After a long outage the first minutes are catch-up at the archive's rate, about 1.3 to 2 seconds per block. Heartbeats continue during catch-up, so `lag` alerts show progress and `live_heartbeat_stale` does not fire.
+`btis-live` first catches up from its checkpoint to the finalized head, then subscribes. On 2026-11-21 that catch-up ran at about 0.8 seconds per block, slower when the archive rate limit refused a read. Heartbeats continue during catch-up, so `lag` alerts show progress and `live_heartbeat_stale` does not fire.
 
 Check the first start:
 

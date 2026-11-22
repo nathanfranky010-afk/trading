@@ -15,6 +15,7 @@ from app.database.models.base import RAO_PER_TAO
 from app.processing.trades import ClassifiedTrade
 
 DETECTOR = "whale"
+MIN_PERCENTILE_HISTORY = 30
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ def threshold_hits(
         share = Decimal(value_tao_rao) / Decimal(reserve_tao_rao)
         if share >= settings.reserve_fraction:
             hits.append(("reserve_fraction", settings.reserve_fraction))
-    if history_tao_rao:
+    if history_tao_rao and len(history_tao_rao) >= MIN_PERCENTILE_HISTORY:
         cutoff = _percentile(history_tao_rao, settings.percentile)
         if value_tao_rao >= cutoff:
             hits.append(("percentile", settings.percentile))
@@ -77,7 +78,12 @@ def threshold_hits(
 
 
 def buy_hits(
-    trade: ClassifiedTrade, settings: WhaleSettings, *, reserve_tao_rao: int | None = None
+    trade: ClassifiedTrade,
+    settings: WhaleSettings,
+    *,
+    reserve_tao_rao: int | None = None,
+    history_tao_rao: list[int] | None = None,
+    price_impact: Decimal | None = None,
 ) -> list[WhaleHit]:
     if trade.tx_type != "alpha_buy" or trade.tao_rao is None:
         return []
@@ -91,11 +97,18 @@ def buy_hits(
         reason="alpha_buy",
         evidence={"formula_version": trade.formula_version, "value_basis": "tao_field"},
         reserve_tao_rao=reserve_tao_rao,
+        history_tao_rao=history_tao_rao,
+        price_impact=price_impact,
     )
 
 
 def sell_hits(
-    trade: ClassifiedTrade, settings: WhaleSettings, *, reserve_tao_rao: int | None = None
+    trade: ClassifiedTrade,
+    settings: WhaleSettings,
+    *,
+    reserve_tao_rao: int | None = None,
+    history_tao_rao: list[int] | None = None,
+    price_impact: Decimal | None = None,
 ) -> list[WhaleHit]:
     """The value is the TAO paid out, the StakeRemoved TAO field."""
     if trade.tx_type != "alpha_sell" or trade.tao_rao is None:
@@ -110,6 +123,8 @@ def sell_hits(
         reason="alpha_sell",
         evidence={"formula_version": trade.formula_version, "value_basis": "tao_field"},
         reserve_tao_rao=reserve_tao_rao,
+        history_tao_rao=history_tao_rao,
+        price_impact=price_impact,
     )
 
 
@@ -245,6 +260,8 @@ def _hits(
     reason: str,
     evidence: dict,
     reserve_tao_rao: int | None = None,
+    history_tao_rao: list[int] | None = None,
+    price_impact: Decimal | None = None,
 ) -> list[WhaleHit]:
     return [
         WhaleHit(
@@ -259,7 +276,13 @@ def _hits(
             reason=reason,
             evidence=evidence,
         )
-        for name, value in threshold_hits(value_tao_rao, settings, reserve_tao_rao=reserve_tao_rao)
+        for name, value in threshold_hits(
+            value_tao_rao,
+            settings,
+            reserve_tao_rao=reserve_tao_rao,
+            history_tao_rao=history_tao_rao,
+            price_impact=price_impact,
+        )
     ]
 
 

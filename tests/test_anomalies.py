@@ -76,6 +76,16 @@ def test_a_flat_baseline_opens_no_shock_and_critical_is_reachable() -> None:
     assert shock.severity == "critical"
     assert shock.parameters["baseline"] == "prior"
     assert shock.parameters["min_active_returns"] == 10
+    assert shock.parameters["min_return_std"] == "0.00001"
+
+
+def test_a_near_flat_baseline_stores_no_zscore() -> None:
+    drift = [Decimal("0.000003") if index % 2 == 0 else Decimal("0.0000032") for index in range(30)]
+    drift.append(Decimal("-0.002238"))
+    raw = prior_zscore(drift, min_points=30, min_active=10)
+    assert raw is not None and abs(raw) > Decimal(1000)
+    assert score_return(drift, SETTINGS) is None
+    assert prior_zscore(drift, min_points=30, min_active=10, min_std=Decimal("0.00001")) is None
 
 
 def _database_url() -> str:
@@ -152,6 +162,8 @@ def test_overlapping_windows_open_one_row_and_a_null_price_does_not_score() -> N
             assert row.observed_value is not None
             assert row.threshold == Decimal("4")
             assert abs(row.observed_value) >= row.threshold
+            assert row.evidence["return"] == "100"
+            assert row.evidence["points"] == 31
             transaction.rollback()
     finally:
         engine.dispose()

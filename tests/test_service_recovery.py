@@ -344,6 +344,28 @@ def test_a_run_that_advances_the_checkpoint_resets_the_retry_delay() -> None:
     assert slept == [15, 30, 15, 30]
 
 
+def test_a_dropped_finalized_subscription_is_chain_unavailable() -> None:
+    from app.blockchain.sdk import SdkChainReader
+
+    class Client:
+        def blocks(self, finalized=True):
+            async def stream():
+                raise type("ChainError", (Exception,), {"__module__": "bittensor.result"})("Connection lost")
+                yield None
+
+            return stream()
+
+    reader = SdkChainReader.__new__(SdkChainReader)
+    reader._client = Client()
+
+    async def pull():
+        async for _header in reader.finalized_headers():
+            pass
+
+    with pytest.raises(ChainUnavailable, match="Connection lost"):
+        asyncio.run(pull())
+
+
 def test_an_endpoint_policy_refusal_counts_as_chain_unavailable() -> None:
     from app.blockchain.sdk import _is_transport
 

@@ -33,6 +33,7 @@ anomalies:
   z_high: "4"
   z_critical: "6"
   cooldown_buckets: 1
+  min_return_std: "0.00001"
 btas:
   windows: [5m, 15m, 1h, 4h, 24h, 7d, 30d]
   score_weights_pct:

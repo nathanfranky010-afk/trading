@@ -1,5 +1,30 @@
 # Progress
 
+## BTAS data-quality repairs — 2026-11-22
+
+Status: Phase 02 code is in the repository. Stored `btis_test` analytics rows were not recomputed. `execution_enabled` stays false.
+
+- A return shock is not stored when the prior population standard deviation is below `0.00001`. The scored return is stored on the anomaly row.
+- Whale detection passes the prior alpha-trade sizes after 30 trades, and the stored price impact, into the existing 99th-percentile and 0.02 thresholds.
+- The analytics page uses the full desktop width. Empty execution buckets read “no trades”, scanned flow zeros stay 0, and unscanned flows stay “withheld”.
+- The audit measurements remain in `docs/btas/DATA_QUALITY_AUDIT.md`.
+
+## BTAS data-quality audit — 2026-11-22
+
+Status: Phase 01 only. No calculation or dashboard code changed. The report is `docs/btas/DATA_QUALITY_AUDIT.md`.
+
+- `btis_test` blocks 9,549,351–9,555,569. Spec 493 covers 6,160 of them. Every StakeAdded and StakeRemoved is a trade or a `fee_identity` quarantine (15,423 = 13,220 + 2,203).
+- The three incomplete passes are regimes, correlations, and scores: 247 closed 5-minute buckets are stored and the 24h methods require 289. Liquidity is unconfigured and is not one of those three.
+- Identical candles, withheld execution cells, zero flows, empty whale filters, and the extreme Z-score each match a stored rule. Zeros are scanned empty books. The −14,593 Z-score is a −0.224% move divided by a near-flat baseline.
+
+## Test-mode deployment validation — 2026-11-22 03:17 UTC
+
+Status: cleared to install in test mode. Nothing is installed. The report is `docs/DEPLOYMENT_READINESS.md`.
+
+- The temporary collector had already stopped. It caught up, then exited when the finalized subscription dropped. That failure is now `ChainUnavailable`, so the workers reconnect.
+- Deferred tests: 54 passed and 1 failed. The failure was the viewer dashboard test, which needs an analytics checkpoint. The analytics pass on `btis_test` stored checkpoints through block 9,555,569, and the test then passed.
+- `btis_test` blocks 9,549,351–9,555,569 are one parent chain. No live lock is held. Production `btis` was not written.
+
 ## Automatic service deployment and recovery — 2026-11-21
 
 Status: implemented in the repository, not installed. The audit and approved plan are in `docs/DEPLOYMENT_AUDIT.md`, the design is in `docs/DEPLOYMENT.md`, procedures are in `docs/DEPLOYMENT_RUNBOOK.md`, and what was verified is in `docs/DEPLOYMENT_READINESS.md`.

@@ -61,6 +61,10 @@ def test_large_buy_and_transfer_use_different_types() -> None:
     assert transfer_types == {"large_transfer"}
     assert transfer.amount_rao == 3_989_600_000
     assert buy_hits(buy, WhaleSettings()) == []
+    history = [1] * 30
+    named = {hit.threshold_name for hit in buy_hits(buy, WhaleSettings(), history_tao_rao=history, price_impact=Decimal("0.02"))}
+    assert named == {"percentile", "price_impact"}
+    assert buy_hits(buy, WhaleSettings(), history_tao_rao=[1, 2], price_impact=Decimal("0.019")) == []
 
 
 def test_same_subnet_move_is_not_a_trade_and_can_be_a_whale_transfer() -> None:

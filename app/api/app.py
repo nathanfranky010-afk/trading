@@ -458,6 +458,7 @@ def create_app(
         lifecycle_id: str | None = None,
         min_tao_reserve: str | None = None,
         sort: str = "rank",
+        refresh: str | None = None,
         session: Session = Depends(sessions),
     ) -> HTMLResponse:
         status, body = render_dashboard(
@@ -466,6 +467,7 @@ def create_app(
             lifecycle_id=lifecycle_id,
             min_tao_reserve=min_tao_reserve,
             sort=sort,
+            refresh=refresh,
         )
         return HTMLResponse(body, status_code=status)
 

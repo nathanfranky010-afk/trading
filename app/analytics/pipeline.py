@@ -325,6 +325,7 @@ def _flows(session: Session, settings: Settings, start: int, end: int, previous:
 def _whales(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
     times = {row.block_number: row.block_time for row in session.scalars(select(Block).where(Block.block_number.between(start, end)))}
     stored = 0
+    prior_sizes: dict[int, list[int]] = {}
     for row in session.scalars(
         select(MarketTransaction)
         .where(MarketTransaction.block_number.between(start, end))
@@ -333,7 +334,22 @@ def _whales(session: Session, settings: Settings, start: int, end: int, previous
         trade = _trade(row)
         pool = session.get(SubnetPoolSnapshot, (row.block_number, row.lifecycle_id))
         reserve = None if pool is None else _int(pool.tao_reserve_rao)
-        hits = buy_hits(trade, settings.whales, reserve_tao_rao=reserve) + sell_hits(trade, settings.whales, reserve_tao_rao=reserve)
+        history = prior_sizes.get(row.lifecycle_id, [])
+        hits = buy_hits(
+            trade,
+            settings.whales,
+            reserve_tao_rao=reserve,
+            history_tao_rao=history,
+            price_impact=row.price_impact,
+        ) + sell_hits(
+            trade,
+            settings.whales,
+            reserve_tao_rao=reserve,
+            history_tao_rao=history,
+            price_impact=row.price_impact,
+        )
+        if trade.tx_type in {"alpha_buy", "alpha_sell"} and trade.tao_rao is not None:
+            prior_sizes.setdefault(row.lifecycle_id, []).append(trade.tao_rao)
         for hit in hits:
             stored += record_whale(
                 session,
