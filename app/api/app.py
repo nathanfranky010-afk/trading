@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Callable, Iterator
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -371,6 +371,7 @@ def create_app(
         strategy: str | None = None,
         status: str | None = None,
         as_of_from: str | None = None,
+        as_of_to: str | None = None,
         cursor: str | None = None,
         limit: int = Query(default=50, ge=1, le=1000),
         session: Session = Depends(sessions),
@@ -379,6 +380,7 @@ def create_app(
         strategy = strategy or None
         status = status or None
         as_of_from = as_of_from or None
+        as_of_to = as_of_to or None
         if strategy_checkpoint(session) is None:
             return error(503, "not_ready", "No strategy checkpoint")
         if action is not None and action not in ACTIONS:
@@ -388,9 +390,14 @@ def create_app(
         parsed = _cursor(cursor)
         if isinstance(parsed, JSONResponse):
             return parsed
-        start = _time(as_of_from)
+        start = _time(as_of_from, "as_of_from")
         if isinstance(start, JSONResponse):
             return start
+        end = _time(as_of_to, "as_of_to")
+        if isinstance(end, JSONResponse):
+            return end
+        if start is not None and end is not None and start > end:
+            return error(400, "invalid_argument", "The time range is reversed")
         rows, nxt = strategy_signals(
             session,
             lifecycle_id=lifecycle_id,
@@ -398,6 +405,7 @@ def create_app(
             strategy_id=strategy,
             status=status,
             as_of_from=start,
+            as_of_to=end,
             cursor=parsed,
             limit=limit,
         )
@@ -423,11 +431,15 @@ def create_app(
         status: str | None = None,
         cursor: str | None = None,
         limit: int = Query(default=50, ge=1, le=1000),
+        as_of_from: str | None = Query(default=None, alias="from"),
+        as_of_to: str | None = Query(default=None, alias="to"),
         session: Session = Depends(sessions),
     ) -> HTMLResponse:
         action = action or None
         strategy = strategy or None
         status = status or None
+        as_of_from = as_of_from or None
+        as_of_to = as_of_to or None
         if action is not None and action not in ACTIONS:
             return HTMLResponse(_btss_error(400, "invalid_argument", "Action is not a known signal action"), status_code=400)
         if status is not None and status not in STATUSES:
@@ -441,6 +453,14 @@ def create_app(
         parsed = _cursor(cursor)
         if isinstance(parsed, JSONResponse):
             return HTMLResponse(_btss_error(400, "invalid_argument", "Cursor is not readable"), status_code=400)
+        start = _time(as_of_from, "from")
+        if isinstance(start, JSONResponse):
+            return HTMLResponse(_btss_error(400, "invalid_argument", "from is not a timestamp"), status_code=400)
+        end = _time(as_of_to, "to")
+        if isinstance(end, JSONResponse):
+            return HTMLResponse(_btss_error(400, "invalid_argument", "to is not a timestamp"), status_code=400)
+        if start is not None and end is not None and start > end:
+            return HTMLResponse(_btss_error(400, "invalid_argument", "The time range is reversed"), status_code=400)
         status_code, body = render_btss(
             session,
             lifecycle_id=lifecycle_id,
@@ -449,6 +469,8 @@ def create_app(
             status=status,
             cursor=parsed,
             limit=limit,
+            as_of_from=start,
+            as_of_to=end,
         )
         return HTMLResponse(body, status_code=status_code)
 
@@ -611,13 +633,15 @@ def _encode_cursor(value: str) -> str:
     return base64.urlsafe_b64encode(json.dumps({"v": value}).encode()).decode()
 
 
-def _time(value: str | None) -> datetime | None | JSONResponse:
+def _time(value: str | None, field: str = "as_of_from") -> datetime | None | JSONResponse:
     if value is None:
         return None
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
-        return error(400, "invalid_argument", "as_of_from is not a timestamp")
+        return error(400, "invalid_argument", f"{field} is not a timestamp")
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
 
 

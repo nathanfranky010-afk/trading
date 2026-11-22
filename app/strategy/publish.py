@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import logging
+import resource
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
-from app.database.models import Block, CollectionCheckpoint, SubnetLifecycle, SubnetPoolSnapshot
+from app.database.models import (
+    Block,
+    CapitalFlow,
+    CollectionCheckpoint,
+    LiquidityEstimate,
+    MarketCandle,
+    MarketRegime,
+    SubnetLifecycle,
+    SubnetPoolSnapshot,
+    SystemHealth,
+)
 from app.database.models.btss import (
     SignalFactor,
     SignalHistory,
@@ -22,7 +35,19 @@ from app.database.models.btss import (
 from app.strategy.baselines import BuyAndHold, HoldTao
 from app.strategy.breakout import BreakoutStrategy
 from app.strategy.capital_flow import CapitalFlowStrategy
-from app.strategy.contracts import MarketSnapshot, PortfolioSnapshot, StrategyContext, SubnetIdentity
+from app.strategy.contracts import (
+    CandleBar,
+    FlowWindow,
+    MarketSnapshot,
+    PortfolioSnapshot,
+    QuoteEstimate,
+    RegimeObservation,
+    StrategyContext,
+    SubnetIdentity,
+)
+from app.strategy.coverage import BAR, BAR_INTERVAL, DECISION_BOUND, HISTORY_STREAMS, closed_starts, coverage_limit, next_decisions
+
+PROCESS = "strategies"
 from app.strategy.fusion import FusionStrategy
 from app.strategy.liquidity import LiquidityStrategy
 from app.strategy.mean_reversion import MeanReversionStrategy
@@ -35,7 +60,8 @@ from app.strategy.rotation import RotationStrategy
 from app.strategy.whale import WhaleStrategy
 
 INGESTION_STREAM = "live_blocks"
-INPUT_VERSION = "btss-publish-v1"
+INPUT_VERSION = "btss-publish-v2"
+FLOW_WINDOWS = ("15m", "1h")
 
 
 def research_registry() -> Registry:
@@ -64,39 +90,170 @@ def research_registry() -> Registry:
     return registry
 
 
-def publish(session: Session, registry: Registry, updated_at: datetime | None = None) -> int:
-    """Return the number of signals stored. Missing ingestion stores nothing."""
+class StrategyInterrupted(Exception):
+    """SIGTERM or SIGINT arrived before the pass committed. Nothing from this pass is kept."""
+
+
+@dataclass(frozen=True)
+class PublishResult:
+    stored: int
+    status: str
+    decision_block: int | None
+    watermark_block: int | None
+    ingestion_block: int | None
+    lag_blocks: int | None
+    rejected: int
+
+
+def publish(
+    session: Session,
+    registry: Registry,
+    updated_at: datetime | None = None,
+    stop=None,
+) -> PublishResult:
+    """Store signals for decisions at or before the analytics checkpoints.
+
+    The watermark moves only through decisions this pass finishes. A pass that
+    stores nothing does not create the first checkpoint. A later pass that is
+    already at the coverage block does not move it. `stop` raises
+    `StrategyInterrupted` between decisions so the caller can roll back.
+    """
     ingestion = session.get(CollectionCheckpoint, INGESTION_STREAM)
     if ingestion is None or ingestion.last_block is None:
-        return 0
+        _health(session, None, None, None, "no_ingestion")
+        return PublishResult(0, "no_ingestion", None, None, None, None, 0)
+    analytics = {
+        name: None if (row := session.get(CollectionCheckpoint, name)) is None else row.last_block
+        for name in HISTORY_STREAMS
+    }
+    limit = coverage_limit(ingestion.last_block, analytics)
+    coverage = _decision_block(session, limit)
+    if coverage is None or coverage.block_number > ingestion.last_block:
+        _health(session, ingestion.last_block, None, None, "no_coverage_block")
+        return PublishResult(0, "no_coverage_block", None, None, ingestion.last_block, None, 0)
+    checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+    watermark = None if checkpoint is None else checkpoint.watermark_block
+    if watermark is not None and coverage.block_number <= watermark:
+        lag = ingestion.last_block - watermark
+        _health(session, ingestion.last_block, watermark, lag, None)
+        return PublishResult(0, "up_to_date", coverage.block_number, watermark, ingestion.last_block, lag, 0)
+    decisions = _pending_decisions(session, watermark, coverage)
+    if not decisions:
+        lag = None if watermark is None else ingestion.last_block - watermark
+        _health(session, ingestion.last_block, watermark, lag, None)
+        return PublishResult(0, "waiting_for_bar", coverage.block_number, watermark, ingestion.last_block, lag, 0)
     moment = updated_at or datetime.now(timezone.utc)
+    lifecycles = [
+        lifecycle
+        for lifecycle in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.market_kind == "alpha_amm"))
+        if lifecycle.ended_block is None and lifecycle.mechanism is not None
+    ]
     stored = 0
-    for lifecycle in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.market_kind == "alpha_amm")):
-        if lifecycle.ended_block is not None or lifecycle.mechanism is None:
-            continue
-        pool = _latest_pool(session, lifecycle.id, ingestion.last_block)
-        block = session.get(Block, ingestion.last_block)
-        if pool is None or block is None:
+    rejected = 0
+    completed: int | None = None
+    for number in decisions:
+        if stop is not None and stop():
+            raise StrategyInterrupted()
+        block = session.get(Block, number)
+        if block is None or block.block_number > coverage.block_number:
+            break
+        stored_here, rejected_here = _evaluate_block(session, registry, lifecycles, block, moment)
+        stored += stored_here
+        rejected += rejected_here
+        completed = block.block_number
+    if completed is not None and (stored or checkpoint is not None):
+        _mark(session, completed, moment)
+        watermark = completed
+    lag = None if watermark is None else ingestion.last_block - watermark
+    _health(session, ingestion.last_block, watermark, lag, None if rejected == 0 else f"rejected:{rejected}")
+    session.flush()
+    held = session.get(CollectionCheckpoint, INGESTION_STREAM)
+    if held is None or held.last_block != ingestion.last_block:
+        raise RuntimeError("strategy publish changed the ingestion checkpoint")
+    return PublishResult(stored, "evaluated" if completed is not None else "no_decision", completed, watermark, ingestion.last_block, lag, rejected)
+
+
+def _pending_decisions(session: Session, watermark: int | None, coverage: Block) -> tuple[int, ...]:
+    if watermark is None:
+        return next_decisions(
+            watermark=None,
+            limit_block=coverage.block_number,
+            limit_time=coverage.block_time,
+            blocks=(),
+            bar_ends=(),
+        )
+    prior = session.get(Block, watermark)
+    if prior is None:
+        return ()
+    blocks = session.execute(
+        select(Block.block_number, Block.block_time)
+        .where(Block.block_number > watermark, Block.block_number <= coverage.block_number)
+        .order_by(Block.block_number)
+    ).all()
+    starts = session.scalars(
+        select(MarketCandle.bucket_start)
+        .where(
+            MarketCandle.interval == BAR_INTERVAL,
+            MarketCandle.candle_basis == "spot_state",
+            MarketCandle.bucket_start > prior.block_time - BAR,
+            MarketCandle.bucket_start <= coverage.block_time,
+        )
+        .distinct()
+    )
+    ends = tuple(start + BAR for start in starts if prior.block_time < start + BAR <= coverage.block_time)
+    return next_decisions(
+        watermark=watermark,
+        limit_block=coverage.block_number,
+        limit_time=coverage.block_time,
+        blocks=tuple((int(number), moment) for number, moment in blocks),
+        bar_ends=ends,
+    )
+
+
+def _evaluate_block(session, registry, lifecycles, block: Block, moment: datetime) -> tuple[int, int]:
+    history = _load_history(session, [lifecycle.id for lifecycle in lifecycles], block)
+    stored = 0
+    rejected = 0
+    log = logging.getLogger("btis.workers")
+    for lifecycle in lifecycles:
+        pool = history.pools.get(lifecycle.id)
+        if pool is None:
             continue
         for name in sorted(registry._entries):
             entry = registry._entries[name]
             config_hash = entry.strategy.validate_config({})
-            context = pool_context(lifecycle, block, pool, config_hash)
+            context = _decision_context(lifecycle, block, pool, config_hash, history)
             try:
                 signal = registry.evaluate_one(name, {}, context)
-            except Exception:
+            except Exception as exc:
+                rejected += 1
+                log.warning(
+                    "strategy %s rejected at block %s: %s",
+                    name,
+                    block.block_number,
+                    type(exc).__name__,
+                )
                 continue
             if signal is None:
                 continue
             if _store_signal(session, entry.strategy.name, entry.strategy.version, config_hash, signal, context, moment):
                 stored += 1
-    if stored:
-        _mark(session, ingestion.last_block, moment)
-    session.flush()
-    held = session.get(CollectionCheckpoint, INGESTION_STREAM)
-    if held is None or held.last_block != ingestion.last_block:
-        raise RuntimeError("strategy publish changed the ingestion checkpoint")
-    return stored
+    return stored, rejected
+
+
+def _health(session: Session, ingestion: int | None, watermark: int | None, lag: int | None, error: str | None) -> None:
+    session.add(
+        SystemHealth(
+            process=PROCESS,
+            sampled_at=datetime.now(timezone.utc),
+            finalized_height=ingestion,
+            committed_height=watermark,
+            lag_blocks=lag,
+            database_ok=True,
+            rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,
+            last_error=error,
+        )
+    )
 
 
 def _mark(session: Session, block: int, updated_at: datetime) -> None:
@@ -108,13 +265,223 @@ def _mark(session: Session, block: int, updated_at: datetime) -> None:
     row.updated_at = updated_at
 
 
-def _latest_pool(session: Session, lifecycle_id: int, as_of_block: int) -> SubnetPoolSnapshot | None:
-    rows = session.scalars(
+def _decision_block(session: Session, limit: int) -> Block | None:
+    row = session.get(Block, limit)
+    if row is not None:
+        return row
+    return session.scalars(select(Block).where(Block.block_number <= limit).order_by(Block.block_number.desc())).first()
+
+
+@dataclass
+class _History:
+    pools: dict[int, SubnetPoolSnapshot]
+    candles: dict[int, dict[datetime, MarketCandle]]
+    flows: dict[tuple[int, str], dict[datetime, CapitalFlow]]
+    quotes: dict[int, tuple[QuoteEstimate, ...]]
+    regimes: dict[int, tuple[RegimeObservation, ...]]
+    opening_reserve: dict[int, int | None]
+
+
+def _load_history(session: Session, lifecycle_ids: list[int], block: Block) -> _History:
+    if not lifecycle_ids:
+        return _History({}, {}, {}, {}, {}, {})
+    pools = {
+        row.lifecycle_id: row
+        for row in session.scalars(
+            select(SubnetPoolSnapshot)
+            .where(SubnetPoolSnapshot.lifecycle_id.in_(lifecycle_ids), SubnetPoolSnapshot.block_number <= block.block_number)
+            .distinct(SubnetPoolSnapshot.lifecycle_id)
+            .order_by(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.block_number.desc())
+        )
+    }
+    candles: dict[int, dict[datetime, MarketCandle]] = {}
+    for row in session.scalars(
+        select(MarketCandle).where(
+            MarketCandle.lifecycle_id.in_(lifecycle_ids),
+            MarketCandle.interval == BAR_INTERVAL,
+            MarketCandle.candle_basis == "spot_state",
+            MarketCandle.bucket_start <= block.block_time,
+        )
+    ):
+        candles.setdefault(row.lifecycle_id, {})[row.bucket_start] = row
+    flows: dict[tuple[int, str], dict[datetime, CapitalFlow]] = {}
+    for row in session.scalars(
+        select(CapitalFlow).where(
+            CapitalFlow.lifecycle_id.in_(lifecycle_ids),
+            CapitalFlow.interval.in_((BAR_INTERVAL, *FLOW_WINDOWS)),
+            CapitalFlow.bucket_start <= block.block_time,
+        )
+    ):
+        flows.setdefault((row.lifecycle_id, row.interval), {})[row.bucket_start] = row
+    quotes: dict[int, list[LiquidityEstimate]] = {}
+    for row in session.scalars(
+        select(LiquidityEstimate).where(
+            LiquidityEstimate.lifecycle_id.in_(lifecycle_ids),
+            LiquidityEstimate.block_number <= block.block_number,
+        )
+    ):
+        quotes.setdefault(row.lifecycle_id, []).append(row)
+    regimes: dict[int, list[MarketRegime]] = {}
+    for row in session.scalars(
+        select(MarketRegime)
+        .where(
+            MarketRegime.scope == "subnet",
+            MarketRegime.lifecycle_id.in_(lifecycle_ids),
+            MarketRegime.as_of_block <= block.block_number,
+        )
+        .order_by(MarketRegime.as_of_block)
+    ):
+        if row.lifecycle_id is not None:
+            regimes.setdefault(row.lifecycle_id, []).append(row)
+    opening: dict[int, int | None] = {}
+    for row in session.scalars(
         select(SubnetPoolSnapshot)
-        .where(SubnetPoolSnapshot.lifecycle_id == lifecycle_id, SubnetPoolSnapshot.block_number <= as_of_block)
-        .order_by(SubnetPoolSnapshot.block_number.desc())
+        .where(
+            SubnetPoolSnapshot.lifecycle_id.in_(lifecycle_ids),
+            SubnetPoolSnapshot.block_number <= block.block_number,
+            SubnetPoolSnapshot.tao_reserve_rao.is_not(None),
+        )
+        .distinct(SubnetPoolSnapshot.lifecycle_id)
+        .order_by(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.block_number)
+    ):
+        opening[row.lifecycle_id] = _rao(row.tao_reserve_rao)
+    return _History(
+        pools,
+        candles,
+        flows,
+        {lifecycle_id: _quotes(rows, block.block_number) for lifecycle_id, rows in quotes.items()},
+        {lifecycle_id: _regimes(rows) for lifecycle_id, rows in regimes.items()},
+        opening,
     )
-    return rows.first()
+
+
+def _decision_context(lifecycle, block, pool, config_hash: str, history: _History) -> StrategyContext:
+    base = pool_context(lifecycle, block, pool, config_hash)
+    starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
+    spot = history.candles.get(lifecycle.id, {})
+    five = history.flows.get((lifecycle.id, BAR_INTERVAL), {})
+    closes: list[int | None] = []
+    volumes: list[int | None] = []
+    candles: list[CandleBar] = []
+    for start in starts:
+        candle = spot.get(start)
+        close = None if candle is None else _rao(candle.close_price_rao)
+        volume = _flow_volume(five.get(start))
+        closes.append(close)
+        volumes.append(volume)
+        candles.append(
+            CandleBar(
+                "spot_state",
+                None if candle is None else _rao(candle.high_price_rao),
+                None if candle is None else _rao(candle.low_price_rao),
+                close,
+                volume,
+                block_number=block.block_number,
+            )
+        )
+    last_flow = five.get(starts[-1]) if starts else None
+    observations = history.regimes.get(lifecycle.id, ())
+    return replace(
+        base,
+        quotes=history.quotes.get(lifecycle.id, ()),
+        history_bars=len(starts),
+        closes_rao=tuple(closes),
+        volumes_rao=tuple(volumes),
+        net_flow_rao=None if last_flow is None else _rao(last_flow.user_net_tao_rao),
+        candles=tuple(candles),
+        opening_reserve_rao=history.opening_reserve.get(lifecycle.id),
+        flow_windows=_windows(history.flows, lifecycle.id, block.block_time, history.opening_reserve.get(lifecycle.id)),
+        regime=None if not observations else observations[-1].label,
+        regime_history=observations,
+        evaluation_interval=BAR_INTERVAL,
+    )
+
+
+def _windows(flows, lifecycle_id: int, as_of: datetime, opening: int | None) -> tuple[FlowWindow, ...]:
+    windows: list[FlowWindow] = []
+    for interval in FLOW_WINDOWS:
+        rows = flows.get((lifecycle_id, interval), {})
+        duration = timedelta(minutes=15) if interval == "15m" else timedelta(hours=1)
+        closed = sorted(start for start in rows if start + duration <= as_of)
+        if not closed:
+            continue
+        start = closed[-1]
+        current = rows[start]
+        previous = rows.get(start - duration)
+        windows.append(
+            FlowWindow(
+                interval=interval,
+                net_rao=_rao(current.user_net_tao_rao),
+                opening_reserve_rao=opening,
+                reserve_delta_rao=_rao(current.reserve_delta_tao_rao),
+                previous_net_rao=None if previous is None else _rao(previous.user_net_tao_rao),
+                trades=(),
+            )
+        )
+    return tuple(windows)
+
+
+def _quotes(rows: list[LiquidityEstimate], decision_block: int) -> tuple[QuoteEstimate, ...]:
+    usable = [row for row in rows if row.block_number <= decision_block and row.direction in {"tao_to_alpha", "alpha_to_tao"}]
+    if not usable:
+        return ()
+    latest = max(row.block_number for row in usable)
+    quotes: list[QuoteEstimate] = []
+    for row in usable:
+        if row.block_number != latest:
+            continue
+        size = _rao(row.size_rao)
+        if size is None:
+            continue
+        complete = row.output_rao is not None and row.price_impact is not None and not row.stale
+        quotes.append(
+            QuoteEstimate(
+                lifecycle_id=row.lifecycle_id,
+                block_number=row.block_number,
+                direction=row.direction,  # type: ignore[arg-type]
+                size_rao=size,
+                output_rao=_rao(row.output_rao),
+                fee_rao=_rao(row.fee_rao),
+                slippage_rao=_rao(row.slippage_rao),
+                price_impact=row.price_impact,
+                model_version=row.model_version,
+                quoted_at=row.quoted_at,
+                quality="complete" if complete else "withheld" if row.stale else "incomplete",
+            )
+        )
+    return tuple(quotes)
+
+
+def _regimes(rows: list[MarketRegime]) -> tuple[RegimeObservation, ...]:
+    return tuple(
+        RegimeObservation(
+            block_number=row.as_of_block,
+            label=row.label,
+            confidence=row.confidence,
+            quality="complete",
+        )
+        for row in rows
+    )
+
+
+def _flow_volume(row: CapitalFlow | None) -> int | None:
+    if row is None or row.user_buy_tao_rao is None or row.user_sell_tao_rao is None:
+        return None
+    buy = _rao(row.user_buy_tao_rao)
+    sell = _rao(row.user_sell_tao_rao)
+    if buy is None or sell is None:
+        return None
+    return buy + sell
+
+
+def _rao(value: Decimal | None) -> int | None:
+    """An integer rao amount. A fractional value stays missing rather than rounded."""
+    if value is None:
+        return None
+    integral = value.to_integral_value()
+    if integral != value:
+        return None
+    return int(integral)
 
 
 def pool_context(lifecycle: SubnetLifecycle, block: Block, pool: SubnetPoolSnapshot, config_hash: str) -> StrategyContext:

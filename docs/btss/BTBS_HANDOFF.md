@@ -1,5 +1,7 @@
 # BTBS handoff
 
+Operational state on 2026-11-22 is in `docs/btss/OPERATIONAL_READINESS.md`. The test database has a `btss_registry` watermark at block 9,555,569 and 1,536 unvalidated signals. Blocks collected after that watermark were not evaluated. `execution_enabled` is false.
+
 `app/strategy/replay.py` is the adapter. BTBS calls `point_in_time` and `replay`, which call the same `evaluate` function. Rows with a block after `as_of_block` are removed first. A candle without a block stays visible. The replayed signal stays `UNVALIDATED` and `execution_enabled` is false.
 
 `app/strategy/baselines.py` provides hold TAO and eligible buy-and-hold. Simple momentum is `app/strategy/momentum.py`. `app/strategy/handoff.py` writes `manifest.json`. The statement is "Not a profitability claim. Not a production approval. Portfolio accounting stays in BTBS."

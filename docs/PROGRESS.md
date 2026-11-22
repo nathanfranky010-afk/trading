@@ -1,8 +1,34 @@
 # Progress
 
+## BTSS operational readiness — 2026-11-22
+
+Status: the five phases are recorded in `docs/btss/OPERATIONAL_READINESS.md`. 70 safe tests passed. `execution_enabled` stays false. Systemd is not installed. The collector is still running, so the deferred database tests stay unrun.
+
+- The strategy watermark is block 9,555,569, the candle, flow, and whale checkpoint. `live_blocks` was already past that block and was not used as the watermark.
+- One pass stored 1,536 research signals for 128 lifecycles. A second pass stored nothing and left the watermark in place. Every signal is `UNVALIDATED`.
+- Liquidity stays unregistered. Machine learning stays on its data gate. Momentum is `BLOCKED` / `missing:close` because the closed 5-minute grid keeps the missing mixed-spec bucket.
+- A later pass at the same coverage logs `up_to_date` and does not move the watermark. The measured lag to `live_blocks` was 2,256 blocks, all past the candle checkpoint. The runbook is `docs/btss/STRATEGY_RUNBOOK.md`.
+- `/btss` keeps 503 `not_ready` when `btss_registry` is absent. With the checkpoint, the page counts research signals, no-opportunity results, insufficient history, missing dependencies, and the unapproved machine-learning gate from stored reasons. A missing score, expiry, or factor stays withheld.
+- The safe strategy suite passed, 70 tests. Collector-conflicting tests, including readiness, the BTSS API, the registry checkpoint test, and schema round-trips, were left unrun.
+
+## BTAS readiness audit — 2026-11-22
+
+Status: the approved steps are underway. The report remains `docs/btas/READINESS_AUDIT.md`.
+
+- The lifecycle-16 window is a regression test and still scores −204.1475…. The dashboard shows that return in basis points and the baseline standard deviation. The stored Z-score was not changed.
+- A read-only 1, 10, 100, and 1,000 TAO quote at block 9,555,569 for netuid 1 matched `size * 33 // 65535`. Those four runtime rows are stored on lifecycle 2. `btas.quote_sizes_tao` now matches `quotes.sizes_tao`. The runtime reported zero TAO slippage for each size, so the stored impact is the observed zero.
+- Test-mode collection resumed from block 9,555,569. Regimes and scores stay uncheckpointed until 289 closed 5-minute buckets exist and the analytics pipeline runs.
+
+- Closed 5-minute buckets are 247. The 289 gate is short by 42 buckets, about 3.5 hours of further collection. One bucket, 12:45 America/New_York, is excluded because it mixes spec 492 and spec 493.
+- The displayed −204.15 and −97.57 Z-scores match the prior-window formula. The −204.15 return is −0.2086%, and its baseline standard deviation is just above the 0.00001 floor. Subnet 16 has no whale row because its largest trade is 19.96 TAO against a reserve near 13,359 TAO.
+- `btas.quote_sizes_tao` is empty and `liquidity_estimates` has 0 rows. `quotes.sizes_tao` remains `[1, 10, 100, 1000]` for BTBS order size.
+
 ## BTAS data-quality repairs — 2026-11-22
 
-Status: Phase 02 code is in the repository. Stored `btis_test` analytics rows were not recomputed. `execution_enabled` stays false.
+Status: Phase 02 is applied on `btis_test`. `execution_enabled` stays false.
+
+- Open return shocks were rescored from stored 5-minute closes. 57 of 370 were superseded, including lifecycle 40’s −14,593 score on a −0.224% move. 313 remain open. The most negative open score is about −10,724 on a −58% move.
+- Whale rescan added 119 percentile rows. Counts are now percentile 119, reserve fraction 174, and absolute size 31. The dashboard lists open anomalies and the superseded count.
 
 - A return shock is not stored when the prior population standard deviation is below `0.00001`. The scored return is stored on the anomaly row.
 - Whale detection passes the prior alpha-trade sizes after 30 trades, and the stored price impact, into the existing 99th-percentile and 0.02 thresholds.

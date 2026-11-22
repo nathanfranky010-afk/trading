@@ -6,6 +6,8 @@ After=postgresql.service
 
 [Service]
 # Started by btis-analytics.timer. A pass that finds the lock held exits 0 and skips.
+# The strategy command runs only after analytics exits 0. It does not evaluate
+# past the candle, flow, and whale checkpoints, and a caught-up pass exits 0.
 Type=oneshot
 User=btis
 Group=btis

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config.settings import AnomalySettings
-from app.database.models import DataQualityIssue, MarketAnomaly
+from app.database.models import DataQualityIssue, MarketAnomaly, MarketCandle
 
 DETECTOR = "return_shock"
 MAD_SCALE = Decimal("1.4826")
@@ -179,6 +179,91 @@ def record_return(
     )
     session.flush()
     return "opened"
+
+
+def close_window_stats(closes: list[int]) -> tuple[Decimal, Decimal, Decimal] | None:
+    """`(return, prior population std, prior z)` for 32 successive closes.
+
+    The scored return is outside the 30-close baseline. NULL when a step has a zero base or the
+    baseline deviation is zero.
+    """
+    if len(closes) != 32:
+        return None
+    returns: list[Decimal] = []
+    for before, after in zip(closes, closes[1:]):
+        change = percent_change(Decimal(after), Decimal(before))
+        if change is None:
+            return None
+        returns.append(change)
+    current = returns[-1]
+    prior = returns[:-1]
+    mean = sum(prior, Decimal(0)) / Decimal(len(prior))
+    variance = sum((point - mean) ** 2 for point in prior) / Decimal(len(prior))
+    if variance == 0:
+        return None
+    deviation = variance.sqrt()
+    return current, deviation, (current - mean) / deviation
+
+
+def restabilize_open_returns(session: Session, settings: AnomalySettings) -> tuple[int, int]:
+    """Re-score open return shocks from stored 5-minute spot closes.
+
+    A row whose rebuilt window no longer clears the standard-deviation floor is marked superseded.
+    A row that still scores keeps its new Z-score and gains the raw return. A window that cannot be
+    rebuilt from stored closes is left open.
+    """
+    width = timedelta(minutes=5)
+    kept = superseded = 0
+    rows = session.scalars(
+        select(MarketAnomaly).where(
+            MarketAnomaly.detector == DETECTOR,
+            MarketAnomaly.method == "zscore",
+            MarketAnomaly.status == "open",
+        )
+    ).all()
+    needed = settings.min_points + 2
+    for row in rows:
+        candles = list(
+            reversed(
+                session.scalars(
+                    select(MarketCandle)
+                    .where(
+                        MarketCandle.lifecycle_id == row.lifecycle_id,
+                        MarketCandle.candle_basis == "spot_state",
+                        MarketCandle.interval == "5m",
+                        MarketCandle.bucket_start <= row.bucket_start,
+                    )
+                    .order_by(MarketCandle.bucket_start.desc())
+                    .limit(needed)
+                ).all()
+            )
+        )
+        returns: list[tuple[datetime, Decimal | None]] = []
+        for before, after in zip(candles, candles[1:]):
+            adjacent = after.bucket_start - before.bucket_start == width
+            value = percent_change(after.close_price_rao, before.close_price_rao) if adjacent else None
+            returns.append((after.bucket_start, value))
+        if len(returns) < settings.min_points + 1 or returns[-1][0] != row.bucket_start:
+            kept += 1
+            continue
+        window = [value for _, value in returns[-(settings.min_points + 1) :]]
+        evidence = dict(row.evidence or {})
+        evidence["points"] = len(window)
+        evidence["return"] = None if window[-1] is None else str(window[-1])
+        score = score_return(window, settings)
+        if score is None:
+            row.status = "superseded"
+            row.evidence = evidence
+            superseded += 1
+            continue
+        row.observed_value = score.observed_value
+        row.severity = score.severity
+        row.threshold = score.threshold
+        row.parameters = score.parameters
+        row.evidence = evidence
+        kept += 1
+    session.flush()
+    return kept, superseded
 
 
 def _cooling(

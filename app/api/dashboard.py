@@ -31,6 +31,7 @@ from app.api.layout import (
 )
 from app.auth.service import CURRENT
 from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.processing.anomalies import close_window_stats
 from app.database.models import (
     Block,
     CapitalFlow,
@@ -83,7 +84,7 @@ PENDING_METHODS = {
     STREAMS["scores"]: "btas.scoring is not set in the configuration, so no pass computes scores.",
     STREAMS["regimes"]: "btas.regime is not set in the configuration, so no pass assigns regime labels.",
     STREAMS["correlations"]: "btas.correlation is not set in the configuration, so no pass computes correlations.",
-    STREAMS["liquidity"]: "Quote sizes are unresolved: quotes.sizes_tao and btas.quote_sizes_tao differ. No pass stores runtime quotes.",
+    STREAMS["liquidity"]: "No runtime quote is stored for this dataset yet.",
 }
 PENDING_TITLES = {
     STREAMS["scores"]: "Rankings and score history",
@@ -518,33 +519,38 @@ class _View:
         ready, blocked = self._gate("Anomalies", STREAMS["anomalies"])
         if not ready:
             return blocked
-        query = select(MarketAnomaly).order_by(MarketAnomaly.bucket_start.desc()).limit(50)
+        query = select(MarketAnomaly).where(MarketAnomaly.status == "open").order_by(MarketAnomaly.bucket_start.desc()).limit(50)
         if lifecycle_id is not None:
             query = query.where(MarketAnomaly.lifecycle_id == lifecycle_id)
         rows = self.session.scalars(query).all()
+        superseded = self.session.scalar(
+            select(func.count()).select_from(MarketAnomaly).where(MarketAnomaly.status == "superseded")
+        )
+        label += f'<p class="note">Superseded by the standard-deviation floor: {int(superseded or 0):,}.</p>'
         if not rows:
             return section("Anomalies", label + _empty(STREAMS["anomalies"]))
         return section(
             "Anomalies",
             label
             + table(
-                ["UTC bucket", "Subnet", "Method", "Return", "Z-score", "State"],
+                ["UTC bucket", "Subnet", "Method", "Return (bps)", "Baseline std", "Z-score", "State"],
                 [
                     [
                         when(row.bucket_start),
                         self.subnet(row.lifecycle_id),
                         text(row.method),
-                        text((row.evidence or {}).get("return")),
+                        _basis_points((row.evidence or {}).get("return")),
+                        _std_cell(self.session, row.lifecycle_id, row.bucket_start),
                         decimal(row.observed_value),
                         text(row.status),
                     ]
                     for row in rows
                 ],
-                numeric={4},
+                numeric={3, 4, 5},
                 scroll=True,
             ),
-            "A Z-score uses the prior 30 returns. A new pass stores no Z-score when that baseline standard deviation is below 0.00001. "
-            "The return column is the scored close-to-close change when the pass recorded it.",
+            "A Z-score uses the prior 30 returns. Return is shown in basis points; the full ratio stays in the tooltip. "
+            "A new pass stores no Z-score when that baseline standard deviation is below 0.00001.",
         )
 
     def reserves(self, lifecycle_id: int) -> str:
@@ -841,6 +847,44 @@ def _reserve(value: str | None) -> Decimal | str | None:
 
 def _empty(stream: str) -> str:
     return f'<p class="muted">No matching records. No rows for covered dataset {html.escape(stream)}.</p>'
+
+
+def _basis_points(raw: object) -> str:
+    if raw is None:
+        return withheld()
+    try:
+        value = Decimal(str(raw))
+    except InvalidOperation:
+        return withheld()
+    shown = value * Decimal(10000)
+    return f'<span title="{html.escape(str(value))}">{shown:,.2f} bps</span>'
+
+
+def _std_cell(session: Session, lifecycle_id: int, bucket_start) -> str:
+    rows = list(
+        reversed(
+            session.scalars(
+                select(MarketCandle)
+                .where(
+                    MarketCandle.lifecycle_id == lifecycle_id,
+                    MarketCandle.candle_basis == "spot_state",
+                    MarketCandle.interval == "5m",
+                    MarketCandle.bucket_start <= bucket_start,
+                    MarketCandle.close_price_rao.is_not(None),
+                )
+                .order_by(MarketCandle.bucket_start.desc())
+                .limit(32)
+            ).all()
+        )
+    )
+    width = timedelta(minutes=5)
+    adjacent = len(rows) == 32 and rows[-1].bucket_start == bucket_start and all(
+        after.bucket_start - before.bucket_start == width for before, after in zip(rows, rows[1:])
+    )
+    stats = close_window_stats([int(row.close_price_rao) for row in rows]) if adjacent else None
+    if stats is None:
+        return withheld()
+    return f'<span title="{html.escape(str(stats[1]))}">{stats[1]:.8f}</span>'
 
 
 def _quality_note(session: Session) -> str:

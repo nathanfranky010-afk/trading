@@ -122,7 +122,7 @@ def test_analytics_publish_makes_the_dashboard_ready() -> None:
 def test_strategies_without_ingestion_store_nothing() -> None:
     engine, connection, transaction, session = _session()
     try:
-        assert publish_strategies(session, research_registry()) == 0
+        assert publish_strategies(session, research_registry()).stored == 0
         assert session.get(StrategyCheckpoint, CONSUMER) is None
         client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/btss")
@@ -137,7 +137,7 @@ def test_strategies_publish_blocks_a_missing_history_and_keeps_execution_off() -
     engine, connection, transaction, session = _session()
     try:
         lifecycle = _facts(session, timedelta(minutes=5))
-        stored = publish_strategies(session, research_registry(), WHEN)
+        stored = publish_strategies(session, research_registry(), WHEN).stored
         assert stored > 0
         checkpoint = session.get(StrategyCheckpoint, CONSUMER)
         assert checkpoint is not None and checkpoint.watermark_block == 11

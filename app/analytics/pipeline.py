@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Callable
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.analytics import derived
@@ -320,6 +320,15 @@ def _flows(session: Session, settings: Settings, start: int, end: int, previous:
     if closed == 0 and previous is None:
         return Outcome(INSUFFICIENT, 0, "no closed bucket is fully covered by stored blocks")
     return Outcome(PROCESSED, stored)
+
+
+def rescan_whale_thresholds(session: Session, settings: Settings) -> int:
+    """Store percentile and price-impact hits for trades already classified. Existing rows stay."""
+    first = session.scalar(select(func.min(MarketTransaction.block_number)))
+    last = session.scalar(select(func.max(MarketTransaction.block_number)))
+    if first is None or last is None:
+        return 0
+    return _whales(session, settings, int(first), int(last), None, datetime.now(timezone.utc)).rows
 
 
 def _whales(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:

@@ -44,7 +44,7 @@ btas:
     liquidity: 10
     subnet_fundamentals: 10
     market_regime: 5
-  quote_sizes_tao: []
+  quote_sizes_tao: [1, 10, 100, 1000]
   scoring:
     lookback: 24h
     every_buckets: 12

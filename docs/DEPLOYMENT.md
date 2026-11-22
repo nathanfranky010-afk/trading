@@ -7,7 +7,7 @@ Target: one Ubuntu 22.04 host, system units in `/etc/systemd/system`, local Post
 | Unit | Command | Kind | Restart |
 | --- | --- | --- | --- |
 | `btis-live.service` | `python -m app.workers.live --collect` | long-running | `on-failure` after 15 s, at most 5 starts in 10 min |
-| `btis-analytics.service` | `app.workers.analytics --run`, then `app.workers.strategies --run` | oneshot, started by `btis-analytics.timer` | the next timer run |
+| `btis-analytics.service` | `app.workers.analytics --run`, then `app.workers.strategies --run` | oneshot, started by `btis-analytics.timer` | the next timer run. Strategies runs only after analytics exits 0 |
 | `btis-analytics.timer` | 5 minutes after the previous pass ends (`OnUnitInactiveSec=5min`) | timer | |
 | `btis-health.service` | `python -m app.monitoring.health --disk-path /var/lib/postgresql` | oneshot, started by `btis-health.timer` | the next timer run |
 | `btis-health.timer` | every minute | timer | |

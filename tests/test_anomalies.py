@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -18,12 +18,14 @@ from sqlalchemy.pool import NullPool
 
 from app.config.loader import load_config, project_root
 from app.config.settings import AnomalySettings
-from app.database.models import DataQualityIssue, MarketAnomaly, SubnetLifecycle
+from app.database.models import DataQualityIssue, MarketAnomaly, MarketCandle, SubnetLifecycle
 from app.processing.anomalies import (
+    close_window_stats,
     mad_score,
     percent_change,
     prior_zscore,
     record_return,
+    restabilize_open_returns,
     score_return,
     volume_ratio,
     zscore,
@@ -77,6 +79,22 @@ def test_a_flat_baseline_opens_no_shock_and_critical_is_reachable() -> None:
     assert shock.parameters["baseline"] == "prior"
     assert shock.parameters["min_active_returns"] == 10
     assert shock.parameters["min_return_std"] == "0.00001"
+
+
+def test_lifecycle_16_window_reproduces_the_stored_zscore() -> None:
+    closes = [
+        16369118, 16369510, 16369898, 16370493, 16370880, 16371265, 16371657, 16372049,
+        16372771, 16373119, 16373511, 16373903, 16374295, 16374687, 16375079, 16375704,
+        16376069, 16376450, 16376842, 16377540, 16377932, 16378159, 16378551, 16378937,
+        16379329, 16380017, 16379796, 16380132, 16380519, 16381198, 16381579, 16347403,
+    ]
+    stats = close_window_stats(closes)
+    assert stats is not None
+    returned, deviation, score = stats
+    assert returned == Decimal("-0.002086245776429732445205678891")
+    assert deviation > Decimal("0.00001")
+    assert score == Decimal("-204.1475113283358367096612489")
+    assert score_return([Decimal("0.000003")] * 30 + [Decimal("-0.002")], SETTINGS) is None
 
 
 def test_a_near_flat_baseline_stores_no_zscore() -> None:
@@ -164,6 +182,46 @@ def test_overlapping_windows_open_one_row_and_a_null_price_does_not_score() -> N
             assert abs(row.observed_value) >= row.threshold
             assert row.evidence["return"] == "100"
             assert row.evidence["points"] == 31
+
+            drift_bucket = WHEN + timedelta(minutes=5 * 31)
+            for index in range(32):
+                close = Decimal(7_080_000 + index) if index < 31 else Decimal(7_064_000)
+                session.add(
+                    MarketCandle(
+                        candle_basis="spot_state",
+                        interval="5m",
+                        bucket_start=WHEN + timedelta(minutes=5 * index),
+                        lifecycle_id=lifecycle.id,
+                        open_price_rao=close,
+                        high_price_rao=close,
+                        low_price_rao=close,
+                        close_price_rao=close,
+                    )
+                )
+            session.add(
+                MarketAnomaly(
+                    detector="return_shock",
+                    lifecycle_id=lifecycle.id,
+                    bucket_start=drift_bucket,
+                    method="zscore",
+                    parameters={"baseline": "prior"},
+                    observed_value=Decimal("-14593"),
+                    threshold=Decimal("4"),
+                    severity="critical",
+                    opened_at=drift_bucket,
+                    evidence={"points": 31},
+                    status="open",
+                )
+            )
+            session.flush()
+            kept, superseded = restabilize_open_returns(session, project.anomalies)
+            assert superseded == 1
+            assert kept == 1
+            stable = session.scalars(select(MarketAnomaly).where(MarketAnomaly.status == "open")).one()
+            assert stable.evidence["return"] == "100"
+            quiet = session.scalars(select(MarketAnomaly).where(MarketAnomaly.status == "superseded")).one()
+            assert quiet.observed_value == Decimal("-14593")
+            assert quiet.evidence["return"] is not None
             transaction.rollback()
     finally:
         engine.dispose()
