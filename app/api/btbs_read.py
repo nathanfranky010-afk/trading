@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.btss_read import dump_row
-from app.database.models import Block
+from app.database.models import Block, MarketRegime, SubnetPoolSnapshot
 from app.database.models.btbs import (
     BacktestDataManifest,
     BacktestEquityPoint,
@@ -16,7 +16,9 @@ from app.database.models.btbs import (
     BacktestMetric,
     BacktestOptimizationTrial,
     BacktestOrder,
+    BacktestPosition,
     BacktestRun,
+    BacktestStrategyVersion,
     BacktestValidationFold,
     BacktestWarning,
 )
@@ -95,6 +97,43 @@ def trades(session: Session, run_id: int) -> list[dict[str, object]]:
     for fill in fills:
         grouped.setdefault(fill.order_id, []).append(fill)
     return [{**dump_row(order), "fills": [dump_row(fill) for fill in grouped.get(order.id, [])]} for order in orders]
+
+
+def strategy_snapshot(session: Session, run_id: int) -> dict:
+    row = session.scalars(select(BacktestStrategyVersion).where(BacktestStrategyVersion.run_id == run_id)).first()
+    if row is None or not isinstance(row.parameter_snapshot, dict):
+        return {}
+    return row.parameter_snapshot
+
+
+def positions(session: Session, run_id: int) -> list[BacktestPosition]:
+    return list(session.scalars(select(BacktestPosition).where(BacktestPosition.run_id == run_id).order_by(BacktestPosition.id)).all())
+
+
+def tao_reserve(session: Session, lifecycle_id: int, block_number: int) -> int | None:
+    row = session.scalars(
+        select(SubnetPoolSnapshot).where(
+            SubnetPoolSnapshot.lifecycle_id == lifecycle_id,
+            SubnetPoolSnapshot.block_number == block_number,
+        )
+    ).first()
+    if row is None or row.tao_reserve_rao is None:
+        return None
+    return int(row.tao_reserve_rao)
+
+
+def regime_count(session: Session, lifecycle_id: int, start_block: int, end_block: int) -> int:
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(MarketRegime)
+            .where(
+                MarketRegime.lifecycle_id == lifecycle_id,
+                MarketRegime.as_of_block.between(start_block, end_block),
+            )
+        )
+        or 0
+    )
 
 
 def warnings(session: Session, run_id: int) -> list[BacktestWarning]:

@@ -18,7 +18,17 @@ from sqlalchemy.pool import NullPool
 
 from app.analytics.liquidity import RuntimeQuote, estimate_rows, store_estimates
 from app.backtesting.execution.runtime_quote import QuoteRequest
-from app.backtesting.runner import DuplicateRun, claim, fail, persist, prepare, quotes_for, simulate
+from app.backtesting.runner import (
+    DuplicateRun,
+    claim,
+    fail,
+    load_stored_actions,
+    persist,
+    prepare,
+    quotes_for,
+    simulate,
+    strategy_watermark,
+)
 from app.backtesting.warehouse import RunSpec
 from app.config.loader import load_config, research_database_url
 from app.config.settings import Settings
@@ -38,10 +48,21 @@ def run_backtest(
     now: datetime | None = None,
     retry: bool = False,
     commit: str | None = None,
+    require_checkpoint: bool = False,
+    stored_quotes_only: bool = False,
 ) -> BacktestRun:
-    """Prepare, claim, then alternate simulation passes and quote fetches until the run completes or fails."""
+    """Prepare, claim, then alternate simulation passes and quote fetches until the run completes or fails.
+
+    `stored_quotes_only` rejects a missing quote instead of calling `fetch`.
+    `require_checkpoint` fails the run when `btss_registry` has no watermark.
+    """
     moment = now or datetime.now(timezone.utc)
-    prepared = prepare(session, settings, spec)
+    prepared = prepare(
+        session,
+        settings,
+        spec,
+        quote_policy="stored_only" if stored_quotes_only else "runtime_fetch",
+    )
     try:
         run, execute = claim(session, prepared, now=moment, retry=retry, commit=commit)
         session.commit()
@@ -51,15 +72,28 @@ def run_backtest(
         raise DuplicateRun(existing.id, existing.status) from None
     if not execute:
         return run
+    watermark = strategy_watermark(session)
+    prepared.window.coverage["strategy_checkpoint"] = watermark
+    if require_checkpoint and watermark is None:
+        fail(session, run, prepared, ["no_strategy_checkpoint"], now=moment)
+        session.commit()
+        return run
     if prepared.window.codes:
         fail(session, run, prepared, prepared.window.codes, now=moment)
         session.commit()
         return run
     btbs = settings.btbs
+    stored = load_stored_actions(session, spec.strategy, spec.from_block, spec.to_block)
     attempted: set[QuoteRequest] = set()
     for _round in range(btbs.max_quote_rounds):
         try:
-            sim = simulate(prepared, quotes_for(session, prepared), btbs.risk_free_per_period)
+            sim = simulate(
+                prepared,
+                quotes_for(session, prepared),
+                btbs.risk_free_per_period,
+                stored_quotes_only=stored_quotes_only,
+                stored=stored,
+            )
         except Exception as exc:
             return _abort(session, run, prepared, "simulation_error", f"{type(exc).__name__}: {exc}", moment)
         if not sim.missing:
@@ -166,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--strategy-config", default="{}", help="Strategy parameters as JSON")
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--retry", action="store_true", help="Rerun a failed run, or a running run whose process is gone")
+    run.add_argument("--stored-quotes-only", action="store_true", help="Reject a missing quote. Do not call the chain")
     commands.add_parser("list", help="List stored runs")
     return parser
 
@@ -202,7 +237,16 @@ def _run(session: Session, settings: Settings, args: argparse.Namespace) -> int:
             order_size_rao=_tao(args.order_size_tao),
             seed=args.seed,
         )
-        run = run_backtest(session, settings, spec, chain_fetcher(settings), retry=args.retry, commit=_commit())
+        run = run_backtest(
+            session,
+            settings,
+            spec,
+            chain_fetcher(settings),
+            retry=args.retry,
+            commit=_commit(),
+            require_checkpoint=True,
+            stored_quotes_only=args.stored_quotes_only,
+        )
     except (ConfigError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

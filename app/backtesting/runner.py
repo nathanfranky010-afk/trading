@@ -20,6 +20,7 @@ from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.config.settings import Settings
 from app.core.errors import ConfigError
 from app.database.models.base import RAO_PER_TAO
+from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
 from app.database.models.btbs import (
     BacktestDataManifest,
     BacktestEquityPoint,
@@ -34,8 +35,9 @@ from app.database.models.btbs import (
 )
 from app.strategy.eligibility import ineligibility
 from app.strategy.publish import research_registry
+from app.strategy.registry import CONSUMER
 
-RUNNER_VERSION = "btbs-runner-v1"
+RUNNER_VERSION = "btbs-runner-v2"
 FIDELITY = "quoted-warehouse-replay"
 METRICS_VERSION = "btbs-metrics-v1"
 STATEMENT = (
@@ -62,6 +64,13 @@ class DuplicateRun(Exception):
         self.run_id = run_id
         self.status = status
         super().__init__(f"run {run_id} with the same inputs is {status}")
+
+
+@dataclass(frozen=True)
+class StoredDecision:
+    """The stored BTSS action at one lifecycle and block. None means the stored rows disagree."""
+
+    action: str | None
 
 
 @dataclass(frozen=True)
@@ -104,8 +113,10 @@ class Simulation:
     performance: Performance | None = None
 
 
-def prepare(session: Session, settings: Settings, spec: RunSpec) -> Prepared:
+def prepare(session: Session, settings: Settings, spec: RunSpec, *, quote_policy: str = "runtime_fetch") -> Prepared:
     """Validate the request and read the range. An invalid request raises before any row is written."""
+    if quote_policy not in {"runtime_fetch", "stored_only"}:
+        raise ConfigError(f"unknown quote policy {quote_policy!r}")
     entry = research_registry()._entries.get(spec.strategy)
     if entry is None:
         raise ConfigError(f"unknown strategy {spec.strategy!r}")
@@ -139,6 +150,7 @@ def prepare(session: Session, settings: Settings, spec: RunSpec) -> Prepared:
         "history_bars": btbs.history_bars,
         "risk": risk.model_dump(mode="json"),
         "risk_free_per_period": None if btbs.risk_free_per_period is None else str(btbs.risk_free_per_period),
+        "quote_policy": quote_policy,
     }
     key = run_key(
         spec,
@@ -200,8 +212,44 @@ def claim(session: Session, prepared: Prepared, *, now: datetime, retry: bool = 
     return run, True
 
 
-def simulate(prepared: Prepared, quotes: dict[tuple[int, int, str, int], StoredQuote], risk_free: Decimal | None = None) -> Simulation:
-    """Walk the decision points. The first point that needs an unstored quote stops the walk and lists the requests."""
+def strategy_watermark(session: Session) -> int | None:
+    """The committed `btss_registry` block, or None when that checkpoint was never stored."""
+    row = session.get(StrategyCheckpoint, CONSUMER)
+    if row is None or row.watermark_block is None:
+        return None
+    return row.watermark_block
+
+
+def load_stored_actions(session: Session, strategy: str, from_block: int, to_block: int) -> dict[tuple[int, int], StoredDecision]:
+    """Stored actions for this strategy inside the range. A block with two different actions stays ambiguous."""
+    rows = session.execute(
+        select(StrategySignal.lifecycle_id, StrategySignal.as_of_block, StrategySignal.action)
+        .join(StrategyVersion, StrategyVersion.id == StrategySignal.version_id)
+        .where(
+            StrategyVersion.strategy_id == strategy,
+            StrategySignal.as_of_block.between(from_block, to_block),
+        )
+    ).all()
+    grouped: dict[tuple[int, int], set[str]] = {}
+    for lifecycle_id, block, action in rows:
+        grouped.setdefault((lifecycle_id, block), set()).add(action)
+    return {key: StoredDecision(next(iter(actions)) if len(actions) == 1 else None) for key, actions in grouped.items()}
+
+
+def simulate(
+    prepared: Prepared,
+    quotes: dict[tuple[int, int, str, int], StoredQuote],
+    risk_free: Decimal | None = None,
+    *,
+    stored_quotes_only: bool = False,
+    stored: dict[tuple[int, int], StoredDecision] | None = None,
+) -> Simulation:
+    """Walk decision points in bar-end order, and lifecycles by netuid inside each point.
+
+    The first point that needs an unstored quote stops the walk and lists the requests.
+    `stored_quotes_only` rejects that order with `no_quote` and continues.
+    A stored signal is compared at the same lifecycle and block. It does not replace the replay.
+    """
     window = prepared.window
     spec = prepared.spec
     sim = Simulation()
@@ -227,8 +275,10 @@ def simulate(prepared: Prepared, quotes: dict[tuple[int, int, str, int], StoredQ
             blocked = ineligibility(prepared.strategy, context)  # type: ignore[arg-type]
             if blocked is not None:
                 sim.tallies[f"BLOCKED:{blocked}"] += 1
+                _compare(sim, lifecycle_id, point.block_number, "BLOCKED", stored)
                 continue
             intent = adapter.on_event(context)[0]
+            _compare(sim, lifecycle_id, point.block_number, intent.action, stored)
             reason = intent.explanation[0] if intent.explanation else ""
             if intent.action not in {"BUY", "SELL", "REDUCE"}:
                 sim.tallies[f"{intent.action}:{reason}"] += 1
@@ -250,7 +300,7 @@ def simulate(prepared: Prepared, quotes: dict[tuple[int, int, str, int], StoredQ
                 if request is not None and _key(request) not in quotes:
                     missing.append(request)
                 continue
-            need = _execute(record, sim, window, quotes, prepared.policy, equity, peak, opened)
+            need = _execute(record, sim, window, quotes, prepared.policy, equity, peak, opened, stored_quotes_only=stored_quotes_only)
             if need is not None:
                 missing.append(need)
                 continue
@@ -277,7 +327,7 @@ def simulate(prepared: Prepared, quotes: dict[tuple[int, int, str, int], StoredQ
                 reason=None,
                 explanation="end_of_run",
             )
-            need = _execute(record, sim, window, quotes, prepared.policy, None, None, opened)
+            need = _execute(record, sim, window, quotes, prepared.policy, None, None, opened, stored_quotes_only=stored_quotes_only)
             if need is not None:
                 missing.append(need)
                 continue
@@ -292,6 +342,16 @@ def simulate(prepared: Prepared, quotes: dict[tuple[int, int, str, int], StoredQ
         if any(order.explanation == "end_of_run" for order in sim.orders):
             sim.equity.append((last, final, ledger.tao_balance()))
         sim.final_value_rao = final
+    if stored:
+        clock = {point.block_number for point in window.points}
+        off = sorted({block for _lifecycle, block in stored if block not in clock})
+        if off:
+            shown = ", ".join(str(block) for block in off[:8])
+            extra = "" if len(off) <= 8 else f" and {len(off) - 8} more"
+            sim.warnings.append(("signal_off_clock", f"stored signals at {shown}{extra} are not 5-minute decision points"))
+    if sim.tallies["no_stored_signal"]:
+        count = sim.tallies["no_stored_signal"]
+        sim.warnings.append(("no_stored_signal", f"{count} decisions had no stored signal at that block"))
     ledger.reconcile()
     points = tuple(EquityPoint(point.block_number, value) for point, value, _cash in sim.equity)
     filled = [order.fill for order in sim.orders if order.fill is not None and order.status == "filled"]
@@ -300,6 +360,7 @@ def simulate(prepared: Prepared, quotes: dict[tuple[int, int, str, int], StoredQ
         tuple(sim.closed),
         rejected_orders=sum(1 for order in sim.orders if order.status == "rejected"),
         traded_tao_rao=sum(fill.tao_rao or 0 for fill in filled) if filled else None,
+        exposed_blocks=_exposed_blocks(sim.closed, opened, window),
         risk_free_per_period=risk_free,
         blocks_per_year=None,
     )
@@ -315,6 +376,28 @@ def _request(record: OrderRecord, spec: RunSpec, ledger: Ledger) -> QuoteRequest
     return None
 
 
+def _compare(
+    sim: Simulation,
+    lifecycle_id: int,
+    block: int,
+    action: str,
+    stored: dict[tuple[int, int], StoredDecision] | None,
+) -> None:
+    if stored is None:
+        return
+    row = stored.get((lifecycle_id, block))
+    if row is None:
+        sim.tallies["no_stored_signal"] += 1
+        return
+    if row.action is None:
+        sim.warnings.append(("ambiguous_stored_signal", f"lifecycle {lifecycle_id} block {block}: more than one stored action"))
+        return
+    if row.action != action:
+        sim.warnings.append(("signal_disagreement", f"lifecycle {lifecycle_id} block {block}: stored {row.action}, replay {action}"))
+        return
+    sim.tallies["signal_match"] += 1
+
+
 def _execute(
     record: OrderRecord,
     sim: Simulation,
@@ -324,6 +407,8 @@ def _execute(
     equity: int | None,
     peak: int | None,
     opened: dict[int, tuple[int, int]],
+    *,
+    stored_quotes_only: bool = False,
 ) -> QuoteRequest | None:
     """Fill or reject one order. Returns the request when its quote is not stored yet."""
     ledger = sim.ledger
@@ -349,7 +434,7 @@ def _execute(
     request = _request(record, spec, ledger)
     assert request is not None
     quote = quotes.get(_key(request))
-    if quote is None:
+    if quote is None and not stored_quotes_only:
         return request
     fill = settle_quote(
         request,
@@ -406,6 +491,17 @@ def _execute(
     record.status = "filled"
     record.reason = None
     return None
+
+
+def _exposed_blocks(closed: list[ClosedTrade], opened: dict[int, tuple[int, int]], window: Window) -> int | None:
+    """Blocks from each fill's open to its close. An open position runs to the last decision."""
+    if not window.points:
+        return None
+    exposed = sum(trade.hold_blocks or 0 for trade in closed)
+    last = window.points[-1].block_number
+    for first, _fees in opened.values():
+        exposed += last - first
+    return exposed
 
 
 def _key(request: QuoteRequest) -> tuple[int, int, str, int]:
@@ -583,6 +679,7 @@ EXPLANATIONS = {
     "missing_pool": "no pool rows are stored for the selected subnets in the range",
     "no_decision_points": "no bar of the configured interval closes inside the range",
     "reversed_range": "from_block is above to_block",
+    "no_strategy_checkpoint": "btss_registry has no checkpoint, so this run has no strategy watermark",
 }
 
 

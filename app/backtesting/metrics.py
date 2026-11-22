@@ -275,6 +275,43 @@ def _concentration(notionals: dict[int, int | None] | None) -> int | None:
     return max(amounts) * 10_000 // total
 
 
+def spot_round_trip_return(
+    initial_tao_rao: int | None,
+    size_tao_rao: int | None,
+    entry_spot_rao: int | None,
+    exit_spot_rao: int | None,
+) -> Decimal | None:
+    """Return of holding the unspent cash and marking `size_tao_rao` at the two spots.
+
+    Alpha at the entry spot is `size * 1e9 // entry_spot`. Exit value is `alpha * exit_spot // 1e9`.
+    The fee and the runtime quote are not in this baseline.
+    """
+    if (
+        initial_tao_rao is None
+        or size_tao_rao is None
+        or entry_spot_rao is None
+        or exit_spot_rao is None
+        or initial_tao_rao <= 0
+        or size_tao_rao <= 0
+        or size_tao_rao > initial_tao_rao
+        or entry_spot_rao <= 0
+        or exit_spot_rao < 0
+    ):
+        return None
+    alpha = size_tao_rao * 1_000_000_000 // entry_spot_rao
+    if alpha <= 0:
+        return None
+    end = initial_tao_rao - size_tao_rao + (alpha * exit_spot_rao) // 1_000_000_000
+    return Decimal(end - initial_tao_rao) / Decimal(initial_tao_rao)
+
+
+def exposure_ratio(hold_blocks: int | None, span_blocks: int | None) -> Decimal | None:
+    """Share of the equity span spent in the round trip. One position, so the holds do not overlap."""
+    if hold_blocks is None or span_blocks is None or span_blocks <= 0 or hold_blocks < 0:
+        return None
+    return Decimal(hold_blocks) / Decimal(span_blocks)
+
+
 def _excess(total: Decimal | None, benchmark: tuple[EquityPoint, ...] | None) -> Decimal | None:
     if benchmark is None or total is None:
         return None

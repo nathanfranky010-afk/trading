@@ -1,5 +1,48 @@
 # Progress
 
+## Mission 06 — BTBS Phase 06 — 2026-11-22
+
+Status: the Simulations states are in `docs/btbs/SIMULATIONS.md`. No run was added. `execution_enabled` stays false.
+
+- An empty history is `no_runs` and still says `No stored runs.` Run 80 is `completed_no_trades`. A missing stored input fails as `insufficient_data`. `quote_fetch_failed` stays `failed`.
+- Run 82 shows dataset `btbs-warehouse-v1`, quote policy `runtime_fetch`, and a drawdown curve from the stored equity peak.
+
+## Mission 06 — BTBS Phase 05 — 2026-11-22
+
+Status: run 82's robustness panel is in `docs/btbs/ROBUSTNESS.md`. No new quote was requested. `execution_enabled` stays false.
+
+- One closed trade is not split into train and test. Thirty-two reshuffles are the same path, with a drawdown of 19,248,739 rao. The note says the reshuffle does not predict a later return.
+- Charging the recorded fee again ends at 99,970,685,158 rao. The 10 TAO order fits in the stored reserve of 21,729.413674398 TAO. Regime rows in the range are 0.
+
+## Mission 06 — BTBS Phase 04 — 2026-11-22
+
+Status: metric definitions are in `docs/btbs/METRICS.md`. Run 82 was not recomputed and the chain was not called. `execution_enabled` stays false.
+
+- Sharpe and Sortino are per decision and are not annualized. They stay withheld while `btbs.risk_free_per_period` is unset. A profit factor with no losing trade stays empty. A path of only losses is 0.
+- Run 82 shows 8 decision returns, one losing close, a −1.92 bp return, and a spot round trip that misses 0 by 1 rao of integer truncation. Holding TAO over the same blocks returns 0.
+
+## Mission 06 — BTBS Phase 03 — 2026-11-22
+
+Status: run 82 on `btis_test` settled one buy and one sell from runtime `sim_swap` quotes. `execution_enabled` is false. The constant-product illustration was not coded. Signals and the checkpoint were not rewritten.
+
+- Buy at block 9,555,406, fee `5,035,477` = `10e9 * 33 // 65535`. Sell at block 9,555,556, alpha fee matches the same identity. Ending cash `99,980,751,261` rao. Alpha legs sum to 0. Sharpe stays empty.
+- `quote_policy` is part of the run key, so this runtime fetch did not overwrite run 80. The accounting checks are in `docs/btbs/EXECUTION_MODELS.md`.
+
+## Mission 06 — BTBS Phase 02 — 2026-11-22
+
+Status: Phase 02 is stored on `btis_test` as run 80. `execution_enabled` is false. No chain quote was requested. The 1,536 signals and the checkpoint at block 9,555,569 were not rewritten.
+
+- `python -m app.workers.backtest run --strategy buy_and_hold --netuids 1 --from-block 9555400 --to-block 9555569 --capital-tao 100 --order-size-tao 10 --stored-quotes-only` completed. Seven BUY orders were rejected `no_quote`. The quote block 9,555,569 is not a 5-minute decision point, so the stored signal was not applied. Sharpe and Sortino stay empty. Total return is 0 because equity did not change.
+- A missing `btss_registry` checkpoint fails a run that requires one, before any quote fetch. Replay still uses `evaluate`. A stored HOLD against a replay BUY is recorded as `signal_disagreement` and the order stays BUY.
+- The runner suite passed, 20 tests. Simulations renders run 80 instead of `No stored runs.`
+
+## Mission 06 — BTBS performance audit — 2026-11-22
+
+Status: Phase 01 is `docs/btbs/PERFORMANCE_AUDIT.md`. Phase 02 followed that plan.
+
+- `btis_test` has the `btss_registry` checkpoint at block 9,555,569 and 1,536 unvalidated signals, all at that one block.
+- Fills use stored runtime quotes. Four `tao_to_alpha` quotes exist at block 9,555,569 for lifecycle 2. Sharpe stays empty because `btbs.risk_free_per_period` is null.
+
 ## BTSS operational readiness — 2026-11-22
 
 Status: the five phases are recorded in `docs/btss/OPERATIONAL_READINESS.md`. 70 safe tests passed. `execution_enabled` stays false. Systemd is not installed. The collector is still running, so the deferred database tests stay unrun.

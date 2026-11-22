@@ -17,7 +17,7 @@ from sqlalchemy.pool import NullPool
 from app.analytics.liquidity import RuntimeQuote
 from app.api.app import create_app
 from app.backtesting.execution.runtime_quote import QuoteRequest
-from app.backtesting.runner import DuplicateRun, prepare, quotes_for, simulate
+from app.backtesting.runner import DuplicateRun, StoredDecision, prepare, quotes_for, simulate
 from app.backtesting.warehouse import RunSpec
 from app.config.loader import load_config, project_root
 from app.core.errors import ConfigError
@@ -188,6 +188,9 @@ def test_completed_run_persists_reconciles_and_renders() -> None:
         assert buy.quality == "runtime_quote" and sell.quality == "runtime_quote"
         assert int(buy.tao_rao) == 10 * TAO
         assert int(buy.fee_rao) == 10 * TAO * 33 // 65535
+        assert int(sell.fee_rao) == int(sell.quote_size_rao) * 33 // 65535
+        assert int(buy.price_rao) == (int(buy.tao_rao) - int(buy.fee_rao)) * TAO // int(buy.quantity_rao)
+        assert int(sell.price_rao) == int(sell.tao_rao) * TAO // int(sell.quote_size_rao)
         assert int(sell.quote_size_rao) == int(buy.quantity_rao)
         stored = session.scalars(select(func.count()).select_from(LiquidityEstimate).where(LiquidityEstimate.model_version == "btas-liquidity-v1")).one()
         assert stored == 2
@@ -230,6 +233,9 @@ def test_completed_run_persists_reconciles_and_renders() -> None:
         page = client.get("/btbs", params={"run": run.id})
         assert page.status_code == 200
         assert "Final portfolio value (TAO)" in page.text
+        assert "not annualized" in page.text
+        assert "Spot round trip" in page.text
+        assert "does not predict" in page.text
         assert "end_of_run" in page.text
         assert "<svg" in page.text
         assert 'method="post"' not in page.text
@@ -382,6 +388,64 @@ def test_insufficient_capital_rejects_the_buy() -> None:
         assert int(run.final_value_rao) == 5 * TAO
         assert int(run.net_pnl_rao) == 0
         assert "no_fills" in {row.code for row in _rows(session, BacktestWarning, run.id)}
+    finally:
+        _close(engine, connection, transaction, session)
+
+
+def test_quote_policy_is_part_of_the_run_key() -> None:
+    engine, connection, transaction, session = _open()
+    try:
+        _store(session)
+        settings = _settings()
+        spec = _spec()
+        fetched = prepare(session, settings, spec, quote_policy="runtime_fetch")
+        stored = prepare(session, settings, spec, quote_policy="stored_only")
+        assert fetched.key != stored.key
+        assert fetched.snapshot["quote_policy"] == "runtime_fetch"
+        assert stored.snapshot["quote_policy"] == "stored_only"
+    finally:
+        _close(engine, connection, transaction, session)
+
+
+def test_stored_quotes_only_keeps_the_replay_and_records_disagreement(monkeypatch) -> None:
+    engine, connection, transaction, session = _open()
+    try:
+        lifecycle = _store(session)
+        settings = _settings()
+        spec = _spec()
+        block = prepare(session, settings, spec).window.points[0].block_number
+        monkeypatch.setattr(
+            "app.workers.backtest.load_stored_actions",
+            lambda _session, strategy, from_block, to_block: {(lifecycle.id, block): StoredDecision("HOLD")},
+        )
+        fetch = Fetcher()
+        run = run_backtest(session, settings, spec, fetch, now=NOW, stored_quotes_only=True)
+        assert run.status == "completed", run.error
+        assert run.execution_enabled is False
+        assert fetch.calls == []
+        orders = _rows(session, BacktestOrder, run.id)
+        assert orders
+        assert all(order.status == "rejected" and order.rejection_reason == "no_quote" for order in orders)
+        assert orders[0].action == "BUY"
+        warnings = {row.code: row.detail for row in _rows(session, BacktestWarning, run.id)}
+        assert "stored HOLD, replay BUY" in warnings["signal_disagreement"]
+        assert "no_stored_signal" in warnings
+    finally:
+        _close(engine, connection, transaction, session)
+
+
+def test_a_missing_strategy_checkpoint_fails_before_a_quote_fetch() -> None:
+    engine, connection, transaction, session = _open()
+    try:
+        _store(session)
+        session.connection().exec_driver_sql("DELETE FROM btss.strategy_checkpoints")
+        fetch = Fetcher()
+        run = run_backtest(session, _settings(), _spec(), fetch, now=NOW, require_checkpoint=True)
+        assert run.status == "failed"
+        assert run.error == "no_strategy_checkpoint"
+        assert fetch.calls == []
+        assert _rows(session, BacktestOrder, run.id) == []
+        assert _rows(session, BacktestMetric, run.id) == []
     finally:
         _close(engine, connection, transaction, session)
 

@@ -8,9 +8,40 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.api.btbs_read import block_times, equity, list_runs, manifests, metric_values, run_row, strategies, trades, warnings
+from app.api.btbs_read import (
+    block_times,
+    equity,
+    list_runs,
+    manifests,
+    metric_values,
+    positions,
+    regime_count,
+    run_row,
+    strategies,
+    strategy_snapshot,
+    tao_reserve,
+    trades,
+    warnings,
+)
+from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
+from app.backtesting.robustness import DRAWS, describe
 from app.api.layout import badge, decimal, page, section, state_block, table, tao, text, when
 
+DATA_CODES = frozenset({
+    "no_strategy_checkpoint",
+    "beyond_ingestion",
+    "no_ingestion_checkpoint",
+    "range_not_stored",
+    "missing_block",
+    "unsupported_spec",
+    "missing_spot",
+    "missing_fee",
+    "missing_reserve",
+    "missing_pool",
+    "no_decision_points",
+    "reversed_range",
+    "quote_unavailable",
+})
 STATUSES = ("completed", "failed", "running", "planned", "cancelled")
 STATUS_TONES = {"completed": "ok", "failed": "bad", "running": "warn"}
 START_COMMAND = (
@@ -23,17 +54,36 @@ METRIC_LABELS = (
     ("total_return", "Total return", "pct"),
     ("max_drawdown_tao_rao", "Max drawdown (TAO)", "tao"),
     ("drawdown_blocks", "Drawdown length (blocks)", "int"),
-    ("volatility", "Return volatility per point", "pct"),
-    ("sharpe", "Sharpe", "ratio"),
-    ("sortino", "Sortino", "ratio"),
+    ("volatility", "Return volatility per decision", "pct"),
+    ("sharpe", "Sharpe per decision, not annualized", "ratio"),
+    ("sortino", "Sortino per decision, not annualized", "ratio"),
     ("win_rate", "Win rate", "pct"),
     ("profit_factor", "Profit factor", "ratio"),
     ("expectancy_tao_rao", "Expectancy per trade (TAO)", "tao"),
     ("fees_tao_rao", "Fees (TAO)", "tao"),
     ("turnover", "Turnover", "ratio"),
+    ("exposure", "Exposure", "ratio"),
     ("holding_blocks", "Mean holding (blocks)", "int"),
+    ("tail_loss_tao_rao", "Worst closed trade (TAO)", "tao"),
+    ("cash_excess_return", "Excess over holding TAO", "pct"),
     ("rejected_orders", "Rejected orders", "int"),
 )
+
+
+def run_state(status: str, error: str | None, filled: int) -> tuple[str, str] | None:
+    """The explicit Simulations state, or None when the run completed with a fill."""
+    if status == "failed":
+        codes = [part.strip() for part in (error or "").split(",") if part.strip()]
+        if codes and all(_data_code(code) for code in codes):
+            return "insufficient_data", error or "The stored history cannot support this run."
+        return "failed", error or "The run failed without a recorded reason."
+    if status == "completed" and filled == 0:
+        return "completed_no_trades", "The run finished and stored no fill."
+    return None
+
+
+def _data_code(code: str) -> bool:
+    return code in DATA_CODES or code.startswith("no_lifecycle:") or code.startswith("root_not_amm:")
 
 
 def render_btbs(
@@ -43,19 +93,29 @@ def render_btbs(
     strategy: str | None = None,
     status: str | None = None,
     netuid: int | None = None,
+    started_from: datetime | None = None,
+    started_to: datetime | None = None,
     compare: list[int] | None = None,
 ) -> tuple[int, str]:
     parts = ['<p class="note">Stored simulations. Not trading instructions. execution_enabled stays false.</p>']
     runs, _nxt = list_runs(
-        session, limit=50, cursor_id=None, started_from=None, started_to=None, strategy=strategy, status=status, netuid=netuid
+        session,
+        limit=50,
+        cursor_id=None,
+        started_from=started_from,
+        started_to=started_to,
+        strategy=strategy,
+        status=status,
+        netuid=netuid,
     )
-    filtered = bool(strategy or status or netuid is not None)
-    parts.append(_filters(session, strategy, status, netuid))
+    filtered = bool(strategy or status or netuid is not None or started_from or started_to)
+    parts.append(_filters(session, strategy, status, netuid, started_from, started_to))
     if not runs and not filtered:
         parts.append(
             section(
                 "Run history",
-                '<p class="muted">No stored runs.</p>'
+                state_block(200, "no_runs", "No simulation has been stored in this database.")
+                + '<p class="muted">No stored runs.</p>'
                 "<p>Runs are started from the command line and stored in the research database. "
                 "This page does not start or change runs.</p>"
                 f"<pre>{html.escape(START_COMMAND)}</pre>",
@@ -78,7 +138,14 @@ def render_btbs(
     return code, page("Simulations", "".join(parts), active="/btbs")
 
 
-def _filters(session: Session, strategy: str | None, status: str | None, netuid: int | None) -> str:
+def _filters(
+    session: Session,
+    strategy: str | None,
+    status: str | None,
+    netuid: int | None,
+    started_from: datetime | None,
+    started_to: datetime | None,
+) -> str:
     names = strategies(session)
     options = '<option value="">All</option>' + "".join(
         f'<option value="{html.escape(name)}"{" selected" if name == strategy else ""}>{html.escape(name)}</option>' for name in names
@@ -92,6 +159,8 @@ def _filters(session: Session, strategy: str | None, status: str | None, netuid:
         f'<label>Strategy<select name="strategy">{options}</select></label>'
         f'<label>Subnet (netuid)<input name="netuid" inputmode="numeric" size="6" value="{value}"></label>'
         f'<label>Status<select name="status">{statuses}</select></label>'
+        f'<label>From<input name="from" value="{_stamp(started_from)}"></label>'
+        f'<label>To<input name="to" value="{_stamp(started_to)}"></label>'
         "<button>Filter</button></form>"
     )
 
@@ -139,10 +208,14 @@ def _detail(session: Session, run) -> str:
     stored = manifests(session, run.id)
     times = block_times(session, {block for block in (run.from_block, run.to_block) if block is not None})
     parts: list[str] = []
-    if run.status == "failed":
-        parts.append(state_block(422, "simulation_failed", run.error or "The run failed without a recorded reason."))
-    elif run.status == "running":
+    filled = sum(1 for order in orders if order["status"] == "filled")
+    if run.status == "running":
         parts.append(state_block(202, "running", "The run has not finished. Refresh to see its result."))
+    else:
+        state = run_state(run.status, run.error, filled)
+        if state is not None:
+            code_name, message = state
+            parts.append(state_block(422 if code_name != "completed_no_trades" else 200, code_name, message))
     drawdown = _int(values.get("max_drawdown_tao_rao"))
     if drawdown is None and run.status != "failed":
         drawdown = _drawdown(points)
@@ -154,10 +227,10 @@ def _detail(session: Session, run) -> str:
         (_signed_tao(run.net_pnl_rao), "Net P&L (TAO)"),
         (_pct(run.total_return), "Total return"),
         (tao(drawdown), "Max drawdown (TAO)"),
-        (_ratio(sharpe) if sharpe is not None else '<span class="muted">not computed</span>', "Sharpe"),
+        (_ratio(sharpe) if sharpe is not None else '<span class="muted">not computed</span>', "Sharpe per decision"),
         (_pct(values.get("win_rate")), "Win rate"),
         (_ratio(values.get("profit_factor")), "Profit factor"),
-        (str(sum(1 for order in orders if order["status"] == "filled")), "Filled orders"),
+        (str(filled), "Filled orders"),
     ]
     cells = "".join(f'<div class="stat"><b>{value}</b><span>{label}</span></div>' for value, label in stats)
     parts.append(f'<div class="summary">{cells}</div>')
@@ -168,6 +241,10 @@ def _detail(session: Session, run) -> str:
         ["Subnets", text(_netuids(run.netuids))],
         ["Range", _range(run, times)],
         ["Order size (TAO)", tao(run.order_size_rao)],
+        ["Config hash", f"<code>{html.escape(run.config_hash or '')}</code>" if run.config_hash else '<span class="muted">withheld</span>'],
+        ["Seed", text(None if run.seed is None else str(run.seed))],
+        ["Dataset", text(_dataset(stored))],
+        ["Quote policy", text(_quote_policy(strategy_snapshot(session, run.id)))],
         ["Execution model", text(run.execution_model)],
         ["Spec version", text(run.spec_version)],
         ["Fidelity", text(run.fidelity_label)],
@@ -181,14 +258,21 @@ def _detail(session: Session, run) -> str:
     body = "".join(parts)
     out = [section(f"Run {run.id}", body)]
     out.append(section("Portfolio equity", _curve(points), "TAO equity at each decision point: cash plus alpha at the stored spot price."))
+    out.append(section("Drawdown", _drawdown_curve(points), "Drop from the peak equity so far, in TAO, at each stored point."))
     out.append(section("Trade history", _orders(orders) or '<p class="muted">No orders.</p>', "Fills use the stored runtime quote at the decision block, for exactly the order size."))
     metric_rows = []
     for name, label, kind in METRIC_LABELS:
         if name not in values:
             continue
         metric_rows.append([html.escape(label), _format(values[name], kind)])
-    note = "Sharpe and Sortino stay empty until btbs.risk_free_per_period is set. Win rate and profit factor need a closed trade."
+    note = (
+        "Sharpe and Sortino are the mean decision return minus btbs.risk_free_per_period, divided by the sample standard deviation. "
+        "They are not annualized, and they stay empty while that rate is unset. "
+        "Profit factor stays empty when every closed trade is a gain. Win rate and profit factor need a closed trade."
+    )
     out.append(section("Performance", table(["Metric", "Value"], metric_rows, numeric={1}) or '<p class="muted">No metrics stored.</p>', note))
+    out.append(section("Sample and benchmarks", _benchmarks(run, points, orders, values.get("total_return"))))
+    out.append(section("Robustness", _robustness(session, run, orders, values)))
     out.append(section("Errors and data limitations", _limitations(notes, stored)))
     return "".join(out)
 
@@ -285,6 +369,50 @@ def _comparison(session: Session, ids: list[int]) -> str:
     return section("Performance comparison", body, note + " Rows keep the order you selected; they are not ranked.")
 
 
+def _stamp(moment: datetime | None) -> str:
+    if moment is None:
+        return ""
+    return html.escape(moment.isoformat(timespec="minutes"))
+
+
+def _dataset(stored: list) -> str | None:
+    if not stored:
+        return None
+    return stored[0].dataset_version
+
+
+def _quote_policy(snapshot: dict) -> str | None:
+    settings = snapshot.get("settings")
+    if not isinstance(settings, dict):
+        return None
+    policy = settings.get("quote_policy")
+    return policy if isinstance(policy, str) else None
+
+
+def _drawdown_curve(points: list) -> str:
+    drops: list[int] = []
+    peak: int | None = None
+    for point in points:
+        if point.tao_equity_rao is None:
+            return '<p class="muted">A missing equity point withholds the drawdown curve.</p>'
+        value = int(point.tao_equity_rao)
+        peak = value if peak is None or value > peak else peak
+        drops.append(peak - value)
+    if len(drops) < 2:
+        return '<p class="muted">Fewer than two equity points are stored.</p>'
+    if max(drops) == 0:
+        return '<p class="muted">Drawdown is 0 at every stored point.</p>'
+    width, height = 720, 120
+    span = max(drops)
+    step = width / max(len(drops) - 1, 1)
+    coords = " ".join(f"{index * step:.1f},{10 + drop * (height - 20) / span:.1f}" for index, drop in enumerate(drops))
+    return (
+        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" preserveAspectRatio="none" role="img" aria-label="Drawdown curve">'
+        f'<rect width="{width}" height="{height}" fill="#f8f9fb"/>'
+        f'<polyline fill="none" stroke="#9a6700" stroke-width="2" vector-effect="non-scaling-stroke" points="{coords}"/></svg>'
+    )
+
+
 def _curve(points: list) -> str:
     values = [(index, None if point.tao_equity_rao is None else int(point.tao_equity_rao)) for index, point in enumerate(points)]
     known = [value for _index, value in values if value is not None]
@@ -317,6 +445,108 @@ def _curve(points: list) -> str:
         f"From {when(first.as_of)} to {when(last.as_of)}, {len(points)} points.</p>"
     )
     return svg + legend
+
+
+def _benchmarks(run, points, orders, total_return) -> str:
+    sample = None if len(points) < 2 else len(points) - 1
+    span = None
+    if len(points) >= 2 and points[0].block_number is not None and points[-1].block_number is not None:
+        span = int(points[-1].block_number) - int(points[0].block_number)
+    trip = _one_round_trip(orders)
+    spot_return = None
+    hold = None
+    if trip is not None:
+        buy, sell = trip
+        buy_fill, sell_fill = buy["fills"][0], sell["fills"][0]
+        spot_return = spot_round_trip_return(
+            _int(run.initial_capital_rao),
+            _int(buy_fill.get("tao_rao")),
+            _int(buy_fill.get("spot_rao")),
+            _int(sell_fill.get("spot_rao")),
+        )
+        if buy.get("as_of_block") is not None and sell.get("as_of_block") is not None:
+            hold = int(sell["as_of_block"]) - int(buy["as_of_block"])
+    excess_spot = None if total_return is None or spot_return is None else Decimal(total_return) - spot_return
+    rows = [
+        ["Decision returns", text(None if sample is None else f"{sample:,}")],
+        ["Holding TAO", _pct(0 if total_return is not None else None)],
+        ["Excess over holding TAO", _pct(total_return)],
+        ["Spot round trip", _pct(spot_return)],
+        ["Excess over the spot round trip", _pct(excess_spot)],
+        ["Round trip / equity span", _ratio(exposure_ratio(hold, span))],
+    ]
+    note = (
+        "Holding TAO earns 0 over these blocks. The spot round trip marks the filled TAO size at the entry spot and the exit spot. "
+        "It charges no fee and does not use the runtime quote. One round trip is required; otherwise those rows stay withheld."
+    )
+    return table(["Benchmark", "Value"], rows, numeric={1}) + f'<p class="note">{html.escape(note)}</p>'
+
+
+def _robustness(session: Session, run, orders: list[dict], values: dict) -> str:
+    closed = [
+        row
+        for row in positions(session, run.id)
+        if row.quantity_rao is not None and int(row.quantity_rao) == 0 and row.realized_pnl_rao is not None
+    ]
+    pnls = tuple(int(row.realized_pnl_rao) for row in closed)
+    buy = next((order for order in orders if order["action"] == "BUY" and order["status"] == "filled" and order["fills"]), None)
+    notional = _int(buy["fills"][0].get("tao_rao")) if buy is not None else None
+    reserve = None
+    regimes = None
+    if buy is not None and buy.get("lifecycle_id") is not None and buy.get("as_of_block") is not None:
+        reserve = tao_reserve(session, int(buy["lifecycle_id"]), int(buy["as_of_block"]))
+        if run.from_block is not None and run.to_block is not None:
+            regimes = regime_count(session, int(buy["lifecycle_id"]), int(run.from_block), int(run.to_block))
+    paired = ((notional, pnls[0]),) if len(pnls) == 1 and notional is not None else ()
+    report = describe(
+        pnls,
+        initial_tao_rao=int(run.initial_capital_rao or 0),
+        extra_fee_tao_rao=_int(values.get("fees_tao_rao")),
+        trades=paired,
+        reserve_tao_rao=reserve,
+    )
+    names = {order.get("lifecycle_id"): order.get("netuid") for order in orders}
+    subnet_rows = [
+        [text(names.get(row.lifecycle_id)), _signed_tao(row.realized_pnl_rao)]
+        for row in closed
+    ]
+    if len(pnls) < 2:
+        walk = "Withheld. One closed trade has no train segment and no test segment. This run selected no parameter."
+    else:
+        walk = "Withheld. The stored run did not search parameters, so walk-forward selection is not applied after the fact."
+    if report.distinct_paths is None:
+        reshuffle = "Withheld. There is no closed trade to reshuffle."
+    elif report.distinct_paths == 1:
+        reshuffle = f"{DRAWS} paths, all the same. The drawdown on that path is {tao(report.path_drawdown_tao_rao)}."
+    else:
+        reshuffle = f"{DRAWS} paths, {report.distinct_paths} distinct. A single drawdown is withheld because the paths differ."
+    if reserve is None:
+        liquidity = "Withheld. No TAO reserve is stored at the fill."
+    elif report.reserve_ending_tao_rao is None:
+        liquidity = "Withheld. The order is larger than the stored TAO reserve."
+    else:
+        liquidity = f"The order fits in the stored reserve of {tao(reserve)}. The ending stays {tao(report.reserve_ending_tao_rao)}."
+    rows = [
+        ["Closed trades", text(f"{report.closed_trades:,}")],
+        ["Walk-forward", html.escape(walk)],
+        ["Reshuffle", reshuffle if report.distinct_paths == 1 else html.escape(reshuffle)],
+        ["Ending if the recorded fee is charged again", tao(report.fee_haircut_ending_tao_rao)],
+        ["Reserve", liquidity if reserve is not None and report.reserve_ending_tao_rao is not None else html.escape(liquidity)],
+        ["Regimes in the range", text("0" if regimes == 0 else None if regimes is None else f"{regimes:,}")],
+        ["Execution delay", "Withheld. A later block needs another runtime quote, and none was requested."],
+    ]
+    body = table(["Check", "Result"], rows)
+    if subnet_rows:
+        body += table(["Netuid", "Realized P&L (TAO)"], subnet_rows, numeric={1})
+    return body + f'<p class="note">{html.escape(report.note)}</p>'
+
+
+def _one_round_trip(orders: list[dict]) -> tuple[dict, dict] | None:
+    buys = [order for order in orders if order["action"] == "BUY" and order["status"] == "filled" and order["fills"]]
+    sells = [order for order in orders if order["action"] == "SELL" and order["status"] == "filled" and order["fills"]]
+    if len(buys) != 1 or len(sells) != 1:
+        return None
+    return buys[0], sells[0]
 
 
 def _range(run, times: dict) -> str:

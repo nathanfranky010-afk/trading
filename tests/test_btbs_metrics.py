@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from app.backtesting.metrics import ClosedTrade, EquityPoint, measure
+from app.backtesting.metrics import ClosedTrade, EquityPoint, exposure_ratio, measure, spot_round_trip_return
 
 TWO = Decimal(2)
 
@@ -87,3 +87,37 @@ def test_a_supplied_risk_free_rate_is_required_for_sharpe() -> None:
     assert missing.usd_return is None
     excess = measure(points, benchmark=(EquityPoint(0, 100), EquityPoint(1, 110), EquityPoint(2, 121)))
     assert excess.benchmark_excess_return == excess.total_return - Decimal("0.21")
+
+
+def test_sharpe_is_the_per_decision_ratio_and_is_not_annualized() -> None:
+    report = measure(
+        (EquityPoint(0, 100), EquityPoint(1, 150), EquityPoint(2, 120)),
+        risk_free_per_period=Decimal(0),
+        blocks_per_year=None,
+    )
+    returns = (Decimal("0.5"), Decimal("-0.2"))
+    mean = sum(returns, Decimal(0)) / Decimal(len(returns))
+    variance = sum((value - mean) ** 2 for value in returns) / Decimal(len(returns) - 1)
+    assert report.sharpe == mean / variance.sqrt()
+    assert report.annualized_return is None
+    assert report.sortino is not None
+
+
+def test_a_gain_with_no_loss_leaves_profit_factor_empty() -> None:
+    report = measure(
+        (EquityPoint(0, 100), EquityPoint(1, 110)),
+        (ClosedTrade(1, 10, fee_tao_rao=1, hold_blocks=5),),
+    )
+    assert report.win_rate == 1
+    assert report.profit_factor is None
+    assert report.exposure is None
+
+
+def test_spot_round_trip_uses_integer_spot_marks() -> None:
+    # 10 TAO at spot 2e9 rao buys 5 alpha. Exit spot 2e9 marks those 5 alpha at 10 TAO.
+    assert spot_round_trip_return(100 * 10**9, 10 * 10**9, 2_000_000_000, 2_000_000_000) == 0
+    # Exit spot half the entry spot: 5 alpha mark at 5 TAO, portfolio ends at 95.
+    assert spot_round_trip_return(100 * 10**9, 10 * 10**9, 2_000_000_000, 1_000_000_000) == Decimal("-0.05")
+    assert spot_round_trip_return(100, None, 2, 2) is None
+    assert exposure_ratio(150, 300) == Decimal("0.5")
+    assert exposure_ratio(150, 0) is None

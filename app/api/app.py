@@ -582,6 +582,8 @@ def create_app(
         status: str | None = None,
         netuid: str | None = None,
         compare: list[str] = Query(default=[]),
+        started_from: str | None = Query(default=None, alias="from"),
+        started_to: str | None = Query(default=None, alias="to"),
         session: Session = Depends(sessions),
     ) -> HTMLResponse:
         try:
@@ -593,8 +595,22 @@ def create_app(
                 layout.page("Simulations", layout.state_block(400, "invalid_argument", "run, netuid, and compare take whole numbers."), active="/btbs"),
                 status_code=400,
             )
+        opened = _time(started_from or None, "from")
+        closed = _time(started_to or None, "to")
+        if isinstance(opened, JSONResponse) or isinstance(closed, JSONResponse):
+            return HTMLResponse(
+                layout.page("Simulations", layout.state_block(400, "invalid_argument", "from and to must be timestamps."), active="/btbs"),
+                status_code=400,
+            )
         status_code, body = render_btbs(
-            session, run_id=run_id, strategy=strategy or None, status=status or None, netuid=subnet, compare=selected
+            session,
+            run_id=run_id,
+            strategy=strategy or None,
+            status=status or None,
+            netuid=subnet,
+            started_from=opened,
+            started_to=closed,
+            compare=selected,
         )
         return HTMLResponse(body, status_code=status_code)
 

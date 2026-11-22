@@ -59,6 +59,7 @@ def test_backtest_routes_are_read_only() -> None:
             empty = client.get("/btbs")
             assert empty.status_code == 200
             assert "No stored runs." in empty.text
+            assert "no_runs" in empty.text
             first = _run("config-a")
             second = _run("config-b")
             session.add(first)
