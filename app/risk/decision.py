@@ -1,0 +1,257 @@
+"""In-memory risk decision. Nothing is signed, stored, or submitted."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal, ROUND_DOWN
+from typing import Literal
+
+from app.backtesting.metrics import _volatility
+
+POLICY_VERSION = "btrs-policy-v2"
+SPECS = frozenset({491, 492, 493})
+REGIME_LABELS = frozenset({"bullish", "bearish", "sideways", "high_volatility", "uncertain"})
+MIN_CORRELATION_OBSERVATIONS = 30
+MAX_SPOT_AGE_BLOCKS = 5
+Verdict = Literal["APPROVE", "REDUCE", "REJECT"]
+
+
+@dataclass(frozen=True)
+class Policy:
+    """Caps that have been approved. An unset budget does not default to a number."""
+
+    version: str = POLICY_VERSION
+    enforce_reserve: bool = True
+    require_expiry: bool = True
+    require_quote: bool = True
+    require_regime: bool = True
+    require_correlation: bool = True
+    require_volatility: bool = True
+    require_drawdown: bool = True
+    max_spot_age_blocks: int = MAX_SPOT_AGE_BLOCKS
+    max_drawdown_rao: int | None = None
+    risk_budget: Decimal | None = None
+    stop_distance: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class RiskRequest:
+    signal_id: str | None
+    signal_block: int | None
+    expires_at: datetime | None
+    evaluated_at: datetime
+    strategy: str
+    strategy_version: str
+    lifecycle_id: int
+    netuid: int
+    block_number: int
+    spec_version: int | None
+    action: str
+    requested_rao: int | None
+    equity_rao: int | None
+    cash_rao: int | None
+    held_alpha_rao: int | None
+    spot_rao: int | None
+    reserve_tao_rao: int | None
+    quote_size_rao: int | None
+    quote_output_rao: int | None
+    quote_slippage_rao: int | None = None
+    spot_block: int | None = None
+    peak_equity_rao: int | None = None
+    regime: str | None = None
+    correlation: Decimal | None = None
+    correlation_observations: int | None = None
+    returns: tuple[Decimal, ...] | None = None
+    whale_count: int | None = None
+    execution_enabled: bool = False
+
+
+@dataclass(frozen=True)
+class Decision:
+    decision_id: str
+    verdict: Verdict
+    reason: str
+    reasons: tuple[str, ...]
+    permitted_rao: int | None
+    requested_rao: int | None
+    policy_version: str
+    signal_id: str | None
+    lifecycle_id: int
+    netuid: int
+    block_number: int
+    execution_enabled: bool
+
+
+def evaluate(policy: Policy, request: RiskRequest) -> Decision:
+    """Return APPROVE, REDUCE, or REJECT. `execution_enabled` on the result is false."""
+    reason = _reason(policy, request)
+    permitted = None if reason is not None else request.requested_rao
+    verdict: Verdict = "REJECT" if reason is not None else "APPROVE"
+    if reason is None and request.action == "BUY":
+        budget = _budget_rao(request.equity_rao, policy)
+        assert budget is not None and request.requested_rao is not None
+        permitted = min(request.requested_rao, budget)
+        binding = "risk_budget"
+        if request.quote_size_rao is not None and request.quote_size_rao < permitted:
+            permitted = request.quote_size_rao
+            binding = "quote_capacity"
+        if permitted <= 0:
+            verdict, reason, permitted = "REJECT", "zero_size", None
+        elif policy.require_quote and request.quote_size_rao != permitted:
+            verdict, reason, permitted = "REJECT", "quote_mismatch", None
+        elif permitted < request.requested_rao:
+            verdict, reason = "REDUCE", binding
+    return _decision(policy, request, verdict, reason or "approved", permitted)
+
+
+def _reason(policy: Policy, request: RiskRequest) -> str | None:
+    if request.execution_enabled:
+        return "execution_disabled"
+    if request.action not in {"BUY", "SELL", "REDUCE"}:
+        return "unsupported_action"
+    if not request.signal_id:
+        return "missing_signal"
+    if request.spec_version not in SPECS:
+        return "unsupported_spec"
+    if request.signal_block is None:
+        return "missing_signal_block"
+    if request.signal_block != request.block_number:
+        return "signal_off_block"
+    if policy.require_expiry and request.expires_at is None:
+        return "missing_expiry"
+    if request.expires_at is not None and request.evaluated_at >= request.expires_at:
+        return "stale"
+    if request.requested_rao is None or request.requested_rao <= 0:
+        return "missing_size"
+    if request.action in {"SELL", "REDUCE"}:
+        return _exit_reason(policy, request)
+    return _buy_reason(policy, request)
+
+
+def _exit_reason(policy: Policy, request: RiskRequest) -> str | None:
+    if request.spot_rao is None:
+        return "missing_mark"
+    if request.held_alpha_rao is None:
+        return "missing_position"
+    assert request.requested_rao is not None
+    if request.requested_rao > request.held_alpha_rao:
+        return "insufficient_alpha"
+    return _quote_reason(policy, request, request.requested_rao)
+
+
+def _buy_reason(policy: Policy, request: RiskRequest) -> str | None:
+    if request.equity_rao is None or request.equity_rao <= 0:
+        return "missing_equity"
+    if request.cash_rao is None:
+        return "missing_cash"
+    assert request.requested_rao is not None
+    if request.requested_rao > request.cash_rao:
+        return "insufficient_tao"
+    if policy.enforce_reserve:
+        if request.reserve_tao_rao is None:
+            return "missing_liquidity"
+        if request.requested_rao > request.reserve_tao_rao:
+            return "insufficient_liquidity"
+    quote = _quote_reason(policy, request, request.requested_rao)
+    if quote is not None:
+        return quote
+    market = _market_reason(policy, request)
+    if market is not None:
+        return market
+    budget = _budget_rao(request.equity_rao, policy)
+    if budget is None:
+        return "risk_budget_not_configured"
+    if budget <= 0:
+        return "zero_size"
+    return None
+
+
+def _quote_reason(policy: Policy, request: RiskRequest, size_rao: int) -> str | None:
+    if not policy.require_quote:
+        return None
+    if request.quote_size_rao is None or request.quote_output_rao is None:
+        return "no_quote"
+    if request.quote_output_rao <= 0:
+        return "insufficient_liquidity"
+    if request.quote_slippage_rao is None:
+        return "missing_impact"
+    if request.quote_slippage_rao < 0:
+        return "invalid_quote"
+    if request.quote_size_rao != size_rao and request.action != "BUY":
+        return "quote_mismatch"
+    return None
+
+
+def _market_reason(policy: Policy, request: RiskRequest) -> str | None:
+    """Reject a buy when a required stored observation is missing. No label or coefficient is invented."""
+    if request.spot_rao is None or request.spot_block is None:
+        return "missing_mark"
+    age = request.block_number - request.spot_block
+    if age < 0 or age > policy.max_spot_age_blocks:
+        return "stale_mark"
+    if policy.require_drawdown:
+        if request.peak_equity_rao is None or request.equity_rao is None:
+            return "missing_mark"
+        if request.equity_rao > request.peak_equity_rao:
+            return "missing_mark"
+        drawdown = request.peak_equity_rao - request.equity_rao
+        if policy.max_drawdown_rao is not None and drawdown >= policy.max_drawdown_rao:
+            return "drawdown_halt"
+    if policy.require_regime and request.regime not in REGIME_LABELS:
+        return "missing_regime"
+    if policy.require_correlation:
+        if request.correlation is None or request.correlation_observations is None:
+            return "missing_correlation"
+        if request.correlation_observations < MIN_CORRELATION_OBSERVATIONS or abs(request.correlation) > 1:
+            return "missing_correlation"
+    if policy.require_volatility:
+        if request.returns is None or any(value is None for value in request.returns):
+            return "missing_volatility"
+        if _volatility(request.returns) is None:
+            return "missing_volatility"
+    return None
+
+
+def _budget_rao(equity_rao: int | None, policy: Policy) -> int | None:
+    """Floor of `equity * r / d` in rao. An unset r or d stays unset."""
+    if equity_rao is None or policy.risk_budget is None or policy.stop_distance is None:
+        return None
+    if policy.risk_budget <= 0 or policy.stop_distance <= 0:
+        return None
+    raw = (Decimal(equity_rao) * policy.risk_budget) / policy.stop_distance
+    return int(raw.to_integral_value(rounding=ROUND_DOWN))
+
+
+def _decision(policy: Policy, request: RiskRequest, verdict: Verdict, reason: str, permitted: int | None) -> Decision:
+    payload = {
+        "action": request.action,
+        "block": request.block_number,
+        "lifecycle_id": request.lifecycle_id,
+        "policy": policy.version,
+        "requested_rao": request.requested_rao,
+        "signal_id": request.signal_id,
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    reasons = [reason]
+    if verdict != "REJECT":
+        if request.whale_count is None:
+            reasons.append("whale_not_evaluated")
+        elif request.whale_count > 0:
+            reasons.append("whale_observed")
+    return Decision(
+        decision_id=digest,
+        verdict=verdict,
+        reason=reason,
+        reasons=tuple(reasons),
+        permitted_rao=permitted,
+        requested_rao=request.requested_rao,
+        policy_version=policy.version,
+        signal_id=request.signal_id,
+        lifecycle_id=request.lifecycle_id,
+        netuid=request.netuid,
+        block_number=request.block_number,
+        execution_enabled=False,
+    )

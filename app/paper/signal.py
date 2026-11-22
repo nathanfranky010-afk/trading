@@ -1,0 +1,176 @@
+"""Send one stored signal through BTRS. A rejection reserves nothing and posts no legs."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database.models import LiquidityEstimate, SubnetLifecycle
+from app.database.models.btps import PaperEntry, PaperReservation
+from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
+from app.paper.account import post_buy, post_sell, snapshot
+from app.risk.decision import Decision, Policy
+from app.risk.paper import PaperBook, paper
+from app.strategy.registry import CONSUMER
+
+
+@dataclass(frozen=True)
+class Proposal:
+    reason: str
+    decision: Decision | None
+    reserved_rao: int
+    policy_version: str | None
+    execution_enabled: bool
+
+
+def propose(
+    session: Session,
+    policy: Policy,
+    account_id: int,
+    signal_id: str,
+    evaluated_at: datetime,
+    requested_rao: int | None,
+    returns: tuple[Decimal, ...] | None = None,
+) -> Proposal:
+    """Record a risk decision. An approval fills from the stored quote and posts no second leg."""
+    current = snapshot(session, account_id)
+    signal = session.get(StrategySignal, signal_id) if signal_id else None
+    blocked = _blocked(session, signal)
+    if blocked is not None or signal is None:
+        return Proposal(blocked or "missing_signal", None, 0, None, False)
+    book = _book(session, current, signal, evaluated_at, requested_rao, returns)
+    decision = paper(session, policy, signal.signal_id, book, adjust_cash=False)
+    if _filled(session, current.account_id, decision.decision_id):
+        return Proposal(decision.reason, decision, 0, decision.policy_version, False)
+    if _expired(signal, evaluated_at):
+        _release(session, current.account_id, signal.signal_id, evaluated_at)
+        reason = decision.reason if decision.verdict == "REJECT" else "stale"
+        return Proposal(reason, decision, 0, decision.policy_version, False)
+    reserved = _hold(session, current.account_id, signal, decision, evaluated_at)
+    if reserved and _fill(session, current.account_id, signal, decision, evaluated_at):
+        return Proposal(decision.reason, decision, 0, decision.policy_version, False)
+    if decision.verdict in {"APPROVE", "REDUCE"} and reserved:
+        return Proposal("no_quote", decision, reserved, decision.policy_version, False)
+    return Proposal(decision.reason, decision, reserved or 0, decision.policy_version, False)
+
+
+def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
+    if signal is None:
+        return "missing_signal"
+    if signal.validation_status != "VALIDATED":
+        return "unvalidated"
+    version = session.get(StrategyVersion, signal.version_id)
+    if version is None:
+        return "missing_strategy"
+    checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+    if checkpoint is None or checkpoint.watermark_block is None:
+        return "no_strategy_checkpoint"
+    if signal.as_of_block > checkpoint.watermark_block:
+        return "beyond_checkpoint"
+    lifecycle = session.get(SubnetLifecycle, signal.lifecycle_id)
+    if lifecycle is None or lifecycle.netuid != signal.netuid:
+        return "subnet_mismatch"
+    return None
+
+
+def _book(session: Session, current, signal: StrategySignal, evaluated_at: datetime, requested_rao: int | None, returns) -> PaperBook:
+    held = current.alpha_rao.get(signal.lifecycle_id)
+    spots = {lifecycle_id: None for lifecycle_id in current.alpha_rao}
+    if signal.reference_price_rao is not None:
+        spots[signal.lifecycle_id] = int(signal.reference_price_rao)
+    equity = snapshot(session, current.account_id, spots).equity_tao_rao
+    return PaperBook(
+        evaluated_at=evaluated_at,
+        requested_rao=requested_rao,
+        equity_rao=equity,
+        cash_rao=current.available_rao,
+        held_alpha_rao=0 if held is None else held,
+        peak_equity_rao=equity,
+        returns=returns,
+    )
+
+
+def _hold(session: Session, account_id: int, signal: StrategySignal, decision: Decision, evaluated_at: datetime) -> int | None:
+    existing = session.scalar(
+        select(PaperReservation).where(PaperReservation.account_id == account_id, PaperReservation.signal_id == signal.signal_id)
+    )
+    if _expired(signal, evaluated_at):
+        if existing is not None and existing.released_at is None:
+            existing.released_at = evaluated_at
+            session.flush()
+        return None
+    if decision.verdict not in {"APPROVE", "REDUCE"} or decision.permitted_rao is None or signal.expires_at is None:
+        return 0
+    if existing is not None:
+        return int(existing.permitted_rao)
+    session.add(
+        PaperReservation(
+            account_id=account_id,
+            signal_id=signal.signal_id,
+            decision_id=decision.decision_id,
+            policy_version=decision.policy_version,
+            permitted_rao=decision.permitted_rao,
+            expires_at=signal.expires_at,
+        )
+    )
+    session.flush()
+    return decision.permitted_rao
+
+
+def _expired(signal: StrategySignal, evaluated_at: datetime) -> bool:
+    return signal.expires_at is not None and evaluated_at >= signal.expires_at
+
+
+def _filled(session: Session, account_id: int, decision_id: str) -> bool:
+    return (
+        session.scalar(
+            select(PaperEntry.id).where(
+                PaperEntry.account_id == account_id,
+                PaperEntry.ref == decision_id,
+                PaperEntry.kind.in_(("buy", "sell")),
+            )
+        )
+        is not None
+    )
+
+
+def _fill(session: Session, account_id: int, signal: StrategySignal, decision: Decision, evaluated_at: datetime) -> bool:
+    """Post the stored quote output. The quote size is the gross input, fee included."""
+    if decision.permitted_rao is None:
+        return False
+    direction = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao", "REDUCE": "alpha_to_tao"}.get(signal.action)
+    if direction is None:
+        return False
+    quote = session.scalars(
+        select(LiquidityEstimate)
+        .where(
+            LiquidityEstimate.lifecycle_id == signal.lifecycle_id,
+            LiquidityEstimate.block_number == signal.as_of_block,
+            LiquidityEstimate.direction == direction,
+            LiquidityEstimate.size_rao == decision.permitted_rao,
+            LiquidityEstimate.stale.is_(False),
+        )
+        .limit(1)
+    ).first()
+    if quote is None or quote.output_rao is None:
+        return False
+    output = int(quote.output_rao)
+    if signal.action == "BUY":
+        post_buy(session, account_id, decision.decision_id, signal.lifecycle_id, decision.permitted_rao, output)
+    else:
+        post_sell(session, account_id, decision.decision_id, signal.lifecycle_id, decision.permitted_rao, output)
+    _release(session, account_id, signal.signal_id, evaluated_at)
+    return True
+
+
+def _release(session: Session, account_id: int, signal_id: str, released_at: datetime) -> None:
+    existing = session.scalar(
+        select(PaperReservation).where(PaperReservation.account_id == account_id, PaperReservation.signal_id == signal_id)
+    )
+    if existing is not None and existing.released_at is None:
+        existing.released_at = released_at
+        session.flush()

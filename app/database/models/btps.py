@@ -1,0 +1,128 @@
+"""BTPS paper accounts in schema btps. They do not replace BTIS, BTAS, BTSS, BTBS, or BTRS rows."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, MetaData, Text, UniqueConstraint, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app.database.models.base import NAMING, RAO, RATIO, nonnegative
+from app.database.models.schema import SubnetLifecycle
+
+
+class BtpsBase(DeclarativeBase):
+    metadata = MetaData(schema="btps", naming_convention=NAMING)
+
+
+class PaperAccount(BtpsBase):
+    __tablename__ = "paper_accounts"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_paper_accounts_name"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("initial_tao_rao > 0", name="opening_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    initial_tao_rao: Mapped[Decimal] = mapped_column(RAO)
+    statement: Mapped[str] = mapped_column(Text)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaperEntry(BtpsBase):
+    __tablename__ = "paper_entries"
+    __table_args__ = (
+        UniqueConstraint("account_id", "ref", name="uq_paper_entries_ref"),
+        CheckConstraint("kind IN ('deposit', 'withdraw', 'buy', 'sell')", name="kind_known"),
+        CheckConstraint(
+            "(kind IN ('deposit', 'withdraw') AND lifecycle_id IS NULL AND alpha_rao IS NULL AND tao_rao > 0) OR "
+            "(kind = 'buy' AND lifecycle_id IS NOT NULL AND tao_rao > 0 AND alpha_rao > 0) OR "
+            "(kind = 'sell' AND lifecycle_id IS NOT NULL AND tao_rao >= 0 AND alpha_rao > 0)",
+            name="kind_amounts",
+        ),
+        nonnegative("tao_rao"),
+        nonnegative("alpha_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    ref: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    lifecycle_id: Mapped[int | None] = mapped_column(ForeignKey(SubnetLifecycle.id, ondelete="RESTRICT"))
+    tao_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    alpha_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaperWorker(BtpsBase):
+    __tablename__ = "paper_workers"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'paused', 'stopped')", name="status_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("requested_rao > 0", name="size_positive"),
+    )
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"), primary_key=True)
+    status: Mapped[str] = mapped_column(Text)
+    requested_rao: Mapped[Decimal] = mapped_column(RAO)
+    risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
+    stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    last_block: Mapped[int | None] = mapped_column(BigInteger)
+    last_signal_id: Mapped[str | None] = mapped_column(Text)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PaperAttempt(BtpsBase):
+    __tablename__ = "paper_attempts"
+    __table_args__ = (UniqueConstraint("account_id", "signal_id", name="uq_paper_attempts_signal"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    signal_id: Mapped[str] = mapped_column(Text)
+    block_number: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaperReservation(BtpsBase):
+    __tablename__ = "paper_reservations"
+    __table_args__ = (
+        UniqueConstraint("account_id", "signal_id", name="uq_paper_reservations_signal"),
+        nonnegative("permitted_rao"),
+        CheckConstraint("permitted_rao > 0", name="permit_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    signal_id: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[str] = mapped_column(Text)
+    policy_version: Mapped[str] = mapped_column(Text)
+    permitted_rao: Mapped[Decimal] = mapped_column(RAO)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PaperLeg(BtpsBase):
+    __tablename__ = "paper_legs"
+    __table_args__ = (
+        CheckConstraint("asset IN ('TAO', 'ALPHA')", name="asset_known"),
+        CheckConstraint("(debit_rao IS NULL) <> (credit_rao IS NULL)", name="one_side"),
+        CheckConstraint("(asset = 'TAO' AND lifecycle_id IS NULL) OR (asset = 'ALPHA' AND lifecycle_id IS NOT NULL)", name="asset_lifecycle"),
+        nonnegative("debit_rao"),
+        nonnegative("credit_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_entries.id", ondelete="RESTRICT"))
+    ref: Mapped[str] = mapped_column(Text)
+    asset: Mapped[str] = mapped_column(Text)
+    lifecycle_id: Mapped[int | None] = mapped_column(ForeignKey(SubnetLifecycle.id, ondelete="RESTRICT"))
+    debit_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    credit_rao: Mapped[Decimal | None] = mapped_column(RAO)

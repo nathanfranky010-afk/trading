@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.btbs_page import render_btbs
+from app.api.btrs_page import VERDICTS, render_btrs
 from app.api.btbs_read import equity as btbs_equity
 from app.api.btbs_read import list_runs as btbs_runs
 from app.api.btbs_read import manifests as btbs_manifests
@@ -612,6 +613,21 @@ def create_app(
             started_to=closed,
             compare=selected,
         )
+        return HTMLResponse(body, status_code=status_code)
+
+    @app.get("/btrs", response_class=HTMLResponse)
+    def btrs_page(
+        decision: str | None = None,
+        verdict: str | None = None,
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
+        selected = verdict or None
+        if selected not in (None, *VERDICTS):
+            return HTMLResponse(
+                layout.page("Risk", layout.state_block(400, "invalid_argument", "verdict must be APPROVE, REDUCE, or REJECT."), active="/btrs"),
+                status_code=400,
+            )
+        status_code, body = render_btrs(session, decision_id=decision or None, verdict=selected)
         return HTMLResponse(body, status_code=status_code)
 
     @app.get("/v1/coverage")

@@ -1,0 +1,173 @@
+"""Checkpointed paper pass. Pause and emergency stop do not send a transaction."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from app.core.errors import ConfigError
+from app.database.models import Block
+from app.database.models.btps import PaperAttempt, PaperWorker
+from app.database.models.btss import StrategyCheckpoint, StrategySignal
+from app.paper.signal import propose
+from app.risk.decision import Policy
+from app.strategy.registry import CONSUMER
+
+
+@dataclass(frozen=True)
+class WorkerPass:
+    status: str
+    processed: int
+    reason: str | None
+    last_block: int | None
+    last_signal_id: str | None
+    execution_enabled: bool
+
+
+def require_test_database(url: str) -> str:
+    """The paper worker opens only a database whose name ends with `_test`."""
+    if not str(make_url(url).database or "").endswith("_test"):
+        raise ConfigError("paper worker database name must end with _test")
+    return url
+
+
+def arm(
+    session: Session,
+    account_id: int,
+    requested_rao: int,
+    risk_budget: Decimal | None,
+    stop_distance: Decimal | None,
+    updated_at: datetime,
+) -> PaperWorker:
+    if requested_rao <= 0:
+        raise ConfigError("amount must be positive")
+    row = session.get(PaperWorker, account_id)
+    if row is not None:
+        if row.status == "stopped":
+            raise ConfigError("stopped")
+        return row
+    row = PaperWorker(
+        account_id=account_id,
+        status="running",
+        requested_rao=requested_rao,
+        risk_budget=risk_budget,
+        stop_distance=stop_distance,
+        last_block=None,
+        last_signal_id=None,
+        execution_enabled=False,
+        updated_at=updated_at,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def pause(session: Session, account_id: int, updated_at: datetime) -> str:
+    row = _worker(session, account_id)
+    if row.status == "stopped":
+        raise ConfigError("stopped")
+    row.status = "paused"
+    row.updated_at = updated_at
+    session.flush()
+    return row.status
+
+
+def resume(session: Session, account_id: int, updated_at: datetime) -> str:
+    row = _worker(session, account_id)
+    if row.status == "stopped":
+        raise ConfigError("stopped")
+    row.status = "running"
+    row.updated_at = updated_at
+    session.flush()
+    return row.status
+
+
+def emergency_stop(session: Session, account_id: int, updated_at: datetime) -> str:
+    row = _worker(session, account_id)
+    row.status = "stopped"
+    row.updated_at = updated_at
+    session.flush()
+    return row.status
+
+
+def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPass:
+    """Process the next eligible signals. A paused or stopped worker posts nothing."""
+    row = _worker(session, account_id)
+    if row.status != "running":
+        return WorkerPass(row.status, 0, row.status, row.last_block, row.last_signal_id, False)
+    checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+    if checkpoint is None or checkpoint.watermark_block is None:
+        return _pause(session, row, "no_strategy_checkpoint")
+    policy = Policy(risk_budget=row.risk_budget, stop_distance=row.stop_distance)
+    processed = 0
+    for signal in _pending(session, row, checkpoint.watermark_block, limit):
+        block = session.get(Block, signal.as_of_block)
+        if block is None:
+            return _pause(session, row, "missing_block")
+        attempt = session.scalar(
+            select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
+        )
+        if attempt is None:
+            proposal = propose(
+                session,
+                policy,
+                account_id,
+                signal.signal_id,
+                signal.as_of,
+                int(row.requested_rao),
+                None,
+            )
+            session.add(
+                PaperAttempt(
+                    account_id=account_id,
+                    signal_id=signal.signal_id,
+                    block_number=signal.as_of_block,
+                    reason=proposal.reason,
+                    decision_id=None if proposal.decision is None else proposal.decision.decision_id,
+                )
+            )
+            processed += 1
+        row.last_block = signal.as_of_block
+        row.last_signal_id = signal.signal_id
+        row.updated_at = datetime.now(timezone.utc)
+        session.flush()
+    return WorkerPass("running", processed, None, row.last_block, row.last_signal_id, False)
+
+
+def _pause(session: Session, row: PaperWorker, reason: str) -> WorkerPass:
+    row.status = "paused"
+    row.updated_at = datetime.now(timezone.utc)
+    session.flush()
+    return WorkerPass("paused", 0, reason, row.last_block, row.last_signal_id, False)
+
+
+def _pending(session: Session, row: PaperWorker, watermark: int, limit: int) -> list[StrategySignal]:
+    statement = (
+        select(StrategySignal)
+        .where(StrategySignal.as_of_block <= watermark)
+        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+        .limit(limit)
+    )
+    if row.last_block is not None:
+        statement = statement.where(
+            or_(
+                StrategySignal.as_of_block > row.last_block,
+                and_(
+                    StrategySignal.as_of_block == row.last_block,
+                    StrategySignal.signal_id > (row.last_signal_id or ""),
+                ),
+            )
+        )
+    return list(session.scalars(statement).all())
+
+
+def _worker(session: Session, account_id: int) -> PaperWorker:
+    row = session.get(PaperWorker, account_id)
+    if row is None:
+        raise ConfigError("not_armed")
+    return row

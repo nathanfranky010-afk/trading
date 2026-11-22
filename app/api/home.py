@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import INGESTION
 from app.api.btbs_read import list_runs
+from app.database.models.btrs import RiskDecision
 from app.api.btss_read import checkpoint as strategy_checkpoint
 from app.api.layout import number, page, when
 from app.database.models import CollectionCheckpoint
@@ -31,6 +32,13 @@ def render_home(session: Session) -> str:
             "No strategy checkpoint yet." if strategy is None else f"Strategy watermark block {number(strategy.watermark_block)}.",
         ),
         ("/btbs", "Simulations", "Stored backtest runs are available." if runs else "No stored runs."),
+        (
+            "/btrs",
+            "Risk",
+            "Stored risk decisions are available."
+            if session.scalars(select(RiskDecision.id).limit(1)).first() is not None
+            else "No stored decisions.",
+        ),
     ]
     body = '<div class="cards">' + "".join(
         f'<a href="{href}"><b>{title}</b><p>{detail}</p></a>' for href, title, detail in cards

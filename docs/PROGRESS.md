@@ -1,5 +1,75 @@
 # Progress
 
+## Mission 08 — BTPS Phase 05 — 2026-11-22
+
+Status: the paper worker checkpoints one attempt per signal. It does not call the chain. `execution_enabled` stays false. Revision `0015_btps_worker` is on `btis_test`.
+
+- Pause and emergency stop post nothing. Resume continues after the last signal. A missing block pauses the worker and does not advance the checkpoint. The command refuses a database whose name does not end with `_test`.
+- `tests/test_btps_worker.py` passed. The attempt table was empty after the test rolled back.
+
+## Mission 08 — BTPS Phase 04 — 2026-11-22
+
+Status: an approved signal fills from the stored quote. The chain was not called. `execution_enabled` stays false.
+
+- A 10 TAO quote debits 10 TAO and credits the stored alpha output. The reservation is released. The same decision does not post a second buy. A later 95 TAO request against the remaining 90 TAO is `insufficient_tao`.
+- `tests/test_btps_signal.py` and `tests/test_btps_account.py` passed.
+
+## Mission 08 — BTPS Phase 03 — 2026-11-22
+
+Status: `app/paper/signal.py` sends one stored signal through BTRS. A rejection posts no legs. `execution_enabled` stays false. Revision `0014_btps_reservations` is on `btis_test`.
+
+- An `UNVALIDATED` signal is `unvalidated` and is not recorded as a risk decision. A validated buy with an approval reserves the permitted rao. The same signal does not reserve twice. After expiry the reservation is released.
+- Four tests passed. The reservation table was empty after the test rolled back.
+
+## Mission 08 — BTPS Phase 02 — 2026-11-22
+
+Status: one virtual account is `app/paper/account.py`. Schema `btps` is revision `0013_btps_accounts` on `btis_test`. No signal was filled. `execution_enabled` stays false.
+
+- The journal replays through the existing ledger. A repeated ref does not add legs. Cash cannot go negative. Reserved TAO is 0, so available TAO equals cash.
+- `tests/test_btps_account.py` passed. The account table was empty after the test rolled back.
+
+## Mission 08 — BTPS audit — 2026-11-22
+
+Status: Phase 01 only. The report is `docs/btps/ARCHITECTURE_AUDIT.md`. No paper account was stored. `execution_enabled` stays false.
+
+- There is no `btps` schema. `app/risk/paper.py` records a decision and posts no fill. Stored signals: 1,536, all `UNVALIDATED`, all with a null expiry. Risk decisions, regimes, correlations, and scores are 0.
+- `live_blocks` is 9,558,473. Analytics checkpoints are 9,555,569. Runs 80 and 82 remain the only completed simulations.
+
+## Mission 07 — BTRS Phase 05 — 2026-11-22
+
+Status: `app/risk/paper.py` replays a stored signal into a decision. Nothing is signed. `execution_enabled` stays false. Production database `btis` was not migrated.
+
+- A stored buy with a null expiry is `missing_expiry`. Two buys that share one cash snapshot cannot both be approved. `HOLD` is stored only as a rejection. Revision `0012_btrs_signal_actions` is on `btis_test`.
+- Eight BTRS tests passed. The decision table was empty after the test rolled back.
+
+## Mission 07 — BTRS Phase 04 — 2026-11-22
+
+Status: schema `btrs` is revision `0011_btrs_schema` on `btis_test`. The page is `/btrs`. Production database `btis` was not migrated. `execution_enabled` stays false.
+
+- The same decision id is stored once. A second buy is checked against cash minus the permitted size already stored for that policy. A sell does not add cash back.
+- Nine tests passed. The stored decision table was empty after the test rolled back.
+
+## Mission 07 — BTRS Phase 03 — 2026-11-22
+
+Status: market checks are on the in-memory decision, policy `btrs-policy-v2`. Nothing was stored and the chain was not called. `execution_enabled` stays false.
+
+- A buy rejects on a missing regime, a correlation below 30 observations, fewer than two returns, a spot older than 5 blocks, or a missing quote slippage. Drawdown is the peak minus equity in rao. A missing whale count stays `whale_not_evaluated`.
+- Eight tests passed. The stored regime, correlation, and score tables were not filled.
+
+## Mission 07 — BTRS Phase 02 — 2026-11-22
+
+Status: the in-memory decision is `app/risk/decision.py`. The contract is `docs/btrs/DECISION.md`. Nothing was stored and the chain was not called. `execution_enabled` stays false.
+
+- A buy without an approved `r` and stop distance rejects as `risk_budget_not_configured`. Cash, reserve, and a missing quote reject. The budget is `floor(equity_rao * r / d)`, and a smaller positive size reduces only when that size is the stored quote.
+- A sell without a spot or a holding rejects. Seven tests passed, including the existing backtest gate.
+
+## Mission 07 — BTRS audit — 2026-11-22
+
+Status: Phase 01 is `docs/btrs/ARCHITECTURE_AUDIT.md`. Phase 02 followed that plan. `execution_enabled` stays false.
+
+- Order checks live in `app/backtesting/risk.py`. The configured caps are null except `enforce_reserve`. A sell skips those checks. Stops are not called by the runner.
+- On `btis_test`, regime, correlation, and score rows are 0. Signals remain 1,536 at block 9,555,569 with no expiry. Risk-budget sizing waits for an approved budget and stop distance.
+
 ## Mission 06 — BTBS Phase 06 — 2026-11-22
 
 Status: the Simulations states are in `docs/btbs/SIMULATIONS.md`. No run was added. `execution_enabled` stays false.
