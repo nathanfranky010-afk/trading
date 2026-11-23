@@ -56,6 +56,6 @@ def test_calibration_is_not_evaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_calibrations")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.signal_outcomes")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategy_signals WHERE score_is_probability")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0140_qa_governance"
     finally:
         engine.dispose()

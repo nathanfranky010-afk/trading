@@ -3843,3 +3843,405 @@ class AgentReliability(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaContract(ResearchTables):
+    """One uncontracted quality reading. No quality score is stored."""
+
+    __tablename__ = "qa_contracts"
+    __table_args__ = (
+        CheckConstraint("state = 'uncontracted'", name="qa_contract_uncontracted"),
+        CheckConstraint(
+            "roles = 'coordinator,provenance,research,validation,adversarial,portfolio,risk,aggregation,decision' "
+            "AND role_count = 9 AND abstained = true "
+            "AND obligations = 'evidence,statistics,reproducibility,reliability,independence,security' "
+            "AND obligations_met = false AND eligible = false "
+            "AND budget_limit IS NULL AND timeout_seconds IS NULL AND memory_quota IS NULL "
+            "AND quality_score IS NULL",
+            name="obligations_unmet",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_contracts_version"),
+        nonnegative("role_count"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    roles: Mapped[str] = mapped_column(Text)
+    role_count: Mapped[int] = mapped_column(BigInteger)
+    abstained: Mapped[bool] = mapped_column(Boolean)
+    obligations: Mapped[str] = mapped_column(Text)
+    obligations_met: Mapped[bool] = mapped_column(Boolean)
+    eligible: Mapped[bool] = mapped_column(Boolean)
+    budget_limit: Mapped[int | None] = mapped_column(BigInteger)
+    timeout_seconds: Mapped[int | None] = mapped_column(BigInteger)
+    memory_quota: Mapped[int | None] = mapped_column(BigInteger)
+    quality_score: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaBenchmark(ResearchTables):
+    """One unevaluated benchmark. The measured gap is the known-invalid case."""
+
+    __tablename__ = "qa_benchmarks"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="benchmark_not_evaluated"),
+        CheckConstraint(
+            "known_valid = 0 AND fabricated = false AND tuned = false AND coverage IS NULL "
+            "AND spec_494_blocks = 0",
+            name="no_fabricated_fixture",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_benchmarks_version"),
+        nonnegative("known_valid"),
+        nonnegative("gap_blocks"),
+        nonnegative("spec_494_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    known_valid: Mapped[int] = mapped_column(BigInteger)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    spec_494_blocks: Mapped[int] = mapped_column(BigInteger)
+    fabricated: Mapped[bool] = mapped_column(Boolean)
+    tuned: Mapped[bool] = mapped_column(Boolean)
+    coverage: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaEvidence(ResearchTables):
+    """One unverified evidence reading. A missing paper outcome stays empty."""
+
+    __tablename__ = "qa_evidence"
+    __table_args__ = (
+        CheckConstraint("state = 'unverified'", name="evidence_unverified"),
+        CheckConstraint(
+            "observations = 0 AND fabricated = false AND claim_supported = false "
+            "AND outcome_rao IS NULL AND spec_494_blocks = 0 AND paper_accounts = 0 AND paper_entries = 0",
+            name="missing_claim_stays_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_evidence_version"),
+        nonnegative("observations"),
+        nonnegative("spec_494_blocks"),
+        nonnegative("paper_accounts"),
+        nonnegative("paper_entries"),
+        nonnegative("gap_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    spec_494_blocks: Mapped[int] = mapped_column(BigInteger)
+    observations: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    paper_entries: Mapped[int] = mapped_column(BigInteger)
+    fabricated: Mapped[bool] = mapped_column(Boolean)
+    claim_supported: Mapped[bool] = mapped_column(Boolean)
+    outcome_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaStatistics(ResearchTables):
+    """One unevaluated statistical reading. Agreement is not a result."""
+
+    __tablename__ = "qa_statistics"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="statistics_not_evaluated"),
+        CheckConstraint(
+            "holdout_searched = false AND cross_subnet = false AND significance IS NULL "
+            "AND calibration IS NULL AND sample_adequacy IS NULL AND agreement_is_result = false "
+            "AND copied_run_id IS NULL AND accepted_datasets = 0",
+            name="holdout_untouched",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_statistics_version"),
+        nonnegative("accepted_datasets"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    holdout_searched: Mapped[bool] = mapped_column(Boolean)
+    cross_subnet: Mapped[bool] = mapped_column(Boolean)
+    significance: Mapped[Decimal | None] = mapped_column(RATIO)
+    calibration: Mapped[Decimal | None] = mapped_column(RATIO)
+    sample_adequacy: Mapped[bool | None] = mapped_column(Boolean)
+    agreement_is_result: Mapped[bool] = mapped_column(Boolean)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    accepted_datasets: Mapped[int] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaIndependence(ResearchTables):
+    """One unresolved independence reading. Shared inputs are not separate review."""
+
+    __tablename__ = "qa_independence"
+    __table_args__ = (
+        CheckConstraint("state = 'unresolved'", name="independence_unresolved"),
+        CheckConstraint(
+            "shared_inputs = true AND separate_methods = false AND independent_reviewers = 0 "
+            "AND agreement_is_proof = false AND code_hash_status = 'unverifiable'",
+            name="shared_inputs_unresolved",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_independence_version"),
+        nonnegative("independent_reviewers"),
+        nonnegative("version_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    shared_inputs: Mapped[bool] = mapped_column(Boolean)
+    separate_methods: Mapped[bool] = mapped_column(Boolean)
+    independent_reviewers: Mapped[int] = mapped_column(BigInteger)
+    agreement_is_proof: Mapped[bool] = mapped_column(Boolean)
+    code_hash_status: Mapped[str] = mapped_column(Text)
+    version_rows: Mapped[int] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaReliability(ResearchTables):
+    """One unevaluated reliability reading. Job 109 stays paused."""
+
+    __tablename__ = "qa_reliability"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="qa_reliability_not_evaluated"),
+        CheckConstraint(
+            "job_status = 'paused' AND fault_injected = false AND worker_stopped = false "
+            "AND recovery_time = 'NOT_EVALUATED'",
+            name="archive_left_paused",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_reliability_version"),
+        nonnegative("checkpoint_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    checkpoint_rows: Mapped[int] = mapped_column(BigInteger)
+    fault_injected: Mapped[bool] = mapped_column(Boolean)
+    worker_stopped: Mapped[bool] = mapped_column(Boolean)
+    recovery_time: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaSecurity(ResearchTables):
+    """One refused security reading. Untrusted text does not change authorization."""
+
+    __tablename__ = "qa_security"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="security_refused"),
+        CheckConstraint(
+            "tools_granted = false AND injection_overrides = false AND isolation_clear = true",
+            name="untrusted_text_stays_data",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_security_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    tools_granted: Mapped[bool] = mapped_column(Boolean)
+    injection_overrides: Mapped[bool] = mapped_column(Boolean)
+    isolation_clear: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaDrift(ResearchTables):
+    """One unevaluated quality monitor. The gap is not a drift statistic."""
+
+    __tablename__ = "qa_drift"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="drift_not_evaluated"),
+        CheckConstraint(
+            "threshold IS NULL AND uncertainty IS NULL AND drift_statistic IS NULL AND gap_is_drift = false",
+            name="gap_is_not_a_statistic",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_drift_version"),
+        nonnegative("gap_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    threshold: Mapped[Decimal | None] = mapped_column(RATIO)
+    uncertainty: Mapped[Decimal | None] = mapped_column(RATIO)
+    drift_statistic: Mapped[Decimal | None] = mapped_column(RATIO)
+    gap_is_drift: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaPackage(ResearchTables):
+    """One ineligible evidence package. The fingerprint is the refusal."""
+
+    __tablename__ = "qa_packages"
+    __table_args__ = (
+        CheckConstraint("state = 'ineligible'", name="package_ineligible"),
+        CheckConstraint("eligible = false AND certified = false AND length(fingerprint) = 64", name="refusal_fingerprint"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_packages_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    eligible: Mapped[bool] = mapped_column(Boolean)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaLifecycle(ResearchTables):
+    """One rejected certification lifecycle. CERTIFIED stays unwritten."""
+
+    __tablename__ = "qa_lifecycles"
+    __table_args__ = (
+        CheckConstraint("state = 'REJECTED'", name="lifecycle_rejected"),
+        CheckConstraint(
+            "unwritten = 'DRAFT,EVALUATING,ELIGIBLE_FOR_REVIEW,CERTIFIED,RESTRICTED,SUSPENDED,EXPIRED,REVOKED' "
+            "AND certified = false AND self_certified = false AND inherited = false AND human_approval = false",
+            name="certified_unwritten",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_lifecycles_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    unwritten: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    self_certified: Mapped[bool] = mapped_column(Boolean)
+    inherited: Mapped[bool] = mapped_column(Boolean)
+    human_approval: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaIncident(ResearchTables):
+    """One preserved incident. No certification is restored."""
+
+    __tablename__ = "qa_incidents"
+    __table_args__ = (
+        CheckConstraint("state = 'preserved'", name="incident_preserved"),
+        CheckConstraint(
+            "restored = false AND decision_state = 'FAIL' AND paper_accounts = 0",
+            name="no_silent_restore",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_incidents_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("gap_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    restored: Mapped[bool] = mapped_column(Boolean)
+    decision_state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class QaGovernance(ResearchTables):
+    """One failed quality governance reading. Certification does not authorize live trading."""
+
+    __tablename__ = "qa_governance"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="qa_governance_fail"),
+        CheckConstraint(
+            "decision_state = 'FAIL' AND release_state = 'REJECTED' AND agent_state = 'not_authorized' "
+            "AND authorizes_live = false AND governance_present = false",
+            name="certification_does_not_authorize_live",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_qa_governance_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    decision_state: Mapped[str] = mapped_column(Text)
+    release_state: Mapped[str] = mapped_column(Text)
+    agent_state: Mapped[str] = mapped_column(Text)
+    authorizes_live: Mapped[bool] = mapped_column(Boolean)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

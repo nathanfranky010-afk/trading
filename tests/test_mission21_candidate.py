@@ -56,6 +56,6 @@ def test_the_candidate_is_ineligible() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_candidates")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.market_regimes")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_entries")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0140_qa_governance"
     finally:
         engine.dispose()

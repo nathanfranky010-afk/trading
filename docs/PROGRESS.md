@@ -1,5 +1,105 @@
 # Progress
 
+## Mission 25 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission25/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- 27 tests passed and rolled back. Quality rows, certification results, and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0140_qa_governance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+- Mission 26 is not started.
+
+## Mission 25 — Phase 14 — 2026-11-23
+
+Status: the governance notes are `docs/mission25/GOVERNANCE.md`. `execution_enabled` stays false. Certification does not authorize live trading.
+
+- Governance is `FAIL`. The decision stays `FAIL`, the release stays `REJECTED`, and the agent decision stays `not_authorized`.
+- `tests/test_mission25_governance.py` passed and rolled the rows back.
+
+## Mission 25 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission25/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Quality assurance section. An empty section says `No stored quality assurance.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission25_page.py` passed and rolled the rows back.
+
+## Mission 25 — Phase 12 — 2026-11-23
+
+Status: the incident notes are `docs/mission25/INCIDENT.md`. `execution_enabled` stays false. No certification was restored.
+
+- The incident is `preserved`. `reactivate` raises `approval`.
+- `tests/test_mission25_incident.py` passed and rolled the rows back. `btis_test` reached revision `0139_qa_incidents`.
+
+## Mission 25 — Phase 11 — 2026-11-23
+
+Status: the lifecycle notes are `docs/mission25/LIFECYCLE.md`. `execution_enabled` stays false.
+
+- The lifecycle is `REJECTED`. `CERTIFIED` stays unwritten.
+- `tests/test_mission25_lifecycle.py` passed and rolled the rows back. `btis_test` reached revision `0138_qa_lifecycles`.
+
+## Mission 25 — Phase 10 — 2026-11-23
+
+Status: the package notes are `docs/mission25/PACKAGE.md`. `execution_enabled` stays false.
+
+- The package is `ineligible`. The fingerprint identifies the refusal.
+- `tests/test_mission25_package.py` passed and rolled the rows back. `btis_test` reached revision `0137_qa_packages`.
+
+## Mission 25 — Phase 09 — 2026-11-23
+
+Status: the drift notes are `docs/mission25/DRIFT.md`. `execution_enabled` stays false.
+
+- Drift monitoring is `NOT_EVALUATED`. The stored gap is not a drift statistic.
+- `tests/test_mission25_drift.py` passed and rolled the rows back. `btis_test` reached revision `0136_qa_drift`.
+
+## Mission 25 — Phase 08 — 2026-11-23
+
+Status: the security notes are `docs/mission25/SECURITY.md`. `execution_enabled` stays false. No tool was granted.
+
+- Security is `refused`. The signing scan is clear. Untrusted text does not change authorization.
+- `tests/test_mission25_security.py` passed and rolled the rows back. `btis_test` reached revision `0135_qa_security`.
+
+## Mission 25 — Phase 07 — 2026-11-23
+
+Status: the reliability notes are `docs/mission25/RELIABILITY.md`. `execution_enabled` stays false. No fault was injected.
+
+- Reliability is `NOT_EVALUATED`. Job 109 stays paused at cursor 9,544,050.
+- `tests/test_mission25_reliability.py` passed and rolled the rows back. `btis_test` reached revision `0134_qa_reliability`.
+
+## Mission 25 — Phase 06 — 2026-11-23
+
+Status: the independence notes are `docs/mission25/INDEPENDENCE.md`. `execution_enabled` stays false.
+
+- Independence is `unresolved`. Independent reviewers are 0. Agreement is not proof.
+- `tests/test_mission25_independence.py` passed and rolled the rows back. `btis_test` reached revision `0133_qa_independence`.
+
+## Mission 25 — Phase 05 — 2026-11-23
+
+Status: the statistics notes are `docs/mission25/STATISTICS.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- Statistical QA is `NOT_EVALUATED`. The holdout stays unsearched.
+- `tests/test_mission25_statistics.py` passed and rolled the rows back. `btis_test` reached revision `0132_qa_statistics`.
+
+## Mission 25 — Phase 04 — 2026-11-23
+
+Status: the evidence notes are `docs/mission25/EVIDENCE.md`. `execution_enabled` stays false. No observation was fabricated.
+
+- Evidence is `unverified`. The paper outcome stays empty.
+- `tests/test_mission25_evidence.py` passed and rolled the rows back. `btis_test` reached revision `0131_qa_evidence`.
+
+## Mission 25 — Phase 03 — 2026-11-23
+
+Status: the benchmark notes are `docs/mission25/BENCHMARK.md`. `execution_enabled` stays false. No fixture block was fabricated.
+
+- Benchmarks are `NOT_EVALUATED`. Known-valid cases are 0. The known-invalid case is the measured gap.
+- `tests/test_mission25_benchmark.py` passed and rolled the rows back. `btis_test` reached revision `0130_qa_benchmarks`.
+
+## Mission 25 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission25/CONTRACT.md`. `execution_enabled` stays false. No quality score was stored.
+
+- Quality contracts are `uncontracted`. Eligibility stays false. Limits stay empty.
+- `tests/test_mission25_contract.py` passed and rolled the row back. `btis_test` reached revision `0129_qa_contracts`.
+
 ## Mission 25 — Phase 01 — 2026-11-23
 
 Status: the readiness audit is `docs/mission25/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.

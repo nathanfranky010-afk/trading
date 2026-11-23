@@ -52,6 +52,7 @@ from app.api.btbs_read import (
     release,
     learning,
     agents,
+    quality,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -167,6 +168,7 @@ def render_btbs(
     parts.append(_release(session))
     parts.append(_learning(session))
     parts.append(_agents(session))
+    parts.append(_quality(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -578,6 +580,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _quality(session: Session) -> str:
+    rows = quality(session)
+    if not rows:
+        return section("Quality assurance", '<p class="muted">No stored quality assurance.</p>')
+    return section(
+        "Quality assurance",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored quality-assurance rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 

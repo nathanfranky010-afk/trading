@@ -124,6 +124,17 @@ from app.database.models.btbs import (
     AgentDecision,
     AgentPermission,
     AgentReproduction,
+    QaContract,
+    QaBenchmark,
+    QaEvidence,
+    QaStatistics,
+    QaIndependence,
+    QaReliability,
+    QaSecurity,
+    QaDrift,
+    QaPackage,
+    QaLifecycle,
+    QaIncident,
 )
 
 
@@ -550,6 +561,34 @@ def agents(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("permission", row.state, row.evidence))
     for row in session.scalars(select(AgentReproduction).order_by(AgentReproduction.id)):
         rows.append(("reproduction", row.state, row.evidence))
+    return rows
+
+
+def quality(session: Session) -> list[tuple[str, str, str]]:
+    """Stored quality-assurance rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(QaContract).order_by(QaContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(QaBenchmark).order_by(QaBenchmark.id)):
+        rows.append(("benchmark", row.state, row.evidence))
+    for row in session.scalars(select(QaEvidence).order_by(QaEvidence.id)):
+        rows.append(("evidence", row.state, row.evidence))
+    for row in session.scalars(select(QaStatistics).order_by(QaStatistics.id)):
+        rows.append(("statistics", row.state, row.evidence))
+    for row in session.scalars(select(QaIndependence).order_by(QaIndependence.id)):
+        rows.append(("independence", row.state, row.evidence))
+    for row in session.scalars(select(QaReliability).order_by(QaReliability.id)):
+        rows.append(("reliability", row.state, row.evidence))
+    for row in session.scalars(select(QaSecurity).order_by(QaSecurity.id)):
+        rows.append(("security", row.state, row.evidence))
+    for row in session.scalars(select(QaDrift).order_by(QaDrift.id)):
+        rows.append(("drift", row.state, row.evidence))
+    for row in session.scalars(select(QaPackage).order_by(QaPackage.id)):
+        rows.append(("package", row.state, row.evidence))
+    for row in session.scalars(select(QaLifecycle).order_by(QaLifecycle.id)):
+        rows.append(("lifecycle", row.state, row.evidence))
+    for row in session.scalars(select(QaIncident).order_by(QaIncident.id)):
+        rows.append(("incident", row.state, row.evidence))
     return rows
 
 
