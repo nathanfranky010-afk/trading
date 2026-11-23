@@ -9743,3 +9743,387 @@ class PlatformDecision(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureReconciliation(ResearchTables):
+    """One failed reconciliation. No committed release decision is stored."""
+
+    __tablename__ = "closure_reconciliation"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="reconciliation_fails"),
+        CheckConstraint("decision_rows = 0 AND requirement_rows = 0", name="no_committed_decision"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_reconciliation_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    decision_rows: Mapped[int] = mapped_column(Integer)
+    requirement_rows: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureArchitecture(ResearchTables):
+    """One unevaluated architecture reading. A document is not a closure approval."""
+
+    __tablename__ = "closure_architecture"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="architecture_not_evaluated"),
+        CheckConstraint(
+            "documents_present = true AND documents_are_acceptance = false",
+            name="documents_are_not_acceptance",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_architecture_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    documents_present: Mapped[bool] = mapped_column(Boolean)
+    documents_are_acceptance: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureResearch(ResearchTables):
+    """One unevaluated research handover. Stored runs are not acceptance."""
+
+    __tablename__ = "closure_research"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="research_not_evaluated"),
+        CheckConstraint(
+            "signal_rows = 1536 AND unvalidated_signals = 1536 AND validated_strategies = 0 "
+            "AND run_rows = 2 AND regime_rows = 0 AND correlation_rows = 0 AND score_rows = 0 AND feature_rows = 0",
+            name="research_counts",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_research_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    signal_rows: Mapped[int] = mapped_column(Integer)
+    unvalidated_signals: Mapped[int] = mapped_column(Integer)
+    validated_strategies: Mapped[int] = mapped_column(Integer)
+    run_rows: Mapped[int] = mapped_column(Integer)
+    regime_rows: Mapped[int] = mapped_column(Integer)
+    correlation_rows: Mapped[int] = mapped_column(Integer)
+    score_rows: Mapped[int] = mapped_column(Integer)
+    feature_rows: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureRisk(ResearchTables):
+    """One failed risk handover. Opening an account does not consult a research approval."""
+
+    __tablename__ = "closure_risk"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="risk_fails"),
+        CheckConstraint(
+            "risk_policies = 0 AND risk_decisions = 0 AND approvals = 0 AND paper_accounts = 0 "
+            "AND execution_orders = 0 AND approval_checked = false",
+            name="account_path_open",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_risk_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    risk_policies: Mapped[int] = mapped_column(Integer)
+    risk_decisions: Mapped[int] = mapped_column(Integer)
+    approvals: Mapped[int] = mapped_column(Integer)
+    paper_accounts: Mapped[int] = mapped_column(Integer)
+    execution_orders: Mapped[int] = mapped_column(Integer)
+    approval_checked: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureGovernance(ResearchTables):
+    """One refused governance handover. No agent contract and no approval are stored."""
+
+    __tablename__ = "closure_governance"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="governance_refused"),
+        CheckConstraint(
+            "agent_contracts = 0 AND self_certified = false AND approvals = 0",
+            name="agents_refused",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_governance_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    agent_contracts: Mapped[int] = mapped_column(Integer)
+    self_certified: Mapped[bool] = mapped_column(Boolean)
+    approvals: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureSecurity(ResearchTables):
+    """One failed security handover. A clear scan is not a security certificate."""
+
+    __tablename__ = "closure_security"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="security_fails"),
+        CheckConstraint(
+            "gap_blocks > 0 AND approval_checked = false AND scan_clear = true",
+            name="scan_is_not_a_certificate",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_security_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    approval_checked: Mapped[bool] = mapped_column(Boolean)
+    scan_clear: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureReliability(ResearchTables):
+    """One unevaluated reliability handover. Recovery objectives stay empty."""
+
+    __tablename__ = "closure_reliability"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="reliability_not_evaluated"),
+        CheckConstraint(
+            "incident_rows = 0 AND backup_rows = 0 AND runbook_rows = 0 AND job_id = 109 "
+            "AND job_status = 'paused' AND job_cursor = '9544050' AND rpo IS NULL AND rto IS NULL",
+            name="recovery_unmeasured",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_reliability_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    incident_rows: Mapped[int] = mapped_column(Integer)
+    backup_rows: Mapped[int] = mapped_column(Integer)
+    runbook_rows: Mapped[int] = mapped_column(Integer)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_status: Mapped[str] = mapped_column(Text)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    rpo: Mapped[int | None] = mapped_column(Integer)
+    rto: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureRelease(ResearchTables):
+    """One unauthorized release reading. A clean commit without a lockfile is not frozen."""
+
+    __tablename__ = "closure_release"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="release_not_authorized"),
+        CheckConstraint(
+            "frozen = false AND lockfile_present = false AND dependency_pin = 'bittensor==11.3.0' "
+            "AND package_version = '0.1.0'",
+            name="release_not_frozen",
+        ),
+        CheckConstraint("commit ~ '^[0-9a-f]{40}$'", name="commit_is_hash"),
+        CheckConstraint(
+            "char_length(migration_version) BETWEEN 1 AND 32 AND strpos(migration_version, '://') = 0",
+            name="migration_is_bound",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_release_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    commit: Mapped[str] = mapped_column(Text)
+    migration_version: Mapped[str] = mapped_column(Text)
+    package_version: Mapped[str] = mapped_column(Text)
+    dependency_pin: Mapped[str] = mapped_column(Text)
+    lockfile_present: Mapped[bool] = mapped_column(Boolean)
+    worktree_clean: Mapped[bool] = mapped_column(Boolean)
+    frozen: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureRunbook(ResearchTables):
+    """One unauthorized runbook reading. Existing documents are not an approval."""
+
+    __tablename__ = "closure_runbooks"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="runbooks_not_authorized"),
+        CheckConstraint("runbook_rows = 0 AND rehearsed = false", name="no_approved_runbook"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_runbooks_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    runbook_rows: Mapped[int] = mapped_column(Integer)
+    rehearsed: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureOwnership(ResearchTables):
+    """One unauthorized ownership reading. No owner name is stored."""
+
+    __tablename__ = "closure_ownership"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="ownership_not_authorized"),
+        CheckConstraint("owner_count = 0", name="no_owner_assigned"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_ownership_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    owner_count: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureResidual(ResearchTables):
+    """One unauthorized residual-risk reading. Execution and risk blockers stay open."""
+
+    __tablename__ = "closure_residual"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="residual_not_authorized"),
+        CheckConstraint("blockers_open = true AND waived = false", name="blockers_not_waived"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_residual_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    blockers_open: Mapped[bool] = mapped_column(Boolean)
+    waived: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureRehearsal(ResearchTables):
+    """One unrun closure rehearsal. No drill was executed."""
+
+    __tablename__ = "closure_rehearsal"
+    __table_args__ = (
+        CheckConstraint("state = 'not_run'", name="rehearsal_not_run"),
+        CheckConstraint("rehearsed = false", name="rehearsal_not_executed"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_rehearsal_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    rehearsed: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ClosureDecision(ResearchTables):
+    """One closure decision. This version stores REJECTED or DEFERRED and does not close the project."""
+
+    __tablename__ = "closure_decisions"
+    __table_args__ = (
+        CheckConstraint("state IN ('REJECTED', 'DEFERRED')", name="decision_known"),
+        CheckConstraint(
+            "closes_project = false AND certified = false AND authorizes_live = false "
+            "AND reviewer_count = 0 AND scope = 'research database'",
+            name="decision_does_not_close",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_closure_decisions_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    closes_project: Mapped[bool] = mapped_column(Boolean)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    authorizes_live: Mapped[bool] = mapped_column(Boolean)
+    reviewer_count: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

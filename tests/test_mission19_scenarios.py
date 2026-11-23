@@ -54,6 +54,6 @@ def test_scenarios_are_not_observed() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.stress_scenarios")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
     finally:
         engine.dispose()

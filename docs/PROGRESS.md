@@ -1,5 +1,117 @@
 # Progress
 
+## Mission 40 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission40/ACCEPTANCE.md`. `execution_enabled` stays false. Project closure is rejected.
+
+- The decision is `REJECTED`. `closes_project` stays false. Certified stays false. This reading does not authorize live trading.
+- 15 tests passed. The database writes rolled back. Closure rows, platform decision rows, paper accounts, and agent contracts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0335_closure_decision`. `open_account` still does not consult a research approval. The signing scan stays on four packages. Job 109 stays paused. The stored gap is 5,301 blocks after 9,544,049. No owner name was stored.
+- The recorder is `app/backtesting/project_closure.py`. `record_platform_decision` was not called.
+- There is no Mission 41 in this roadmap.
+
+## Mission 40 — Phase 14 — 2026-11-23
+
+Status: the rehearsal notes are `docs/mission40/REHEARSAL.md`. `execution_enabled` stays false. No drill was run.
+
+- Rehearsal is `not_run`. Rehearsed stays false.
+- `tests/test_mission40_rehearsal.py` passed and rolled the row back. `btis_test` reached revision `0334_closure_rehearsal`.
+
+## Mission 40 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission40/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Project closure section. An empty section says `No stored project closure.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission40_page.py` passed and rolled the rows back.
+
+## Mission 40 — Phase 12 — 2026-11-23
+
+Status: the residual-risk notes are `docs/mission40/RESIDUAL.md`. `execution_enabled` stays false. The blockers cannot be waived.
+
+- Residual risk is `not_authorized`. Waived stays false.
+- `tests/test_mission40_residual.py` passed and rolled the row back. `btis_test` reached revision `0333_closure_residual`.
+
+## Mission 40 — Phase 11 — 2026-11-23
+
+Status: the ownership notes are `docs/mission40/OWNERSHIP.md`. `execution_enabled` stays false. No owner name was stored.
+
+- Ownership is `not_authorized`. Owner count stays 0.
+- `tests/test_mission40_ownership.py` passed and rolled the row back. `btis_test` reached revision `0332_closure_ownership`.
+
+## Mission 40 — Phase 10 — 2026-11-23
+
+Status: the runbook notes are `docs/mission40/RUNBOOKS.md`. `execution_enabled` stays false. Existing documents are not an approval.
+
+- Runbooks are `not_authorized`. Runbook rows stay 0.
+- `tests/test_mission40_runbooks.py` passed and rolled the row back. `btis_test` reached revision `0331_closure_runbooks`.
+
+## Mission 40 — Phase 09 — 2026-11-23
+
+Status: the release notes are `docs/mission40/RELEASE.md`. `execution_enabled` stays false. The release is not frozen.
+
+- The release reading is `not_authorized`. Frozen stays false. No lockfile is present. The package version stays `0.1.0`.
+- `tests/test_mission40_release.py` passed and rolled the row back. `btis_test` reached revision `0330_closure_release`.
+
+## Mission 40 — Phase 08 — 2026-11-23
+
+Status: the reliability notes are `docs/mission40/RELIABILITY.md`. `execution_enabled` stays false. No restore was run.
+
+- Reliability is `NOT_EVALUATED`. RPO and RTO stay empty. Job 109 stays paused.
+- `tests/test_mission40_reliability.py` passed and rolled the row back. `btis_test` reached revision `0329_closure_reliability`.
+
+## Mission 40 — Phase 07 — 2026-11-23
+
+Status: the security notes are `docs/mission40/SECURITY.md`. `execution_enabled` stays false. A clear scan is not a certificate.
+
+- Security handover is `FAIL`. The four-package scan stays clear. Approval checked stays false.
+- `tests/test_mission40_security.py` passed and rolled the row back. `btis_test` reached revision `0328_closure_security`.
+
+## Mission 40 — Phase 06 — 2026-11-23
+
+Status: the governance notes are `docs/mission40/GOVERNANCE.md`. `execution_enabled` stays false. No tool was granted.
+
+- Governance is `refused`. Agent contracts and approvals stay 0.
+- `tests/test_mission40_governance.py` passed and rolled the row back. `btis_test` reached revision `0327_closure_governance`.
+
+## Mission 40 — Phase 05 — 2026-11-23
+
+Status: the risk notes are `docs/mission40/RISK.md`. `execution_enabled` stays false. The account function was not wrapped.
+
+- Risk handover is `FAIL`. Opening an account still does not consult a research approval.
+- `tests/test_mission40_risk.py` passed and rolled the row back. `btis_test` reached revision `0326_closure_risk`.
+
+## Mission 40 — Phase 04 — 2026-11-23
+
+Status: the research notes are `docs/mission40/RESEARCH.md`. `execution_enabled` stays false. The stored runs are not acceptance.
+
+- Research handover is `NOT_EVALUATED`. Signals stay 1,536 and `UNVALIDATED`. Validated strategies stay 0.
+- `tests/test_mission40_research.py` passed and rolled the row back. `btis_test` reached revision `0325_closure_research`.
+
+## Mission 40 — Phase 03 — 2026-11-23
+
+Status: the architecture notes are `docs/mission40/ARCHITECTURE.md`. `execution_enabled` stays false. A document is not acceptance.
+
+- Architecture is `NOT_EVALUATED`. Documents are not acceptance.
+- `tests/test_mission40_architecture.py` passed and rolled the row back. `btis_test` reached revision `0324_closure_architecture`.
+
+## Mission 40 — Phase 02 — 2026-11-23
+
+Status: the reconciliation notes are `docs/mission40/RECONCILIATION.md`. `execution_enabled` stays false. No committed release decision is stored.
+
+- Reconciliation is `FAIL`. Platform decision rows stay 0. The Mission 39 recorder was not called.
+- `tests/test_mission40_reconciliation.py` passed and rolled the row back. `btis_test` reached revision `0323_closure_reconciliation`.
+
+## Mission 40 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission40/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No account was opened and job 109 was left paused.
+
+- `btis_test` is revision `0322_platform_decision`. Git `HEAD` is `b3192222ab37a0f97110e85ec6534106d7630898`. The worktree is clean. No lockfile is present.
+- Platform decision rows are 0. The release-candidate function returns `REJECTED` for the measured gap and the ungated account path. That reading is not a stored certificate.
+- The measured gap is 5,301 blocks after 9,544,049. Signals stay 1,536 and `UNVALIDATED`. Runs 80 and 82 stay completed. Policies, approvals, accounts, contracts, runbooks, and assurance rows stay 0. Mission 05 has no progress entry.
+- `open_account` still does not consult a research approval. The signing scan stays on four packages. No owner name was stored.
+- The proposed recorder is `app/backtesting/project_closure.py`, revisions `0323_closure_reconciliation` through `0335_closure_decision`. The current database would record `REJECTED` and would not close the project. Implementation waits for approval.
+
 ## Mission 39 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission39/ACCEPTANCE.md`. `execution_enabled` stays false. The release candidate is rejected.

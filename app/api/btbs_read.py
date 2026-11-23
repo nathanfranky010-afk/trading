@@ -293,6 +293,19 @@ from app.database.models.btbs import (
     PlatformResearch,
     PlatformRisk,
     PlatformSecurity,
+    ClosureArchitecture,
+    ClosureDecision,
+    ClosureGovernance,
+    ClosureOwnership,
+    ClosureReconciliation,
+    ClosureRehearsal,
+    ClosureRelease,
+    ClosureReliability,
+    ClosureResearch,
+    ClosureResidual,
+    ClosureRisk,
+    ClosureRunbook,
+    ClosureSecurity,
 )
 
 
@@ -1146,6 +1159,38 @@ def release_candidate(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(PlatformHandover).order_by(PlatformHandover.id)):
         rows.append(("handover", row.state, row.evidence))
     for row in session.scalars(select(PlatformDecision).order_by(PlatformDecision.id)):
+        rows.append(("decision", row.state, row.evidence))
+    return rows
+
+
+def project_closure(session: Session) -> list[tuple[str, str, str]]:
+    """Stored project-closure rows through the decision."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(ClosureReconciliation).order_by(ClosureReconciliation.id)):
+        rows.append(("reconciliation", row.state, row.evidence))
+    for row in session.scalars(select(ClosureArchitecture).order_by(ClosureArchitecture.id)):
+        rows.append(("architecture", row.state, row.evidence))
+    for row in session.scalars(select(ClosureResearch).order_by(ClosureResearch.id)):
+        rows.append(("research", row.state, row.evidence))
+    for row in session.scalars(select(ClosureRisk).order_by(ClosureRisk.id)):
+        rows.append(("risk", row.state, row.evidence))
+    for row in session.scalars(select(ClosureGovernance).order_by(ClosureGovernance.id)):
+        rows.append(("governance", row.state, row.evidence))
+    for row in session.scalars(select(ClosureSecurity).order_by(ClosureSecurity.id)):
+        rows.append(("security", row.state, row.evidence))
+    for row in session.scalars(select(ClosureReliability).order_by(ClosureReliability.id)):
+        rows.append(("reliability", row.state, row.evidence))
+    for row in session.scalars(select(ClosureRelease).order_by(ClosureRelease.id)):
+        rows.append(("release", row.state, row.evidence))
+    for row in session.scalars(select(ClosureRunbook).order_by(ClosureRunbook.id)):
+        rows.append(("runbooks", row.state, row.evidence))
+    for row in session.scalars(select(ClosureOwnership).order_by(ClosureOwnership.id)):
+        rows.append(("ownership", row.state, row.evidence))
+    for row in session.scalars(select(ClosureResidual).order_by(ClosureResidual.id)):
+        rows.append(("residual", row.state, row.evidence))
+    for row in session.scalars(select(ClosureRehearsal).order_by(ClosureRehearsal.id)):
+        rows.append(("rehearsal", row.state, row.evidence))
+    for row in session.scalars(select(ClosureDecision).order_by(ClosureDecision.id)):
         rows.append(("decision", row.state, row.evidence))
     return rows
 

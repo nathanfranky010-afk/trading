@@ -67,6 +67,7 @@ from app.api.btbs_read import (
     service_reliability,
     security_acceptance,
     release_candidate,
+    project_closure,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -197,6 +198,7 @@ def render_btbs(
     parts.append(_service_reliability(session))
     parts.append(_security_acceptance(session))
     parts.append(_release_candidate(session))
+    parts.append(_project_closure(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -608,6 +610,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _project_closure(session: Session) -> str:
+    rows = project_closure(session)
+    if not rows:
+        return section("Project closure", '<p class="muted">No stored project closure.</p>')
+    return section(
+        "Project closure",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored project-closure rows. A missing review stays empty. This page does not close the project.",
     )
 
 

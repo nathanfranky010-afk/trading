@@ -63,6 +63,6 @@ def test_preflight_stays_fail() -> None:
             assert connection.execute(text("SELECT count(*) FROM btis.collection_jobs")).scalar_one() == 1
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9543714" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
     finally:
         engine.dispose()
