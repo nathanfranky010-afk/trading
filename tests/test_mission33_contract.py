@@ -56,6 +56,6 @@ def test_portfolio_contract_stays_uncontracted() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.construction_contracts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategies WHERE status = 'VALIDATED'")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
     finally:
         engine.dispose()

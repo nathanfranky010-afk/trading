@@ -57,6 +57,6 @@ def test_attribution_stays_unevaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             ids = connection.execute(text("SELECT id FROM btbs.backtest_runs WHERE status = 'completed' ORDER BY id")).scalars().all()
             assert ids == [80, 82]
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
     finally:
         engine.dispose()

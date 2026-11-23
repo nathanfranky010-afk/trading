@@ -53,6 +53,6 @@ def test_governance_recovery_stays_unauthorized() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.recovery_governance")).scalar_one() == 0
             assert connection.execute(text("SELECT to_regclass('btbs.governance_versions')")).scalar_one() is None
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
     finally:
         engine.dispose()

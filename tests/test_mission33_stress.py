@@ -56,6 +56,6 @@ def test_portfolio_stress_stays_unrun() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.construction_stress")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.liquidity_estimates")).scalar_one() == 6
             assert connection.execute(text("SELECT count(*) FROM btss.strategies WHERE status = 'RESEARCH'")).scalar_one() == 12
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
     finally:
         engine.dispose()

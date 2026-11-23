@@ -55,6 +55,6 @@ def test_the_provenance_stays_unverified() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.agent_provenance")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.blocks WHERE spec_version = 494")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0322_platform_decision"
     finally:
         engine.dispose()

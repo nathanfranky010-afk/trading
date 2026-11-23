@@ -280,6 +280,19 @@ from app.database.models.btbs import (
     AcceptanceRisk,
     AcceptanceSupply,
     AcceptanceThreat,
+    PlatformCandidate,
+    PlatformData,
+    PlatformDecision,
+    PlatformDefect,
+    PlatformEvidence,
+    PlatformGovernance,
+    PlatformHandover,
+    PlatformIntegration,
+    PlatformReliability,
+    PlatformRequirement,
+    PlatformResearch,
+    PlatformRisk,
+    PlatformSecurity,
 )
 
 
@@ -1102,6 +1115,38 @@ def security_acceptance(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("remediation", row.state, row.evidence))
     for row in session.scalars(select(AcceptanceCertification).order_by(AcceptanceCertification.id)):
         rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def release_candidate(session: Session) -> list[tuple[str, str, str]]:
+    """Stored release-candidate rows through the decision."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(PlatformRequirement).order_by(PlatformRequirement.id)):
+        rows.append(("requirements", row.state, row.evidence))
+    for row in session.scalars(select(PlatformCandidate).order_by(PlatformCandidate.id)):
+        rows.append(("candidate", row.state, row.evidence))
+    for row in session.scalars(select(PlatformData).order_by(PlatformData.id)):
+        rows.append(("data", row.state, row.evidence))
+    for row in session.scalars(select(PlatformResearch).order_by(PlatformResearch.id)):
+        rows.append(("research", row.state, row.evidence))
+    for row in session.scalars(select(PlatformRisk).order_by(PlatformRisk.id)):
+        rows.append(("risk", row.state, row.evidence))
+    for row in session.scalars(select(PlatformGovernance).order_by(PlatformGovernance.id)):
+        rows.append(("governance", row.state, row.evidence))
+    for row in session.scalars(select(PlatformIntegration).order_by(PlatformIntegration.id)):
+        rows.append(("integration", row.state, row.evidence))
+    for row in session.scalars(select(PlatformReliability).order_by(PlatformReliability.id)):
+        rows.append(("reliability", row.state, row.evidence))
+    for row in session.scalars(select(PlatformSecurity).order_by(PlatformSecurity.id)):
+        rows.append(("security", row.state, row.evidence))
+    for row in session.scalars(select(PlatformDefect).order_by(PlatformDefect.id)):
+        rows.append(("defects", row.state, row.evidence))
+    for row in session.scalars(select(PlatformEvidence).order_by(PlatformEvidence.id)):
+        rows.append(("evidence", row.state, row.evidence))
+    for row in session.scalars(select(PlatformHandover).order_by(PlatformHandover.id)):
+        rows.append(("handover", row.state, row.evidence))
+    for row in session.scalars(select(PlatformDecision).order_by(PlatformDecision.id)):
+        rows.append(("decision", row.state, row.evidence))
     return rows
 
 

@@ -66,6 +66,7 @@ from app.api.btbs_read import (
     integration,
     service_reliability,
     security_acceptance,
+    release_candidate,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -195,6 +196,7 @@ def render_btbs(
     parts.append(_integration(session))
     parts.append(_service_reliability(session))
     parts.append(_security_acceptance(session))
+    parts.append(_release_candidate(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -606,6 +608,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _release_candidate(session: Session) -> str:
+    rows = release_candidate(session)
+    if not rows:
+        return section("Release candidate", '<p class="muted">No stored release candidate.</p>')
+    return section(
+        "Release candidate",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored release-candidate rows. A missing review stays empty. This page does not accept the candidate.",
     )
 
 

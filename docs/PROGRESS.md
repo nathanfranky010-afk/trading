@@ -1,5 +1,117 @@
 # Progress
 
+## Mission 39 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission39/ACCEPTANCE.md`. `execution_enabled` stays false. The release candidate is rejected.
+
+- The decision is `REJECTED`. Certified stays false. This reading does not authorize live trading.
+- 15 tests passed. The database writes rolled back. Platform rows, paper accounts, and agent contracts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0322_platform_decision`. `open_account` still does not consult a research approval. The signing scan stays on four packages. Job 109 stays paused. The stored gap is 5,301 blocks after 9,544,049.
+- The recorder is `app/backtesting/platform_acceptance.py`. The security-acceptance recorder was not overwritten.
+- Mission 40 is not started.
+
+## Mission 39 — Phase 14 — 2026-11-23
+
+Status: the handover notes are `docs/mission39/HANDOVER.md`. `execution_enabled` stays false. No rehearsal was run.
+
+- Handover is `not_run`. Rehearsed stays false.
+- `tests/test_mission39_handover.py` passed and rolled the row back. `btis_test` reached revision `0321_platform_handover`.
+
+## Mission 39 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission39/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Release candidate section. An empty section says `No stored release candidate.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission39_page.py` passed and rolled the rows back.
+
+## Mission 39 — Phase 12 — 2026-11-23
+
+Status: the evidence notes are `docs/mission39/EVIDENCE.md`. `execution_enabled` stays false. No package was exported.
+
+- Evidence is `unverified`. Reviewer count stays 0.
+- `tests/test_mission39_evidence.py` passed and rolled the row back. `btis_test` reached revision `0320_platform_evidence`.
+
+## Mission 39 — Phase 11 — 2026-11-23
+
+Status: the defect notes are `docs/mission39/DEFECTS.md`. `execution_enabled` stays false. No fix was applied.
+
+- Remediation is `not_authorized`. The blockers stay open.
+- `tests/test_mission39_defects.py` passed and rolled the row back. `btis_test` reached revision `0319_platform_defects`.
+
+## Mission 39 — Phase 10 — 2026-11-23
+
+Status: the security notes are `docs/mission39/SECURITY.md`. `execution_enabled` stays false. A clear scan is not a certificate.
+
+- Security acceptance is `FAIL`. The four-package scan stays clear. Approval checked stays false.
+- `tests/test_mission39_security.py` passed and rolled the row back. `btis_test` reached revision `0318_platform_security`.
+
+## Mission 39 — Phase 09 — 2026-11-23
+
+Status: the reliability notes are `docs/mission39/RELIABILITY.md`. `execution_enabled` stays false. No restore was run.
+
+- Reliability is `NOT_EVALUATED`. RPO and RTO stay empty. Job 109 stays paused.
+- `tests/test_mission39_reliability.py` passed and rolled the row back. `btis_test` reached revision `0317_platform_reliability`.
+
+## Mission 39 — Phase 08 — 2026-11-23
+
+Status: the integration notes are `docs/mission39/INTEGRATION.md`. `execution_enabled` stays false. No replay was run.
+
+- Integration is `not_run`. Integration assurance rows stay 0.
+- `tests/test_mission39_integration.py` passed and rolled the row back. `btis_test` reached revision `0316_platform_integration`.
+
+## Mission 39 — Phase 07 — 2026-11-23
+
+Status: the governance notes are `docs/mission39/GOVERNANCE.md`. `execution_enabled` stays false. No tool was granted.
+
+- Governance is `refused`. Agent contracts and approvals stay 0.
+- `tests/test_mission39_governance.py` passed and rolled the row back. `btis_test` reached revision `0315_platform_governance`.
+
+## Mission 39 — Phase 06 — 2026-11-23
+
+Status: the risk notes are `docs/mission39/RISK.md`. `execution_enabled` stays false. The account function was not wrapped.
+
+- Risk acceptance is `FAIL`. Opening an account still does not consult a research approval.
+- `tests/test_mission39_risk.py` passed and rolled the row back. `btis_test` reached revision `0314_platform_risk`.
+
+## Mission 39 — Phase 05 — 2026-11-23
+
+Status: the research notes are `docs/mission39/RESEARCH.md`. `execution_enabled` stays false. The stored runs are not acceptance.
+
+- Research is `NOT_EVALUATED`. Signals stay 1,536 and `UNVALIDATED`. Validated strategies stay 0.
+- `tests/test_mission39_research.py` passed and rolled the row back. `btis_test` reached revision `0313_platform_research`.
+
+## Mission 39 — Phase 04 — 2026-11-23
+
+Status: the data notes are `docs/mission39/DATA.md`. `execution_enabled` stays false. The hole stays uncertified.
+
+- Data acceptance is `FAIL`. The measured gap is 5,301 blocks after 9,544,049. Genesis stays unchecked.
+- `tests/test_mission39_data.py` passed and rolled the row back. `btis_test` reached revision `0312_platform_data`.
+
+## Mission 39 — Phase 03 — 2026-11-23
+
+Status: the candidate notes are `docs/mission39/CANDIDATE.md`. `execution_enabled` stays false. The candidate is not frozen.
+
+- The candidate is `not_authorized`. Frozen stays false. No lockfile is present.
+- `tests/test_mission39_candidate.py` passed and rolled the row back. `btis_test` reached revision `0311_platform_candidate`.
+
+## Mission 39 — Phase 02 — 2026-11-23
+
+Status: the requirements notes are `docs/mission39/REQUIREMENTS.md`. `execution_enabled` stays false. Mission completion is not acceptance.
+
+- Requirements are `NOT_EVALUATED`. Mission 05 is `missing`. Every acceptance state is `not_certified`.
+- `tests/test_mission39_requirements.py` passed and rolled the rows back. `btis_test` reached revision `0310_platform_requirements`.
+
+## Mission 39 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission39/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No account was opened and job 109 was left paused.
+
+- `btis_test` is revision `0309_acceptance_assurance`. Git `HEAD` is `090724e439d91a740bf905b90a94b1272b7dd9c7`. Sixteen Mission 38 notes are untracked. No lockfile is present.
+- The measured gap is 5,301 blocks after 9,544,049. Signals stay 1,536 and `UNVALIDATED`. Runs 80 and 82 stay completed. Policies, approvals, accounts, contracts, and assurance rows stay 0. Mission 05 has no progress entry.
+- `open_account` still does not consult a research approval. The signing scan stays on four packages and is not a certificate.
+- The proposed recorder is `app/backtesting/platform_acceptance.py`, revisions `0310_platform_requirements` through `0322_platform_decision`. The current database would record `REJECTED`. Implementation waits for approval.
+- Mission 40 is not started.
+
 ## Mission 38 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission38/ACCEPTANCE.md`. The assurance notes are `docs/mission38/ASSURANCE.md`. `execution_enabled` stays false. Security is not certified.
