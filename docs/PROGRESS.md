@@ -1,5 +1,89 @@
 # Progress
 
+## Mission 17 — Phase 12 — 2026-11-23
+
+Status: acceptance is `docs/mission17/ACCEPTANCE.md`. Mission 17 is complete. `execution_enabled` stays false.
+
+- Twenty-four tests passed and rolled back: the Mission 17 records, the Mission 16 certification tests, and the isolation scan. Head is `0046_operational_reports`. Operational rows, certification rows, paper accounts, and dry-run orders are 0.
+- The chain gap is still 5,637 blocks after 9,543,713. Job 109 is paused at cursor 9,543,714. The Mission 13 page test still rejects that window. Schema tests that expect revision `0005` were not run. Production was not migrated.
+
+## Mission 17 — Phase 11 — 2026-11-23
+
+Status: the report notes are `docs/mission17/REPORT.md`. `execution_enabled` stays false. The report was not sent.
+
+- One report cites the stored operational rows. Delivery is `not_sent`. The recipient stays empty. A second call returns the same row.
+- `tests/test_mission17_report.py` passed and rolled the rows back. `btis_test` is revision `0046_operational_reports`. Production was not migrated.
+
+## Mission 17 — Phase 10 — 2026-11-23
+
+Status: the page notes are `docs/mission17/PAGE.md`. `execution_enabled` stays false. POST `/btbs` stays 405.
+
+- An empty Operations section says `No stored operations.` A stored section shows the review, the failed renewal, the insufficient health reading, the blocked research record, the uncompared champion, the refused promotion, the unavailable rollback, and the unmeasured latency.
+- `tests/test_mission17_page.py` passed and rolled the rows back. The research server was restarted. Unsigned `GET /btbs` returns 303 to sign-in. Production was not migrated.
+
+## Mission 17 — Phase 09 — 2026-11-23
+
+Status: the reliability notes are `docs/mission17/RELIABILITY.md`. `execution_enabled` stays false. Job 109 was not restarted.
+
+- The reading stores an analytics lag of 2,904 blocks and archive job 109 paused at cursor 9,543,714. Recovery time is `NOT_EVALUATED`. Latency is `not measured`.
+- `tests/test_mission17_reliability.py` passed and rolled the row back. `btis_test` is revision `0045_reliability_readings`. Production was not migrated.
+
+## Mission 17 — Phase 08 — 2026-11-23
+
+Status: the rollback notes are `docs/mission17/ROLLBACK.md`. `execution_enabled` stays false. Nothing was restored.
+
+- Rollback is `unavailable`. Paper accounts and approved reviews are 0. No strategy became `VALIDATED`. A second call returns the same row.
+- `tests/test_mission17_rollback.py` passed and rolled the row back. `btis_test` is revision `0044_operational_rollbacks`. Production was not migrated.
+
+## Mission 17 — Phase 07 — 2026-11-23
+
+Status: the promotion notes are `docs/mission17/PROMOTION.md`. `execution_enabled` stays false. No account was opened.
+
+- The request is `refused`. `btbs.governance_versions` is absent. Approved reviews are 0. Reactivation still raises `approval`. The twelve strategies stay `RESEARCH`.
+- `tests/test_mission17_promotion.py` passed and rolled the row back. `btis_test` is revision `0043_promotion_requests`. Production was not migrated.
+
+## Mission 17 — Phase 06 — 2026-11-23
+
+Status: the comparison notes are `docs/mission17/COMPARISON.md`. `execution_enabled` stays false. No capital was posted.
+
+- The comparison is `not_compared`. Paper accounts, approved reviews, and paper-active lifecycles are 0. A higher historical return is not a recommendation. The twelve strategies stay `RESEARCH`.
+- `tests/test_mission17_comparison.py` passed and rolled the row back. `btis_test` is revision `0042_champion_comparisons`. Production was not migrated.
+
+## Mission 17 — Phase 05 — 2026-11-23
+
+Status: the research notes are `docs/mission17/IMPROVEMENT.md`. `execution_enabled` stays false. The holdout was not searched.
+
+- The record is `blocked`. Accepted datasets, test P&L rows, fee rates, and approving decisions are 0. `cross_subnet` stays false. A second call returns the same row.
+- `tests/test_mission17_improvement.py` passed and rolled the row back. `btis_test` is revision `0041_research_improvements`. Production was not migrated.
+
+## Mission 17 — Phase 04 — 2026-11-23
+
+Status: the health notes are `docs/mission17/HEALTH.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- The empty journal is `INSUFFICIENT_DATA`. Closed trades are 0, below the floor of 2. Performance fields stay empty. CUSUM stays empty. A second call returns the same row.
+- `tests/test_mission17_health.py` passed and rolled the row back. `btis_test` is revision `0040_strategy_health`. Production was not migrated.
+
+## Mission 17 — Phase 03 — 2026-11-23
+
+Status: the renewal notes are `docs/mission17/RENEWAL.md`. `execution_enabled` stays false. No certification was renewed into a pass.
+
+- Renewal is `FAIL`. The empty expiry stays empty. The stored code hash `0` is `unverifiable`. A second call returns the same row. The twelve strategies stay `RESEARCH`.
+- `tests/test_mission17_renewal.py` passed and rolled the rows back. `btis_test` is revision `0039_certification_renewals`. Production was not migrated.
+
+## Mission 17 — Phase 02 — 2026-11-23
+
+Status: the review notes are `docs/mission17/REVIEW.md`. `execution_enabled` stays false. No strategy was changed.
+
+- One review records BTAS `BLOCKED` and an analytics lag of 2,904 blocks. The schedule and the recipient stay empty. A second call returns the same row. The twelve strategies stay `RESEARCH`.
+- `tests/test_mission17_review.py` passed and rolled the row back. `btis_test` is revision `0038_operational_reviews`. Production was not migrated.
+
+## Mission 17 — Phase 01 — 2026-11-23
+
+Status: the audit is `docs/mission17/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` has 10,923 blocks and one gap of 5,637 blocks. Job 109 is paused at cursor 9,543,714. Certification rows, paper accounts, approvals, and governance versions are empty. Recomputing the Mission 16 decision is `FAIL`.
+- The proposed phases record an operational review, a refused renewal, an empty health reading, and an unsent report. They do not invent an approver, a service objective, or a pass. Production was not migrated.
+
 ## Mission 16 — Phase 12 — 2026-11-23
 
 Status: complete. The decision notes are `docs/mission16/DECISION.md`. `execution_enabled` stays false. Controlled paper trading is `FAIL`.

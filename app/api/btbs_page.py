@@ -44,6 +44,7 @@ from app.api.btbs_read import (
     open_incidents,
     certification_requirements,
     certification_results,
+    operations,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -151,6 +152,7 @@ def render_btbs(
     parts.append(_portfolio(session))
     parts.append(_monitor(session))
     parts.append(_certification(session))
+    parts.append(_operations(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -506,6 +508,20 @@ def _certification(session: Session) -> str:
             ],
         ),
         "Stored certification rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _operations(session: Session) -> str:
+    rows = operations(session)
+    if not rows:
+        return section("Operations", '<p class="muted">No stored operations.</p>')
+    return section(
+        "Operations",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored operational rows. A missing measurement stays empty. This page does not change a strategy.",
     )
 
 

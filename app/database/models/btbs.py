@@ -919,3 +919,269 @@ class CertificationResult(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class OperationalReview(ResearchTables):
+    """One operational review. A schedule and a recipient stay empty, and no strategy is changed."""
+
+    __tablename__ = "operational_reviews"
+    __table_args__ = (
+        CheckConstraint("schedule IS NULL AND recipient IS NULL", name="no_schedule"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_operational_reviews_version"),
+        nonnegative("lag_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    btas_status: Mapped[str] = mapped_column(Text)
+    lag_blocks: Mapped[int] = mapped_column(BigInteger)
+    live_block: Mapped[int] = mapped_column(BigInteger)
+    analytics_block: Mapped[int] = mapped_column(BigInteger)
+    schedule: Mapped[str | None] = mapped_column(Text)
+    recipient: Mapped[str | None] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class CertificationRenewal(ResearchTables):
+    """One renewal reading. An empty expiry is not a pass."""
+
+    __tablename__ = "certification_renewals"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="renewal_failed"),
+        CheckConstraint("expires_at IS NULL", name="no_expiry_pass"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_certification_renewals_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    code_hash_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    operator: Mapped[str] = mapped_column(Text)
+    renewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StrategyHealth(ResearchTables):
+    """One health reading from an empty journal. A stored simulation loss is not drift."""
+
+    __tablename__ = "strategy_health"
+    __table_args__ = (
+        CheckConstraint("status = 'INSUFFICIENT_DATA'", name="health_insufficient"),
+        CheckConstraint("closed_trades = 0 AND min_closed_trades = 2", name="below_closed_trade_floor"),
+        CheckConstraint(
+            "net_pnl_tao_rao IS NULL AND max_drawdown_tao_rao IS NULL AND volatility IS NULL "
+            "AND sharpe IS NULL AND sortino IS NULL AND fees_tao_rao IS NULL AND turnover IS NULL",
+            name="performance_empty",
+        ),
+        CheckConstraint("copied_run_id IS NULL AND cusum IS NULL", name="no_copied_loss"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_strategy_health_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    closed_trades: Mapped[int] = mapped_column(BigInteger)
+    min_closed_trades: Mapped[int] = mapped_column(BigInteger)
+    journal_entries: Mapped[int] = mapped_column(BigInteger)
+    net_pnl_tao_rao: Mapped[int | None] = mapped_column(BigInteger)
+    max_drawdown_tao_rao: Mapped[int | None] = mapped_column(BigInteger)
+    volatility: Mapped[Decimal | None] = mapped_column(RATIO)
+    sharpe: Mapped[Decimal | None] = mapped_column(RATIO)
+    sortino: Mapped[Decimal | None] = mapped_column(RATIO)
+    fees_tao_rao: Mapped[int | None] = mapped_column(BigInteger)
+    turnover: Mapped[Decimal | None] = mapped_column(RATIO)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    cusum: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchImprovement(ResearchTables):
+    """One blocked research record. The holdout is not searched."""
+
+    __tablename__ = "research_improvements"
+    __table_args__ = (
+        CheckConstraint("status = 'blocked'", name="improvement_blocked"),
+        CheckConstraint("cross_subnet = false AND holdout_searched = false", name="holdout_not_searched"),
+        CheckConstraint("test_pnl_rao IS NULL", name="no_test_pnl"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_improvements_version"),
+        nonnegative("accepted_datasets"),
+        nonnegative("test_pnl_rows"),
+        nonnegative("fee_rates"),
+        nonnegative("approving_decisions"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    accepted_datasets: Mapped[int] = mapped_column(BigInteger)
+    test_pnl_rows: Mapped[int] = mapped_column(BigInteger)
+    test_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    fee_rates: Mapped[int] = mapped_column(BigInteger)
+    approving_decisions: Mapped[int] = mapped_column(BigInteger)
+    cross_subnet: Mapped[bool] = mapped_column(Boolean)
+    holdout_searched: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ChampionComparison(ResearchTables):
+    """One comparison with no champion. No capital is posted."""
+
+    __tablename__ = "champion_comparisons"
+    __table_args__ = (
+        CheckConstraint("state = 'not_compared'", name="comparison_not_made"),
+        CheckConstraint("posted_rao IS NULL AND recommendation IS NULL", name="no_capital_posted"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_champion_comparisons_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("approved_reviews"),
+        nonnegative("paper_active"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    approved_reviews: Mapped[int] = mapped_column(BigInteger)
+    paper_active: Mapped[int] = mapped_column(BigInteger)
+    posted_rao: Mapped[int | None] = mapped_column(BigInteger)
+    recommendation: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    compared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PromotionRequest(ResearchTables):
+    """One refused promotion. Governance is not granted by this row."""
+
+    __tablename__ = "promotion_requests"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="promotion_refused"),
+        CheckConstraint("paper_account_id IS NULL", name="no_account_opened"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_promotion_requests_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("approved_reviews"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    approved_reviews: Mapped[int] = mapped_column(BigInteger)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class OperationalRollback(ResearchTables):
+    """One unavailable rollback. Nothing is restored."""
+
+    __tablename__ = "operational_rollbacks"
+    __table_args__ = (
+        CheckConstraint("state = 'unavailable'", name="rollback_unavailable"),
+        CheckConstraint("restored_approval_id IS NULL AND restored_status IS NULL", name="nothing_restored"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_operational_rollbacks_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("approved_reviews"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    approved_reviews: Mapped[int] = mapped_column(BigInteger)
+    restored_approval_id: Mapped[int | None] = mapped_column(BigInteger)
+    restored_status: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ReliabilityReading(ResearchTables):
+    """Stored lag and the paused archive job. Latency stays unmeasured."""
+
+    __tablename__ = "reliability_readings"
+    __table_args__ = (
+        CheckConstraint("recovery_time = 'NOT_EVALUATED'", name="recovery_unevaluated"),
+        CheckConstraint("latency_evidence = 'not measured'", name="latency_unmeasured"),
+        CheckConstraint("target_ms IS NULL", name="no_invented_target"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_reliability_readings_version"),
+        nonnegative("lag_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    lag_blocks: Mapped[int] = mapped_column(BigInteger)
+    live_block: Mapped[int] = mapped_column(BigInteger)
+    analytics_block: Mapped[int] = mapped_column(BigInteger)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    recovery_time: Mapped[str] = mapped_column(Text)
+    latency_evidence: Mapped[str] = mapped_column(Text)
+    target_ms: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class OperationalReport(ResearchTables):
+    """One stored report. Delivery is not claimed."""
+
+    __tablename__ = "operational_reports"
+    __table_args__ = (
+        CheckConstraint("delivery = 'not_sent'", name="report_not_sent"),
+        CheckConstraint("recipient IS NULL", name="no_recipient"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_operational_reports_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    delivery: Mapped[str] = mapped_column(Text)
+    recipient: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

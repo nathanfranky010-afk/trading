@@ -40,6 +40,14 @@ from app.database.models.btbs import (
     MonitoringQuality,
     CertificationRequirement,
     CertificationResult,
+    OperationalReview,
+    CertificationRenewal,
+    StrategyHealth,
+    ResearchImprovement,
+    ChampionComparison,
+    PromotionRequest,
+    OperationalRollback,
+    ReliabilityReading,
 )
 
 
@@ -251,6 +259,28 @@ def certification_requirements(session: Session) -> list[CertificationRequiremen
 
 def certification_results(session: Session) -> list[CertificationResult]:
     return list(session.scalars(select(CertificationResult).order_by(CertificationResult.id)).all())
+
+
+def operations(session: Session) -> list[tuple[str, str, str]]:
+    """Stored operational rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(OperationalReview).order_by(OperationalReview.id)):
+        rows.append(("review", row.btas_status, f"lag {row.lag_blocks}"))
+    for row in session.scalars(select(CertificationRenewal).order_by(CertificationRenewal.id)):
+        rows.append(("renewal", row.state, row.evidence))
+    for row in session.scalars(select(StrategyHealth).order_by(StrategyHealth.id)):
+        rows.append(("health", row.status, row.evidence))
+    for row in session.scalars(select(ResearchImprovement).order_by(ResearchImprovement.id)):
+        rows.append(("improvement", row.status, row.evidence))
+    for row in session.scalars(select(ChampionComparison).order_by(ChampionComparison.id)):
+        rows.append(("comparison", row.state, row.evidence))
+    for row in session.scalars(select(PromotionRequest).order_by(PromotionRequest.id)):
+        rows.append(("promotion", row.state, row.evidence))
+    for row in session.scalars(select(OperationalRollback).order_by(OperationalRollback.id)):
+        rows.append(("rollback", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityReading).order_by(ReliabilityReading.id)):
+        rows.append(("reliability", row.recovery_time, row.evidence))
+    return rows
 
 
 def trials(session: Session, run_id: int) -> list[BacktestOptimizationTrial]:
