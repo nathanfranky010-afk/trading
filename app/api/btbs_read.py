@@ -200,6 +200,17 @@ from app.database.models.btbs import (
     DataReconciliation,
     DataSubnetCheck,
     DataTemporalCheck,
+    SimulationBacktest,
+    SimulationCapacity,
+    SimulationCertification,
+    SimulationContract,
+    SimulationFee,
+    SimulationImpact,
+    SimulationLatency,
+    SimulationPaper,
+    SimulationReplay,
+    SimulationRobustness,
+    SimulationSwap,
 )
 
 
@@ -820,6 +831,34 @@ def historical_data(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("certification", row.state, row.evidence))
     for row in session.scalars(select(DataInvalidation).order_by(DataInvalidation.id)):
         rows.append(("invalidation", row.state, row.evidence))
+    return rows
+
+
+def execution_simulation(session: Session) -> list[tuple[str, str, str]]:
+    """Stored execution-simulation rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(SimulationContract).order_by(SimulationContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(SimulationSwap).order_by(SimulationSwap.id)):
+        rows.append(("swap", row.state, row.evidence))
+    for row in session.scalars(select(SimulationImpact).order_by(SimulationImpact.id)):
+        rows.append(("impact", row.state, row.evidence))
+    for row in session.scalars(select(SimulationFee).order_by(SimulationFee.id)):
+        rows.append(("fee", row.state, row.evidence))
+    for row in session.scalars(select(SimulationLatency).order_by(SimulationLatency.id)):
+        rows.append(("latency", row.state, row.evidence))
+    for row in session.scalars(select(SimulationReplay).order_by(SimulationReplay.id)):
+        rows.append(("replay", row.state, row.evidence))
+    for row in session.scalars(select(SimulationBacktest).order_by(SimulationBacktest.id)):
+        rows.append(("backtest", row.state, row.evidence))
+    for row in session.scalars(select(SimulationPaper).order_by(SimulationPaper.id)):
+        rows.append(("paper", row.state, row.evidence))
+    for row in session.scalars(select(SimulationRobustness).order_by(SimulationRobustness.id)):
+        rows.append(("robustness", row.state, row.evidence))
+    for row in session.scalars(select(SimulationCapacity).order_by(SimulationCapacity.id)):
+        rows.append(("capacity", row.state, row.evidence))
+    for row in session.scalars(select(SimulationCertification).order_by(SimulationCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
     return rows
 
 

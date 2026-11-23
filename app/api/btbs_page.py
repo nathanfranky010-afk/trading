@@ -59,6 +59,7 @@ from app.api.btbs_read import (
     performance,
     release_engineering,
     historical_data,
+    execution_simulation,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -181,6 +182,7 @@ def render_btbs(
     parts.append(_performance(session))
     parts.append(_release_engineering(session))
     parts.append(_historical_data(session))
+    parts.append(_execution_simulation(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -592,6 +594,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _execution_simulation(session: Session) -> str:
+    rows = execution_simulation(session)
+    if not rows:
+        return section("Execution simulation", '<p class="muted">No stored execution simulation.</p>')
+    return section(
+        "Execution simulation",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored execution-simulation rows. A missing quote stays empty. This page does not certify a strategy.",
     )
 
 

@@ -58,6 +58,6 @@ def test_validation_is_not_evaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.paper_release_validations")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_entries")).scalar_one() == 0
             assert connection.execute(text("SELECT net_pnl_rao FROM btbs.backtest_runs WHERE id = 82")).scalar_one() == -19_248_739
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0215_data_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0228_simulation_assurance"
     finally:
         engine.dispose()

@@ -58,6 +58,6 @@ def test_policy_promotion_stays_refused() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.portfolio_policy_requests")).scalar_one() == 0
             assert connection.execute(text("SELECT to_regclass('btbs.governance_versions')")).scalar_one() is None
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0215_data_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0228_simulation_assurance"
     finally:
         engine.dispose()

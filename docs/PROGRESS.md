@@ -1,5 +1,117 @@
 # Progress
 
+## Mission 32 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission32/ACCEPTANCE.md`. The assurance notes are `docs/mission32/ASSURANCE.md`. `execution_enabled` stays false. No strategy is certified.
+
+- Assurance is `not_authorized`. Certified stays false. This reading does not authorize live trading.
+- 28 tests passed and rolled back. Execution-simulation rows, paper accounts, and risk decisions are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0228_simulation_assurance`. Liquidity estimates stay 6. Quarantined issues stay 2,459. Job 109 stays paused at cursor 9,544,050.
+- The recorder is `app/backtesting/execution_simulation.py`. The existing quote fill and sample reshuffle were not overwritten.
+- Mission 33 is not started.
+
+## Mission 32 — Phase 14 — 2026-11-23
+
+Status: the stress notes are `docs/mission32/STRESS.md`. `execution_enabled` stays false. A clear scan is not an execution stress test.
+
+- Execution stress is `not_run`. No quote was changed.
+- `tests/test_mission32_stress.py` passed and rolled the row back. `btis_test` reached revision `0227_simulation_stress`.
+
+## Mission 32 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission32/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Execution simulation section. An empty section says `No stored execution simulation.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission32_page.py` passed and rolled the rows back.
+
+## Mission 32 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission32/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify a strategy.
+
+- Model certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission32_certification.py` passed and rolled the row back. `btis_test` reached revision `0226_simulation_certifications`.
+
+## Mission 32 — Phase 11 — 2026-11-23
+
+Status: the capacity notes are `docs/mission32/CAPACITY.md`. `execution_enabled` stays false. Risk was not overridden.
+
+- Capacity is `not_authorized`. Risk policies and decisions stay 0.
+- `tests/test_mission32_capacity.py` passed and rolled the row back. `btis_test` reached revision `0225_simulation_capacity`.
+
+## Mission 32 — Phase 10 — 2026-11-23
+
+Status: the robustness notes are `docs/mission32/ROBUSTNESS.md`. `execution_enabled` stays false. No reshuffle was run.
+
+- Robustness is `NOT_EVALUATED`. Regime rows stay 0.
+- `tests/test_mission32_robustness.py` passed and rolled the row back. `btis_test` reached revision `0224_simulation_robustness`.
+
+## Mission 32 — Phase 09 — 2026-11-23
+
+Status: the paper notes are `docs/mission32/PAPER.md`. `execution_enabled` stays false. No account was opened.
+
+- Paper consistency is `not_authorized`. Paper accounts, orders, and fills stay 0.
+- `tests/test_mission32_paper.py` passed and rolled the row back. `btis_test` reached revision `0223_simulation_paper`.
+
+## Mission 32 — Phase 08 — 2026-11-23
+
+Status: the backtest notes are `docs/mission32/BACKTEST.md`. `execution_enabled` stays false. The stored runs were not rerun.
+
+- Backtest execution is `NOT_EVALUATED`. Completed runs stay 2, and neither claims performance.
+- `tests/test_mission32_backtest.py` passed and rolled the row back. `btis_test` reached revision `0222_simulation_backtests`.
+
+## Mission 32 — Phase 07 — 2026-11-23
+
+Status: the replay notes are `docs/mission32/REPLAY.md`. `execution_enabled` stays false. No replay was executed.
+
+- Replay is `FAIL`. The measured gap is 5,301 blocks after 9,544,049. The dataset stays uncertified.
+- `tests/test_mission32_replay.py` passed and rolled the row back. `btis_test` reached revision `0221_simulation_replays`.
+
+## Mission 32 — Phase 06 — 2026-11-23
+
+Status: the latency notes are `docs/mission32/LATENCY.md`. `execution_enabled` stays false. Inclusion stays unmeasured.
+
+- Latency is `NOT_EVALUATED`. Seed stays empty.
+- `tests/test_mission32_latency.py` passed and rolled the row back. `btis_test` reached revision `0220_simulation_latencies`.
+
+## Mission 32 — Phase 05 — 2026-11-23
+
+Status: the fee notes are `docs/mission32/FEE.md`. `execution_enabled` stays false. No fee was invented.
+
+- Fees are `FAIL`. The observed fee rate is 33. Quarantined fee-identity issues stay 2,203.
+- `tests/test_mission32_fee.py` passed and rolled the row back. `btis_test` reached revision `0219_simulation_fees`.
+
+## Mission 32 — Phase 04 — 2026-11-23
+
+Status: the impact notes are `docs/mission32/IMPACT.md`. `execution_enabled` stays false. A stored zero is not an impact.
+
+- Impact is `FAIL`. Zero impacts stay 5 and null impacts stay 1.
+- `tests/test_mission32_impact.py` passed and rolled the row back. `btis_test` reached revision `0218_simulation_impacts`.
+
+## Mission 32 — Phase 03 — 2026-11-23
+
+Status: the swap notes are `docs/mission32/SWAP.md`. `execution_enabled` stays false. The local curve was not executed.
+
+- The swap reading is `NOT_EVALUATED`. Stored quotes stay 6 across 3 blocks.
+- `tests/test_mission32_swap.py` passed and rolled the row back. `btis_test` reached revision `0217_simulation_swaps`.
+
+## Mission 32 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission32/CONTRACT.md`. `execution_enabled` stays false. No model was stored.
+
+- The execution contract is `uncontracted`. Fingerprint and seed stay empty.
+- `tests/test_mission32_contract.py` passed and rolled the row back. `btis_test` reached revision `0216_simulation_contracts`.
+
+## Mission 32 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission32/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. The dataset is not certified, and no swap was simulated.
+
+- Six stored quotes cover three blocks. Five impacts are 0 and one is NULL. A stored 0 is not an impact.
+- Every pool snapshot stores fee rate 33, and 2,203 fee-identity issues stay quarantined. Latency stays unmeasured.
+- The measured gap is 5,301 blocks after 9,544,049. Job 109 stays paused. Paper accounts and risk decisions stay 0.
+- The proposed recorder is `app/backtesting/execution_simulation.py`, revisions `0216_simulation_contracts` through `0228_simulation_assurance`. Implementation waits for approval.
+- Mission 33 is not started.
+
 ## Mission 31 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission31/ACCEPTANCE.md`. The assurance notes are `docs/mission31/ASSURANCE.md`. `execution_enabled` stays false. The dataset is not certified.

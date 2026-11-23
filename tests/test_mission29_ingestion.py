@@ -56,6 +56,6 @@ def test_ingestion_capacity_stays_failed() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.performance_ingestion")).scalar_one() == 0
             job = connection.execute(text("SELECT status, cursor FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.status == "paused" and job.cursor == "9544050"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0215_data_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0228_simulation_assurance"
     finally:
         engine.dispose()
