@@ -58,6 +58,6 @@ def test_release_evidence_is_ineligible() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.paper_release_evidence")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_datasets")).scalar_one() == 0
             assert connection.execute(text("SELECT net_pnl_rao FROM btbs.backtest_runs WHERE id = 82")).scalar_one() == -19_248_739
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0164_recovery_security"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0176_security_assurance"
     finally:
         engine.dispose()

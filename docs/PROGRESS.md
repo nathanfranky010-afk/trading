@@ -1,5 +1,112 @@
 # Progress
 
+## Mission 28 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission28/ACCEPTANCE.md`. `execution_enabled` stays false. Live trading is not authorized.
+
+- 27 tests passed and rolled back. Security rows and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0176_security_assurance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+- Mission 29 is not started.
+
+## Mission 28 — Phase 14 — 2026-11-23
+
+Status: the assurance notes are `docs/mission28/ASSURANCE.md`. `execution_enabled` stays false. This reading does not authorize live trading.
+
+- Assurance is `not_authorized`. The scope is the research database. Certified stays false.
+- `tests/test_mission28_assurance.py` passed and rolled the row back. `btis_test` reached revision `0176_security_assurance`.
+
+## Mission 28 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission28/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Security assurance section. An empty section says `No stored security assurance.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission28_page.py` passed and rolled the rows back.
+
+## Mission 28 — Phase 12 — 2026-11-23
+
+Status: the testing notes are `docs/mission28/TESTING.md`. `execution_enabled` stays false. A clear scan is not a completed adversarial test.
+
+- Adversarial testing is `not_run`. No injection was sent.
+- `tests/test_mission28_testing.py` passed and rolled the row back. `btis_test` reached revision `0175_security_tests`.
+
+## Mission 28 — Phase 11 — 2026-11-23
+
+Status: the monitoring notes are `docs/mission28/MONITORING.md`. `execution_enabled` stays false. Missing incidents stay empty.
+
+- Security monitoring is `unknown`. Severity stays empty.
+- `tests/test_mission28_monitoring.py` passed and rolled the row back. `btis_test` reached revision `0174_security_monitoring`.
+
+## Mission 28 — Phase 10 — 2026-11-23
+
+Status: the control notes are `docs/mission28/CONTROL.md`. `execution_enabled` stays false. No account was opened.
+
+- Control is `not_authorized`. `reactivate` still raises `approval`.
+- `tests/test_mission28_control.py` passed and rolled the row back. `btis_test` reached revision `0173_security_controls`.
+
+## Mission 28 — Phase 09 — 2026-11-23
+
+Status: the RPC notes are `docs/mission28/RPC.md`. `execution_enabled` stays false. The measured gap stays visible.
+
+- RPC trust is `FAIL`. Genesis was not checked. Job 109 stays paused.
+- `tests/test_mission28_rpc.py` passed and rolled the row back. `btis_test` reached revision `0172_security_rpc`.
+
+## Mission 28 — Phase 08 — 2026-11-23
+
+Status: the data notes are `docs/mission28/DATA.md`. `execution_enabled` stays false. The writer grant was recorded and not changed.
+
+- Data security is `NOT_EVALUATED`. Object authorization and tamper evidence stay absent.
+- `tests/test_mission28_data.py` passed and rolled the row back. `btis_test` reached revision `0171_security_data`.
+
+## Mission 28 — Phase 07 — 2026-11-23
+
+Status: the agent notes are `docs/mission28/AGENT.md`. `execution_enabled` stays false. Untrusted text grants no tool.
+
+- Agent security is `refused`. Agent contracts stay 0.
+- `tests/test_mission28_agent.py` passed and rolled the row back. `btis_test` reached revision `0170_security_agents`.
+
+## Mission 28 — Phase 06 — 2026-11-23
+
+Status: the supply notes are `docs/mission28/SUPPLY.md`. `execution_enabled` stays false. A pin is not a scan.
+
+- Supply chain is `NOT_EVALUATED`. The lockfile, the SBOM, and the vulnerability count stay empty.
+- `tests/test_mission28_supply.py` passed and rolled the row back. `btis_test` reached revision `0169_security_supply`.
+
+## Mission 28 — Phase 05 — 2026-11-23
+
+Status: the secret notes are `docs/mission28/SECRETS.md`. `execution_enabled` stays false. No secret value is stored.
+
+- Secrets are `unverified`. YAML rejection and log redaction are present.
+- `tests/test_mission28_secrets.py` passed and rolled the row back. `btis_test` reached revision `0168_security_secrets`.
+
+## Mission 28 — Phase 04 — 2026-11-23
+
+Status: the isolation notes are `docs/mission28/ISOLATION.md`. `execution_enabled` stays false. Schema names are not a network policy.
+
+- Isolation is `NOT_EVALUATED`. Execution was not granted.
+- `tests/test_mission28_isolation.py` passed and rolled the row back. `btis_test` reached revision `0167_security_isolation`.
+
+## Mission 28 — Phase 03 — 2026-11-23
+
+Status: the identity notes are `docs/mission28/IDENTITY.md`. `execution_enabled` stays false. No tool was granted.
+
+- Identity is `not_authorized`. Workload identities stay 0. Permission expiry stays empty.
+- `tests/test_mission28_identity.py` passed and rolled the row back. `btis_test` reached revision `0166_security_identities`.
+
+## Mission 28 — Phase 02 — 2026-11-23
+
+Status: the threat notes are `docs/mission28/THREAT.md`. `execution_enabled` stays false. Likelihood and impact stay empty.
+
+- The threat inventory is `NOT_EVALUATED`. Paper accounts stay 0.
+- `tests/test_mission28_threat.py` passed and rolled the row back. `btis_test` reached revision `0165_security_threats`.
+
+## Mission 28 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission28/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- One admin exists. Workload identities are 0. `btis_writer` can modify `auth.users`. The signing scan does not cover `app/backtesting` or `app/api`. No lockfile or SBOM is stored.
+- `btis_test` is revision `0164_recovery_security`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Certification, agent, recovery, and incident rows are 0. Production was not migrated.
+
 ## Mission 27 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission27/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

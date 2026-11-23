@@ -72,6 +72,6 @@ def test_the_stored_gap_fails_continuity() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0164_recovery_security"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0176_security_assurance"
     finally:
         engine.dispose()

@@ -56,6 +56,6 @@ def test_paper_observability_stays_unevaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.telemetry_paper")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_fills")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btes.execution_orders")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0164_recovery_security"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0176_security_assurance"
     finally:
         engine.dispose()

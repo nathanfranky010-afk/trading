@@ -55,6 +55,7 @@ from app.api.btbs_read import (
     quality,
     observability,
     disaster,
+    security_assurance,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -173,6 +174,7 @@ def render_btbs(
     parts.append(_quality(session))
     parts.append(_observability(session))
     parts.append(_disaster(session))
+    parts.append(_security(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -584,6 +586,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _security(session: Session) -> str:
+    rows = security_assurance(session)
+    if not rows:
+        return section("Security assurance", '<p class="muted">No stored security assurance.</p>')
+    return section(
+        "Security assurance",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored security-assurance rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 

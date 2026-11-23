@@ -156,6 +156,17 @@ from app.database.models.btbs import (
     RecoveryRequirement,
     RecoveryResearch,
     RecoveryVerification,
+    SecurityAgent,
+    SecurityControl,
+    SecurityData,
+    SecurityIdentity,
+    SecurityIsolation,
+    SecurityMonitoring,
+    SecurityRpc,
+    SecuritySecret,
+    SecuritySupply,
+    SecurityTest,
+    SecurityThreat,
 )
 
 
@@ -664,6 +675,34 @@ def disaster(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("continuity", row.state, row.evidence))
     for row in session.scalars(select(RecoveryObservation).order_by(RecoveryObservation.id)):
         rows.append(("observability", row.state, row.evidence))
+    return rows
+
+
+def security_assurance(session: Session) -> list[tuple[str, str, str]]:
+    """Stored security-assurance rows through the adversarial reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(SecurityThreat).order_by(SecurityThreat.id)):
+        rows.append(("threat", row.state, row.evidence))
+    for row in session.scalars(select(SecurityIdentity).order_by(SecurityIdentity.id)):
+        rows.append(("identity", row.state, row.evidence))
+    for row in session.scalars(select(SecurityIsolation).order_by(SecurityIsolation.id)):
+        rows.append(("isolation", row.state, row.evidence))
+    for row in session.scalars(select(SecuritySecret).order_by(SecuritySecret.id)):
+        rows.append(("secrets", row.state, row.evidence))
+    for row in session.scalars(select(SecuritySupply).order_by(SecuritySupply.id)):
+        rows.append(("supply", row.state, row.evidence))
+    for row in session.scalars(select(SecurityAgent).order_by(SecurityAgent.id)):
+        rows.append(("agent", row.state, row.evidence))
+    for row in session.scalars(select(SecurityData).order_by(SecurityData.id)):
+        rows.append(("data", row.state, row.evidence))
+    for row in session.scalars(select(SecurityRpc).order_by(SecurityRpc.id)):
+        rows.append(("rpc", row.state, row.evidence))
+    for row in session.scalars(select(SecurityControl).order_by(SecurityControl.id)):
+        rows.append(("control", row.state, row.evidence))
+    for row in session.scalars(select(SecurityMonitoring).order_by(SecurityMonitoring.id)):
+        rows.append(("monitoring", row.state, row.evidence))
+    for row in session.scalars(select(SecurityTest).order_by(SecurityTest.id)):
+        rows.append(("testing", row.state, row.evidence))
     return rows
 
 
