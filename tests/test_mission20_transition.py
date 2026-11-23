@@ -53,6 +53,6 @@ def test_transitions_are_not_observed() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.regime_transitions")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0092_research_recoveries"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
     finally:
         engine.dispose()

@@ -2610,3 +2610,397 @@ class ResearchRecovery(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperRelease(ResearchTables):
+    """One rejected paper release. No package is built and capital stays empty."""
+
+    __tablename__ = "paper_releases"
+    __table_args__ = (
+        CheckConstraint("state = 'REJECTED'", name="release_rejected"),
+        CheckConstraint(
+            "packaged = false AND source_revision IS NULL AND code_hash_status = 'unverifiable'",
+            name="package_absent",
+        ),
+        CheckConstraint("campaign_rows = 0 AND governance_present = false", name="release_unauthorized"),
+        CheckConstraint("virtual_capital_rao IS NULL AND exposure_rao IS NULL", name="capital_unset"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_releases_version"),
+        nonnegative("campaign_rows"),
+        nonnegative("version_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    packaged: Mapped[bool] = mapped_column(Boolean)
+    source_revision: Mapped[str | None] = mapped_column(Text)
+    code_hash_status: Mapped[str] = mapped_column(Text)
+    version_rows: Mapped[int] = mapped_column(BigInteger)
+    campaign_rows: Mapped[int] = mapped_column(BigInteger)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    virtual_capital_rao: Mapped[int | None] = mapped_column(BigInteger)
+    exposure_rao: Mapped[int | None] = mapped_column(BigInteger)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseEvidence(ResearchTables):
+    """One ineligible release-evidence reading. Run 82 is not copied."""
+
+    __tablename__ = "paper_release_evidence"
+    __table_args__ = (
+        CheckConstraint("state = 'ineligible'", name="evidence_ineligible"),
+        CheckConstraint(
+            "accepted_datasets = 0 AND holdout_searched = false AND cross_subnet = false",
+            name="holdout_untouched",
+        ),
+        CheckConstraint("significance IS NULL AND copied_run_id IS NULL AND test_pnl_rao IS NULL", name="no_copied_run"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_evidence_version"),
+        nonnegative("accepted_datasets"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    accepted_datasets: Mapped[int] = mapped_column(BigInteger)
+    holdout_searched: Mapped[bool] = mapped_column(Boolean)
+    cross_subnet: Mapped[bool] = mapped_column(Boolean)
+    significance: Mapped[Decimal | None] = mapped_column(RATIO)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    test_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseApproval(ResearchTables):
+    """One refused release approval. Research does not approve its own release."""
+
+    __tablename__ = "paper_release_approvals"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="approval_refused"),
+        CheckConstraint("governance_present = false AND activated = false AND approving_decisions = 0", name="not_activated"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_approvals_version"),
+        nonnegative("approving_decisions"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    activated: Mapped[bool] = mapped_column(Boolean)
+    approving_decisions: Mapped[int] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleasePreflight(ResearchTables):
+    """One failed preflight. No worker is started."""
+
+    __tablename__ = "paper_release_preflights"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="preflight_fail"),
+        CheckConstraint("runtime_reaches_493 = false AND worker_started = false", name="preflight_closed"),
+        CheckConstraint("code_hash_status = 'unverifiable'", name="hash_unverifiable"),
+        CheckConstraint("job_status = 'paused'", name="archive_paused"),
+        CheckConstraint("gap_blocks > 0 AND lag_blocks > 0", name="gaps_present"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_preflights_version"),
+        nonnegative("gap_blocks"),
+        nonnegative("gap_after_block"),
+        nonnegative("lag_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    runtime_reaches_493: Mapped[bool] = mapped_column(Boolean)
+    lag_blocks: Mapped[int] = mapped_column(BigInteger)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    code_hash_status: Mapped[str] = mapped_column(Text)
+    worker_started: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseShadow(ResearchTables):
+    """One unopened shadow deployment. No account is opened."""
+
+    __tablename__ = "paper_release_shadows"
+    __table_args__ = (
+        CheckConstraint("state = 'not_opened'", name="shadow_not_opened"),
+        CheckConstraint(
+            "paper_accounts = 0 AND journal_entries = 0 AND paper_account_id IS NULL AND active_changed = false AND virtual_capital_rao IS NULL",
+            name="book_unchanged",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_shadows_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("journal_entries"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    journal_entries: Mapped[int] = mapped_column(BigInteger)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    active_changed: Mapped[bool] = mapped_column(Boolean)
+    virtual_capital_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseCanary(ResearchTables):
+    """One refused canary. Capital stays empty and no account is opened."""
+
+    __tablename__ = "paper_release_canaries"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="canary_refused"),
+        CheckConstraint(
+            "canary_approved = false AND activated = false AND governance_present = false",
+            name="canary_not_approved",
+        ),
+        CheckConstraint(
+            "virtual_capital_rao IS NULL AND exposure_rao IS NULL AND paper_account_id IS NULL",
+            name="canary_unset",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_canaries_version"),
+        nonnegative("paper_accounts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    canary_approved: Mapped[bool] = mapped_column(Boolean)
+    activated: Mapped[bool] = mapped_column(Boolean)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    virtual_capital_rao: Mapped[int | None] = mapped_column(BigInteger)
+    exposure_rao: Mapped[int | None] = mapped_column(BigInteger)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseActivation(ResearchTables):
+    """One refused activation. The release stays rejected and no account is opened."""
+
+    __tablename__ = "paper_release_activations"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="activation_refused"),
+        CheckConstraint(
+            "release_state = 'REJECTED' AND preflight_state = 'FAIL' AND governance_present = false "
+            "AND activated = false AND paper_account_id IS NULL",
+            name="activation_closed",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_activations_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    release_state: Mapped[str] = mapped_column(Text)
+    preflight_state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    activated: Mapped[bool] = mapped_column(Boolean)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseValidation(ResearchTables):
+    """One unevaluated continuous reading. Run 82 is not drift."""
+
+    __tablename__ = "paper_release_validations"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="validation_not_evaluated"),
+        CheckConstraint(
+            "active_releases = 0 AND journal_entries = 0 AND drift IS NULL AND copied_run_id IS NULL",
+            name="validation_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_validations_version"),
+        nonnegative("active_releases"),
+        nonnegative("journal_entries"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    active_releases: Mapped[int] = mapped_column(BigInteger)
+    journal_entries: Mapped[int] = mapped_column(BigInteger)
+    drift: Mapped[Decimal | None] = mapped_column(RATIO)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseSuspension(ResearchTables):
+    """One untransitioned suspension. No release is restored."""
+
+    __tablename__ = "paper_release_suspensions"
+    __table_args__ = (
+        CheckConstraint("state = 'not_transitioned'", name="suspension_not_transitioned"),
+        CheckConstraint(
+            "active_releases = 0 AND approved_releases = 0 AND restored = false "
+            "AND restored_release_id IS NULL AND governance_present = false",
+            name="nothing_restored",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_suspensions_version"),
+        nonnegative("active_releases"),
+        nonnegative("approved_releases"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    active_releases: Mapped[int] = mapped_column(BigInteger)
+    approved_releases: Mapped[int] = mapped_column(BigInteger)
+    restored: Mapped[bool] = mapped_column(Boolean)
+    restored_release_id: Mapped[int | None] = mapped_column(BigInteger)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseLifecycle(ResearchTables):
+    """One rejected lifecycle. The other release states are not written."""
+
+    __tablename__ = "paper_release_lifecycles"
+    __table_args__ = (
+        CheckConstraint("state = 'REJECTED'", name="lifecycle_rejected"),
+        CheckConstraint("other_states_written = false", name="other_states_unwritten"),
+        CheckConstraint(
+            "unwritten = 'DRAFT,PACKAGED,VERIFIED,APPROVED,SHADOW,CANARY,ACTIVE_PAPER,SUSPENDED,ROLLED_BACK,REVOKED,EXPIRED'",
+            name="unwritten_known",
+        ),
+        CheckConstraint("job_status = 'paused'", name="archive_paused"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_lifecycles_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    other_states_written: Mapped[bool] = mapped_column(Boolean)
+    unwritten: Mapped[str] = mapped_column(Text)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseReliability(ResearchTables):
+    """One unevaluated reliability reading. No fault is injected."""
+
+    __tablename__ = "paper_release_reliabilities"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="reliability_not_evaluated"),
+        CheckConstraint("recovery_time = 'NOT_EVALUATED'", name="time_not_evaluated"),
+        CheckConstraint("fault_injected = false AND worker_stopped = false", name="no_fault"),
+        CheckConstraint("job_status = 'paused'", name="archive_paused"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_reliabilities_version"),
+        nonnegative("checkpoint_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    checkpoint_rows: Mapped[int] = mapped_column(BigInteger)
+    recovery_time: Mapped[str] = mapped_column(Text)
+    fault_injected: Mapped[bool] = mapped_column(Boolean)
+    worker_stopped: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperReleaseSecurity(ResearchTables):
+    """One failed release security reading. A clear scan does not authorize live trading."""
+
+    __tablename__ = "paper_release_securities"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="security_fail"),
+        CheckConstraint(
+            "isolation_clear = true AND governance_present = false AND decision_state = 'FAIL'",
+            name="scan_clear_decision_fail",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_paper_release_securities_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    isolation_clear: Mapped[bool] = mapped_column(Boolean)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    decision_state: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

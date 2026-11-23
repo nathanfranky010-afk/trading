@@ -91,6 +91,17 @@ from app.database.models.btbs import (
     ResearchReproduction,
     ResearchPromotion,
     ResearchRecovery,
+    PaperRelease,
+    PaperReleaseEvidence,
+    PaperReleaseApproval,
+    PaperReleasePreflight,
+    PaperReleaseShadow,
+    PaperReleaseCanary,
+    PaperReleaseActivation,
+    PaperReleaseValidation,
+    PaperReleaseSuspension,
+    PaperReleaseLifecycle,
+    PaperReleaseReliability,
 )
 
 
@@ -433,6 +444,34 @@ def orchestration(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("promotion", row.state, row.evidence))
     for row in session.scalars(select(ResearchRecovery).order_by(ResearchRecovery.id)):
         rows.append(("recovery", row.state, row.evidence))
+    return rows
+
+
+def release(session: Session) -> list[tuple[str, str, str]]:
+    """Stored paper-release rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(PaperRelease).order_by(PaperRelease.id)):
+        rows.append(("release", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseEvidence).order_by(PaperReleaseEvidence.id)):
+        rows.append(("evidence", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseApproval).order_by(PaperReleaseApproval.id)):
+        rows.append(("approval", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleasePreflight).order_by(PaperReleasePreflight.id)):
+        rows.append(("preflight", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseShadow).order_by(PaperReleaseShadow.id)):
+        rows.append(("shadow", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseCanary).order_by(PaperReleaseCanary.id)):
+        rows.append(("canary", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseActivation).order_by(PaperReleaseActivation.id)):
+        rows.append(("activation", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseValidation).order_by(PaperReleaseValidation.id)):
+        rows.append(("validation", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseSuspension).order_by(PaperReleaseSuspension.id)):
+        rows.append(("suspension", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseLifecycle).order_by(PaperReleaseLifecycle.id)):
+        rows.append(("lifecycle", row.state, row.evidence))
+    for row in session.scalars(select(PaperReleaseReliability).order_by(PaperReleaseReliability.id)):
+        rows.append(("reliability", row.state, row.evidence))
     return rows
 
 

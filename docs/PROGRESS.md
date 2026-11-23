@@ -1,5 +1,110 @@
 # Progress
 
+## Mission 22 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission22/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- Twenty-seven tests passed and rolled their rows back. `btis_test` is revision `0104_paper_release_securities`. The release stays `REJECTED`. The Mission 16 decision remains `FAIL`.
+- Alembic assertions in the Mission 13 through 22 tests now expect that revision. Schema tests that expect revision `0005` were not run. Job 109 stays paused at cursor 9,543,714. Production was not migrated.
+
+## Mission 22 — Phase 14 — 2026-11-23
+
+Status: the security notes are `docs/mission22/SECURITY.md`. `execution_enabled` stays false. A clear signing scan is not an authorization.
+
+- Security is `FAIL`. The signing scan is clear. Governance is absent. The Mission 16 decision stays `FAIL`.
+- `tests/test_mission22_security.py` passed and rolled the rows back. `btis_test` is revision `0104_paper_release_securities`. Production was not migrated.
+
+## Mission 22 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission22/PAGE.md`. `execution_enabled` stays false. The Release section is read-only.
+
+- An empty page says `No stored paper release.` Stored rows show `REJECTED`, `ineligible`, `refused`, `FAIL`, `not_opened`, `NOT_EVALUATED`, and `not_transitioned`. `POST /btbs` returns 405.
+- `tests/test_mission22_page.py` passed and rolled the rows back. `btis_test` is revision `0103_paper_release_reliabilities`. Production was not migrated.
+
+## Mission 22 — Phase 12 — 2026-11-23
+
+Status: the reliability notes are `docs/mission22/RELIABILITY.md`. `execution_enabled` stays false. No fault was injected.
+
+- Reliability is `NOT_EVALUATED`. Job 109 stays paused at cursor 9,543,714. No worker was stopped and no checkpoint was deleted.
+- `tests/test_mission22_reliability.py` passed and rolled the row back. `btis_test` is revision `0103_paper_release_reliabilities`. Production was not migrated.
+
+## Mission 22 — Phase 11 — 2026-11-23
+
+Status: the lifecycle notes are `docs/mission22/LIFECYCLE.md`. `execution_enabled` stays false. No other release state was written.
+
+- The lifecycle is `REJECTED`. Job 109 stays paused at cursor 9,543,714.
+- `tests/test_mission22_lifecycle.py` passed and rolled the rows back. `btis_test` is revision `0102_paper_release_lifecycles`. Production was not migrated.
+
+## Mission 22 — Phase 10 — 2026-11-23
+
+Status: the suspension notes are `docs/mission22/SUSPENSION.md`. `execution_enabled` stays false. No release was restored.
+
+- Suspension is `not_transitioned`. Nothing is active. `reactivate` raises `approval`.
+- `tests/test_mission22_suspension.py` passed and rolled the row back. `btis_test` is revision `0101_paper_release_suspensions`. Production was not migrated.
+
+## Mission 22 — Phase 09 — 2026-11-23
+
+Status: the validation notes are `docs/mission22/VALIDATION.md`. `execution_enabled` stays false. No release is active.
+
+- Continuous validation is `NOT_EVALUATED`. The journal is empty. Run 82 stays −19,248,739 rao and is not a drift result.
+- `tests/test_mission22_validation.py` passed and rolled the row back. `btis_test` is revision `0100_paper_release_validations`. Production was not migrated.
+
+## Mission 22 — Phase 08 — 2026-11-23
+
+Status: the activation notes are `docs/mission22/ACTIVATION.md`. `execution_enabled` stays false. No paper account was opened.
+
+- Activation is `refused`. The release stays `REJECTED`. Governance is absent. Preflight and the Mission 16 decision stay FAIL.
+- `tests/test_mission22_activation.py` passed and rolled the rows back. `btis_test` is revision `0099_paper_release_activations`. Production was not migrated.
+
+## Mission 22 — Phase 07 — 2026-11-23
+
+Status: the canary notes are `docs/mission22/CANARY.md`. `execution_enabled` stays false. No paper account was opened.
+
+- Canary deployment is `refused`. No separate approval is stored. Virtual capital and exposure stay empty. The refusal is not an activation.
+- `tests/test_mission22_canary.py` passed and rolled the row back. `btis_test` is revision `0098_paper_release_canaries`. Production was not migrated.
+
+## Mission 22 — Phase 06 — 2026-11-23
+
+Status: the shadow notes are `docs/mission22/SHADOW.md`. `execution_enabled` stays false. No paper account was opened.
+
+- Shadow deployment is `not_opened`. Paper accounts and journal entries stay 0. The active book is unchanged.
+- `tests/test_mission22_shadow.py` passed and rolled the row back. `btis_test` is revision `0097_paper_release_shadows`. Production was not migrated.
+
+## Mission 22 — Phase 05 — 2026-11-23
+
+Status: the preflight notes are `docs/mission22/PREFLIGHT.md`. `execution_enabled` stays false. No worker was started.
+
+- Preflight is `FAIL`. The gap is 5,637 blocks after 9,543,713. No upgrade row reaches spec 493. The analytics lag is 2,904 blocks. Job 109 stays paused. The Mission 16 decision stays FAIL.
+- `tests/test_mission22_preflight.py` passed and rolled the rows back. `btis_test` is revision `0096_paper_release_preflights`. Production was not migrated.
+
+## Mission 22 — Phase 04 — 2026-11-23
+
+Status: the approval notes are `docs/mission22/APPROVAL.md`. `execution_enabled` stays false. No strategy was activated.
+
+- The release approval is `refused`. Governance is absent. The Mission 16 decision stays FAIL. Research does not approve its own release.
+- `tests/test_mission22_approval.py` passed and rolled the rows back. `btis_test` is revision `0095_paper_release_approvals`. Production was not migrated.
+
+## Mission 22 — Phase 03 — 2026-11-23
+
+Status: the evidence notes are `docs/mission22/EVIDENCE.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- The evidence is `ineligible`. Accepted datasets are 0. The holdout was not searched. `cross_subnet` stays false.
+- `tests/test_mission22_evidence.py` passed and rolled the row back. `btis_test` is revision `0094_paper_release_evidence`. Production was not migrated.
+
+## Mission 22 — Phase 02 — 2026-11-23
+
+Status: the release notes are `docs/mission22/RELEASE.md`. `execution_enabled` stays false. No package was built.
+
+- The release is `REJECTED`. The code hash is unverifiable. Virtual capital and exposure stay empty. No paper account was opened.
+- `tests/test_mission22_release.py` passed and rolled the row back. `btis_test` is revision `0093_paper_releases`. Production was not migrated.
+
+## Mission 22 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission22/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` is revision `0092_research_recoveries`. Research campaigns, candidates, paper accounts, and certification results are 0. There is no paper release table. The gap is 5,637 blocks. Job 109 stays paused.
+- Phase 02 records one rejected release. It starts when you approve it.
+
 ## Mission 21 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission21/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

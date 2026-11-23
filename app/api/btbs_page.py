@@ -49,6 +49,7 @@ from app.api.btbs_read import (
     stress,
     regime,
     orchestration,
+    release,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -161,6 +162,7 @@ def render_btbs(
     parts.append(_stress(session))
     parts.append(_regime(session))
     parts.append(_orchestration(session))
+    parts.append(_release(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -572,6 +574,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _release(session: Session) -> str:
+    rows = release(session)
+    if not rows:
+        return section("Release", '<p class="muted">No stored paper release.</p>')
+    return section(
+        "Release",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored release rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 
