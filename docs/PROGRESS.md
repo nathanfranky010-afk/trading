@@ -1,5 +1,115 @@
 # Progress
 
+## Mission 31 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission31/ACCEPTANCE.md`. The assurance notes are `docs/mission31/ASSURANCE.md`. `execution_enabled` stays false. The dataset is not certified.
+
+- Assurance is `not_authorized`. Certified stays false. This reading does not authorize live trading.
+- 28 tests passed and rolled back. Historical-data rows and paper accounts are 0. Quarantined issues stay 2,459. No strategy is `VALIDATED`.
+- `btis_test` is revision `0215_data_assurance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+- The recorder is `app/backtesting/historical_integrity.py`. `app/backtesting/quality.py` remains the Mission 14 observer.
+- Mission 32 is not started.
+
+## Mission 31 — Phase 14 — 2026-11-23
+
+Status: the corruption notes are `docs/mission31/CORRUPTION.md`. `execution_enabled` stays false. A clear scan is not a corruption test.
+
+- The corruption test is `not_run`. No row was deleted.
+- `tests/test_mission31_corruption.py` passed and rolled the row back. `btis_test` reached revision `0214_data_corruptions`.
+
+## Mission 31 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission31/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Historical data section. An empty section says `No stored historical data.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission31_page.py` passed and rolled the rows back.
+
+## Mission 31 — Phase 12 — 2026-11-23
+
+Status: the invalidation notes are `docs/mission31/INVALIDATION.md`. `execution_enabled` stays false. No historical row was rewritten.
+
+- Invalidation is `not_authorized`. Signals stay `UNVALIDATED`. Paper accounts stay 0.
+- `tests/test_mission31_invalidation.py` passed and rolled the row back. `btis_test` reached revision `0213_data_invalidations`.
+
+## Mission 31 — Phase 11 — 2026-11-23
+
+Status: the certification notes are `docs/mission31/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify the dataset.
+
+- Dataset certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission31_certification.py` passed and rolled the row back. `btis_test` reached revision `0212_data_certifications`.
+
+## Mission 31 — Phase 10 — 2026-11-23
+
+Status: the metrics notes are `docs/mission31/METRICS.md`. `execution_enabled` stays false. No quality score was stored.
+
+- Quality metrics are `FAIL`. Missing blocks are 5,301. Quarantined issues are 2,459.
+- `tests/test_mission31_metrics.py` passed and rolled the row back. `btis_test` reached revision `0211_data_quality_metrics`.
+
+## Mission 31 — Phase 09 — 2026-11-23
+
+Status: the lineage notes are `docs/mission31/LINEAGE.md`. `execution_enabled` stays false. No fingerprint was stored.
+
+- Lineage is `NOT_EVALUATED`. Feature rows and research datasets stay 0.
+- `tests/test_mission31_lineage.py` passed and rolled the row back. `btis_test` reached revision `0210_data_lineage`.
+
+## Mission 31 — Phase 08 — 2026-11-23
+
+Status: the correction notes are `docs/mission31/CORRECTION.md`. `execution_enabled` stays false. Quarantined issues stay quarantined.
+
+- Correction is `not_authorized`. Rewind was not called.
+- `tests/test_mission31_correction.py` passed and rolled the row back. `btis_test` reached revision `0209_data_corrections`.
+
+## Mission 31 — Phase 07 — 2026-11-23
+
+Status: the reconciliation notes are `docs/mission31/RECONCILIATION.md`. `execution_enabled` stays false. One collection path is not independent evidence.
+
+- Reconciliation is `unverified`. Provider count stays 0.
+- `tests/test_mission31_reconciliation.py` passed and rolled the row back. `btis_test` reached revision `0208_data_reconciliations`.
+
+## Mission 31 — Phase 06 — 2026-11-23
+
+Status: the temporal notes are `docs/mission31/TEMPORAL.md`. `execution_enabled` stays false. Availability stays unused.
+
+- Temporal integrity is `NOT_EVALUATED`. Feature rows stay 0.
+- `tests/test_mission31_temporal.py` passed and rolled the row back. `btis_test` reached revision `0207_data_temporal_checks`.
+
+## Mission 31 — Phase 05 — 2026-11-23
+
+Status: the subnet notes are `docs/mission31/SUBNET.md`. `execution_enabled` stays false. Metadata stays one block.
+
+- Subnet identity is `NOT_EVALUATED`. All 129 lifecycles stay open. Metadata stays at block 9,549,351.
+- `tests/test_mission31_subnet.py` passed and rolled the row back. `btis_test` reached revision `0206_data_subnet_checks`.
+
+## Mission 31 — Phase 04 — 2026-11-23
+
+Status: the market notes are `docs/mission31/MARKET.md`. `execution_enabled` stays false. No price was fabricated.
+
+- Market integrity is `NOT_EVALUATED`. Alpha and TAO price history stay empty. Fee-identity issues stay 2,203.
+- `tests/test_mission31_market.py` passed and rolled the row back. `btis_test` reached revision `0205_data_market_checks`.
+
+## Mission 31 — Phase 03 — 2026-11-23
+
+Status: the chain notes are `docs/mission31/CHAIN.md`. `execution_enabled` stays false. The measured hole stays visible.
+
+- Canonical history is `FAIL`. Genesis was not checked. Job 109 stays paused.
+- `tests/test_mission31_chain.py` passed and rolled the row back. `btis_test` reached revision `0204_data_chain_checks`.
+
+## Mission 31 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission31/CONTRACT.md`. `execution_enabled` stays false. No policy was stored.
+
+- The data contract is `uncontracted`. Fingerprint and threshold stay empty.
+- `tests/test_mission31_contract.py` passed and rolled the row back. `btis_test` reached revision `0203_data_contracts`.
+
+## Mission 31 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission31/READINESS_AUDIT.md`. No application code was changed. `execution_enabled` stays false.
+
+- The stored block window has one gap of 5,301 blocks after 9,544,049. Neighbor parent mismatches are 0, and that check does not close the hole. Job 109 stays paused at cursor 9,544,050.
+- Quarantined data-quality issues are 2,459: 2,203 fee-identity and 256 missing-price. `alpha_price_history` and `tao_price_history` are 0. Subnet metadata is one block, 9,549,351. No dataset is certified.
+- `btis_test` is revision `0202_release_assurance`. Production was not migrated. Mission 32 is not started.
+
 ## Mission 30 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission30/ACCEPTANCE.md`. The assurance notes are `docs/mission30/ASSURANCE.md`. `execution_enabled` stays false. Live trading is not authorized.

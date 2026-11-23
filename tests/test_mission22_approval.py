@@ -61,6 +61,6 @@ def test_release_approval_stays_refused() -> None:
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategies WHERE status = 'VALIDATED'")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions WHERE verdict = 'APPROVE'")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0202_release_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0215_data_assurance"
     finally:
         engine.dispose()

@@ -189,6 +189,17 @@ from app.database.models.btbs import (
     ReleaseRollback,
     ReleaseRollout,
     ReleaseVerification,
+    DataCertification,
+    DataChainCheck,
+    DataContract,
+    DataCorrection,
+    DataInvalidation,
+    DataLineage,
+    DataMarketCheck,
+    DataQualityMetric,
+    DataReconciliation,
+    DataSubnetCheck,
+    DataTemporalCheck,
 )
 
 
@@ -781,6 +792,34 @@ def release_engineering(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("rollback", row.state, row.evidence))
     for row in session.scalars(select(ReleaseRecertification).order_by(ReleaseRecertification.id)):
         rows.append(("recertification", row.state, row.evidence))
+    return rows
+
+
+def historical_data(session: Session) -> list[tuple[str, str, str]]:
+    """Stored historical-data rows through the invalidation reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(DataContract).order_by(DataContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(DataChainCheck).order_by(DataChainCheck.id)):
+        rows.append(("chain", row.state, row.evidence))
+    for row in session.scalars(select(DataMarketCheck).order_by(DataMarketCheck.id)):
+        rows.append(("market", row.state, row.evidence))
+    for row in session.scalars(select(DataSubnetCheck).order_by(DataSubnetCheck.id)):
+        rows.append(("subnet", row.state, row.evidence))
+    for row in session.scalars(select(DataTemporalCheck).order_by(DataTemporalCheck.id)):
+        rows.append(("temporal", row.state, row.evidence))
+    for row in session.scalars(select(DataReconciliation).order_by(DataReconciliation.id)):
+        rows.append(("reconciliation", row.state, row.evidence))
+    for row in session.scalars(select(DataCorrection).order_by(DataCorrection.id)):
+        rows.append(("correction", row.state, row.evidence))
+    for row in session.scalars(select(DataLineage).order_by(DataLineage.id)):
+        rows.append(("lineage", row.state, row.evidence))
+    for row in session.scalars(select(DataQualityMetric).order_by(DataQualityMetric.id)):
+        rows.append(("metrics", row.state, row.evidence))
+    for row in session.scalars(select(DataCertification).order_by(DataCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    for row in session.scalars(select(DataInvalidation).order_by(DataInvalidation.id)):
+        rows.append(("invalidation", row.state, row.evidence))
     return rows
 
 

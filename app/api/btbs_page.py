@@ -58,6 +58,7 @@ from app.api.btbs_read import (
     security_assurance,
     performance,
     release_engineering,
+    historical_data,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -179,6 +180,7 @@ def render_btbs(
     parts.append(_security(session))
     parts.append(_performance(session))
     parts.append(_release_engineering(session))
+    parts.append(_historical_data(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -590,6 +592,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _historical_data(session: Session) -> str:
+    rows = historical_data(session)
+    if not rows:
+        return section("Historical data", '<p class="muted">No stored historical data.</p>')
+    return section(
+        "Historical data",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored historical-data rows. A missing observation stays empty. This page does not certify a dataset.",
     )
 
 
