@@ -59,6 +59,6 @@ def test_statistics_stay_unevaluated() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_statistics")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_datasets")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

@@ -61,6 +61,6 @@ def test_reliability_records_the_stored_lag() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.reliability_readings")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

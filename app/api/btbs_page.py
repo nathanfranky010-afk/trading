@@ -65,6 +65,7 @@ from app.api.btbs_read import (
     research_lifecycle,
     integration,
     service_reliability,
+    security_acceptance,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -193,6 +194,7 @@ def render_btbs(
     parts.append(_research_lifecycle(session))
     parts.append(_integration(session))
     parts.append(_service_reliability(session))
+    parts.append(_security_acceptance(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -604,6 +606,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _security_acceptance(session: Session) -> str:
+    rows = security_acceptance(session)
+    if not rows:
+        return section("Security acceptance", '<p class="muted">No stored security acceptance.</p>')
+    return section(
+        "Security acceptance",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored security-acceptance rows. A missing review stays empty. This page does not certify security.",
     )
 
 

@@ -56,6 +56,6 @@ def test_governance_stays_unauthorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.agent_contracts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_approvals")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

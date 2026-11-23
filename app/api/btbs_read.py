@@ -268,6 +268,18 @@ from app.database.models.btbs import (
     ReliabilityRelease,
     ReliabilityRunbook,
     ReliabilityWorker,
+    AcceptanceAdversarial,
+    AcceptanceAgent,
+    AcceptanceApplication,
+    AcceptanceBoundary,
+    AcceptanceCertification,
+    AcceptanceEvidence,
+    AcceptanceIdentity,
+    AcceptanceMonitoring,
+    AcceptanceRemediation,
+    AcceptanceRisk,
+    AcceptanceSupply,
+    AcceptanceThreat,
 )
 
 
@@ -1059,6 +1071,36 @@ def service_reliability(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(ReliabilityRelease).order_by(ReliabilityRelease.id)):
         rows.append(("release", row.state, row.evidence))
     for row in session.scalars(select(ReliabilityCertification).order_by(ReliabilityCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def security_acceptance(session: Session) -> list[tuple[str, str, str]]:
+    """Stored security-acceptance rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(AcceptanceThreat).order_by(AcceptanceThreat.id)):
+        rows.append(("threat", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceIdentity).order_by(AcceptanceIdentity.id)):
+        rows.append(("identity", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceAgent).order_by(AcceptanceAgent.id)):
+        rows.append(("agents", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceRisk).order_by(AcceptanceRisk.id)):
+        rows.append(("risk", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceEvidence).order_by(AcceptanceEvidence.id)):
+        rows.append(("evidence", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceApplication).order_by(AcceptanceApplication.id)):
+        rows.append(("application", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceSupply).order_by(AcceptanceSupply.id)):
+        rows.append(("supply", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceBoundary).order_by(AcceptanceBoundary.id)):
+        rows.append(("boundary", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceMonitoring).order_by(AcceptanceMonitoring.id)):
+        rows.append(("monitoring", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceAdversarial).order_by(AcceptanceAdversarial.id)):
+        rows.append(("adversarial", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceRemediation).order_by(AcceptanceRemediation.id)):
+        rows.append(("remediation", row.state, row.evidence))
+    for row in session.scalars(select(AcceptanceCertification).order_by(AcceptanceCertification.id)):
         rows.append(("certification", row.state, row.evidence))
     return rows
 

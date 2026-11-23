@@ -57,6 +57,6 @@ def test_impact_stays_failed() -> None:
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.liquidity_estimates WHERE price_impact = 0")).scalar_one() == 5
             assert connection.execute(text("SELECT count(*) FROM btis.liquidity_estimates WHERE price_impact IS NULL")).scalar_one() == 1
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

@@ -74,6 +74,6 @@ def test_the_page_shows_stored_allocation_monitoring_and_writes_nothing() -> Non
             assert connection.execute(text("SELECT count(*) FROM btbs.adaptive_certifications")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.monitoring_baselines")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_entries")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

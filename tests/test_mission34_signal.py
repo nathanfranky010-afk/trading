@@ -56,6 +56,6 @@ def test_signal_drift_stays_unevaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.adaptive_signals")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategy_signals WHERE validation_status = 'UNVALIDATED'")).scalar_one() == 1536
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

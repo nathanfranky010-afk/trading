@@ -56,6 +56,6 @@ def test_the_lifecycle_stays_rejected() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.paper_releases")).scalar_one() == 0
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9543714" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

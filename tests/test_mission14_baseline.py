@@ -72,7 +72,7 @@ def test_the_baseline_stays_insufficient_and_does_not_copy_a_run() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.monitoring_baselines")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
     finally:
         engine.dispose()

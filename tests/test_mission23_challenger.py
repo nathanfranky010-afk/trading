@@ -58,6 +58,6 @@ def test_the_challenger_is_not_compared() -> None:
             assert connection.execute(text("SELECT net_pnl_rao FROM btbs.backtest_runs WHERE id = 82")).scalar_one() == -19248739
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9544050" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()

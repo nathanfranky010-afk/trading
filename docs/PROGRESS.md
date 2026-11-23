@@ -1,5 +1,123 @@
 # Progress
 
+## Mission 38 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission38/ACCEPTANCE.md`. The assurance notes are `docs/mission38/ASSURANCE.md`. `execution_enabled` stays false. Security is not certified.
+
+- Assurance is `not_authorized`. Certified stays false. This reading does not authorize live trading.
+- 29 tests passed and rolled back. Acceptance rows, paper accounts, and agent contracts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0309_acceptance_assurance`. `open_account` still does not consult a research approval. The signing scan stays on four packages. Job 109 stays paused.
+- The recorder is `app/backtesting/security_acceptance.py`. The zero-trust recorder was not overwritten.
+- Mission 39 is not started.
+
+## Mission 38 — Phase 14 — 2026-11-23
+
+Status: the recertification notes are `docs/mission38/RECERTIFICATION.md`. `execution_enabled` stays false. No renewal was issued.
+
+- Recertification is `unknown`. Certificate present stays false.
+- `tests/test_mission38_recertification.py` passed and rolled the row back. `btis_test` reached revision `0308_acceptance_recert`.
+
+## Mission 38 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission38/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Security acceptance section. An empty section says `No stored security acceptance.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission38_page.py` passed and rolled the rows back.
+
+## Mission 38 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission38/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify security.
+
+- Security certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission38_certification.py` passed and rolled the row back. `btis_test` reached revision `0307_acceptance_certs`.
+
+## Mission 38 — Phase 12 remediation — 2026-11-23
+
+Status: the remediation notes are `docs/mission38/REMEDIATION.md`. `execution_enabled` stays false. The finding stays open.
+
+- Remediation is `not_authorized`. Fixes verified stays false.
+- `tests/test_mission38_remediation.py` passed and rolled the row back. `btis_test` reached revision `0306_acceptance_remediation`.
+
+## Mission 38 — Phase 11 — 2026-11-23
+
+Status: the adversarial notes are `docs/mission38/ADVERSARIAL.md`. `execution_enabled` stays false. A clear scan is not an adversarial test.
+
+- Adversarial testing is `not_run`. No fault was injected.
+- `tests/test_mission38_adversarial.py` passed and rolled the row back. `btis_test` reached revision `0305_acceptance_adversarial`.
+
+## Mission 38 — Phase 10 — 2026-11-23
+
+Status: the monitoring notes are `docs/mission38/MONITORING.md`. `execution_enabled` stays false. Missing telemetry is not healthy.
+
+- Security monitoring is `unknown`. Operational incidents stay 0.
+- `tests/test_mission38_monitoring.py` passed and rolled the row back. `btis_test` reached revision `0304_acceptance_monitoring`.
+
+## Mission 38 — Phase 09 — 2026-11-23
+
+Status: the boundary notes are `docs/mission38/BOUNDARY.md`. `execution_enabled` stays false. A clear scan is not a certificate.
+
+- The execution boundary is `NOT_EVALUATED`. The four-package scan stays clear. Execution orders stay 0.
+- `tests/test_mission38_boundary.py` passed and rolled the row back. `btis_test` reached revision `0303_acceptance_boundary`.
+
+## Mission 38 — Phase 08 — 2026-11-23
+
+Status: the supply notes are `docs/mission38/SUPPLY.md`. `execution_enabled` stays false. No vulnerability count was stored.
+
+- Supply chain is `NOT_EVALUATED`. The pin stays `bittensor==11.3.0`. No lockfile is present.
+- `tests/test_mission38_supply.py` passed and rolled the row back. `btis_test` reached revision `0302_acceptance_supply`.
+
+## Mission 38 — Phase 07 — 2026-11-23
+
+Status: the application notes are `docs/mission38/APPLICATION.md`. `execution_enabled` stays false. No grant was changed.
+
+- Application security is `NOT_EVALUATED`. No injection test was run.
+- `tests/test_mission38_application.py` passed and rolled the row back. `btis_test` reached revision `0301_acceptance_application`.
+
+## Mission 38 — Phase 06 — 2026-11-23
+
+Status: the evidence notes are `docs/mission38/EVIDENCE.md`. `execution_enabled` stays false. The hole stays uncertified.
+
+- Evidence integrity is `FAIL`. Genesis stays unchecked. The measured gap is 5,301 blocks after 9,544,049.
+- `tests/test_mission38_evidence.py` passed and rolled the row back. `btis_test` reached revision `0300_acceptance_evidence`.
+
+## Mission 38 — Phase 05 — 2026-11-23
+
+Status: the risk notes are `docs/mission38/RISK.md`. `execution_enabled` stays false. The account function was not wrapped.
+
+- Risk authority is `FAIL`. Opening an account still does not consult a research approval.
+- `tests/test_mission38_risk.py` passed and rolled the row back. `btis_test` reached revision `0299_acceptance_risk`.
+
+## Mission 38 — Phase 04 — 2026-11-23
+
+Status: the agent notes are `docs/mission38/AGENTS.md`. `execution_enabled` stays false. No tool was granted.
+
+- Agents are `refused`. Agent contracts stay 0. Self-certified stays false.
+- `tests/test_mission38_agents.py` passed and rolled the row back. `btis_test` reached revision `0298_acceptance_agents`.
+
+## Mission 38 — Phase 03 — 2026-11-23
+
+Status: the identity notes are `docs/mission38/IDENTITY.md`. `execution_enabled` stays false. No name or secret was stored.
+
+- Identity is `NOT_EVALUATED`. User rows stay 1. The three database roles stay non-superuser.
+- `tests/test_mission38_identity.py` passed and rolled the row back. `btis_test` reached revision `0297_acceptance_identity`.
+
+## Mission 38 — Phase 02 — 2026-11-23
+
+Status: the threat notes are `docs/mission38/THREAT.md`. `execution_enabled` stays false. No threat model was stored.
+
+- The threat reading is `NOT_EVALUATED`. Likelihood stays empty.
+- `tests/test_mission38_threat.py` passed and rolled the row back. `btis_test` reached revision `0296_acceptance_threats`.
+
+## Mission 38 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission38/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No adversarial test was run and no account was opened.
+
+- `open_account` still does not consult a research approval. Risk policies and paper accounts stay 0. The signing scan still covers four packages and is not a certificate.
+- Agent contracts, incidents, and security-assurance rows stay 0. The measured gap is 5,301 blocks after 9,544,049. Job 109 stays paused. No username or secret was stored.
+- The proposed recorder is `app/backtesting/security_acceptance.py`, revisions `0296_acceptance_threats` through `0309_acceptance_assurance`. Implementation waits for approval.
+- Mission 39 is not started.
+
 ## Mission 37 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission37/ACCEPTANCE.md`. The assurance notes are `docs/mission37/ASSURANCE.md`. `execution_enabled` stays false. Operations are not certified.

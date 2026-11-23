@@ -57,6 +57,6 @@ def test_degradation_is_not_evaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_degradations")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.monitoring_drift")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0309_acceptance_assurance"
     finally:
         engine.dispose()
