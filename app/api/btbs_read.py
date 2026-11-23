@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.btss_read import dump_row
 from app.database.models import Block, MarketRegime, SubnetPoolSnapshot
 from app.database.models.btbs import (
+    AllocationMethod,
     BacktestDataManifest,
     BacktestEquityPoint,
     BacktestFill,
@@ -21,9 +22,16 @@ from app.database.models.btbs import (
     BacktestStrategyVersion,
     BacktestValidationFold,
     BacktestWarning,
+    ExperimentAttribution,
+    PaperExperiment,
+    PortfolioProposal,
+    PortfolioVersion,
+    PortfolioWeight,
+    RebalanceDecision,
     ResearchComparison,
     ResearchDataset,
     ResearchHypothesis,
+    StrategyCandidate,
 )
 
 
@@ -163,6 +171,38 @@ def research_hypotheses(session: Session) -> list[ResearchHypothesis]:
 
 def research_comparisons(session: Session) -> list[ResearchComparison]:
     return list(session.scalars(select(ResearchComparison).order_by(ResearchComparison.id)).all())
+
+
+def strategy_candidates(session: Session) -> list[StrategyCandidate]:
+    return list(session.scalars(select(StrategyCandidate).order_by(StrategyCandidate.id)).all())
+
+
+def portfolio_versions(session: Session) -> list[PortfolioVersion]:
+    return list(session.scalars(select(PortfolioVersion).order_by(PortfolioVersion.id)).all())
+
+
+def portfolio_weights(session: Session) -> list[PortfolioWeight]:
+    return list(session.scalars(select(PortfolioWeight).order_by(PortfolioWeight.id)).all())
+
+
+def allocation_methods(session: Session) -> list[AllocationMethod]:
+    return list(session.scalars(select(AllocationMethod).order_by(AllocationMethod.id)).all())
+
+
+def portfolio_proposals(session: Session) -> list[PortfolioProposal]:
+    return list(session.scalars(select(PortfolioProposal).order_by(PortfolioProposal.id)).all())
+
+
+def rebalance_decisions(session: Session) -> list[RebalanceDecision]:
+    return list(session.scalars(select(RebalanceDecision).order_by(RebalanceDecision.id)).all())
+
+
+def paper_experiments(session: Session) -> list[PaperExperiment]:
+    return list(session.scalars(select(PaperExperiment).order_by(PaperExperiment.id)).all())
+
+
+def experiment_attributions(session: Session) -> list[ExperimentAttribution]:
+    return list(session.scalars(select(ExperimentAttribution).order_by(ExperimentAttribution.id)).all())
 
 
 def trials(session: Session, run_id: int) -> list[BacktestOptimizationTrial]:

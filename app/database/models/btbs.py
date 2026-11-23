@@ -405,3 +405,260 @@ class ResearchApproval(ResearchTables):
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StrategyCandidate(ResearchTables):
+    """One versioned selection decision. A failed Mission 12 check stays rejected."""
+
+    __tablename__ = "strategy_candidates"
+    __table_args__ = (
+        CheckConstraint("decision IN ('rejected', 'selected')", name="decision_known"),
+        CheckConstraint(
+            "(decision = 'selected' AND approval_id IS NOT NULL) OR decision = 'rejected'",
+            name="selection_requires_approval",
+        ),
+        CheckConstraint("ranked_by_return = false", name="not_ranked_by_return"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "hypothesis_id", "rule_version", name="uq_strategy_candidates_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    hypothesis_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_hypotheses.id", ondelete="RESTRICT"))
+    approval_id: Mapped[int | None] = mapped_column(ForeignKey("btbs.research_approvals.id", ondelete="RESTRICT"))
+    hypothesis_name: Mapped[str] = mapped_column(Text)
+    rule_version: Mapped[str] = mapped_column(Text)
+    strategy_version: Mapped[str] = mapped_column(Text)
+    config_hash: Mapped[str] = mapped_column(Text)
+    dataset_checksum: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    decision: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    checks: Mapped[list] = mapped_column(JSONB)
+    ranked_by_return: Mapped[bool] = mapped_column(Boolean)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioVersion(ResearchTables):
+    """One virtual book. Cash holds the unallocated reserve, and nothing is signed."""
+
+    __tablename__ = "portfolio_versions"
+    __table_args__ = (
+        CheckConstraint("initial_capital_rao > 0", name="capital_positive"),
+        CheckConstraint("cash_rao >= 0 AND cash_rao <= initial_capital_rao", name="cash_within_capital"),
+        CheckConstraint("covariance_status IN ('unavailable')", name="covariance_known"),
+        CheckConstraint("liquidity_status IN ('not_applied')", name="liquidity_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "policy_version", "initial_capital_rao", name="uq_portfolio_versions_capital"),
+        nonnegative("checkpoint_block"),
+        nonnegative("correlation_rows"),
+        nonnegative("cash_rao"),
+        nonnegative("initial_capital_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    policy_version: Mapped[str] = mapped_column(Text)
+    dataset_checksum: Mapped[str] = mapped_column(Text)
+    checkpoint_block: Mapped[int] = mapped_column(BigInteger)
+    initial_capital_rao: Mapped[int] = mapped_column(BigInteger)
+    cash_rao: Mapped[int] = mapped_column(BigInteger)
+    correlation_rows: Mapped[int] = mapped_column(Integer)
+    covariance_status: Mapped[str] = mapped_column(Text)
+    covariance_reason: Mapped[str] = mapped_column(Text)
+    liquidity_status: Mapped[str] = mapped_column(Text)
+    selected_names: Mapped[list] = mapped_column(JSONB)
+    checksum: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    constructed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioWeight(ResearchTables):
+    """One integer weight. Basis points on a version sum to 10,000."""
+
+    __tablename__ = "portfolio_weights"
+    __table_args__ = (
+        CheckConstraint("kind IN ('strategy', 'cash')", name="kind_known"),
+        CheckConstraint(
+            "(kind = 'cash' AND name = 'cash') OR (kind = 'strategy' AND name <> 'cash')",
+            name="cash_name",
+        ),
+        CheckConstraint("basis_points >= 0 AND basis_points <= 10000", name="basis_points_range"),
+        UniqueConstraint("portfolio_id", "name", name="uq_portfolio_weights_name"),
+        nonnegative("amount_rao"),
+        nonnegative("basis_points"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("btbs.portfolio_versions.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    basis_points: Mapped[int] = mapped_column(Integer)
+    amount_rao: Mapped[int] = mapped_column(BigInteger)
+
+
+class AllocationMethod(ResearchTables):
+    """One method judged against a stored book. The holdout block is not scored."""
+
+    __tablename__ = "allocation_methods"
+    __table_args__ = (
+        CheckConstraint(
+            "method IN ('equal_weight', 'risk_budget', 'volatility_adjusted', 'mean_variance', 'robust_covariance', 'liquidity_constrained')",
+            name="method_known",
+        ),
+        CheckConstraint(
+            "(status = 'applied' AND method = 'equal_weight') OR status = 'unavailable'",
+            name="status_known",
+        ),
+        CheckConstraint("holdout_scored = false", name="holdout_unscored"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("portfolio_id", "method", name="uq_allocation_methods_method"),
+        nonnegative("holdout_block"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("btbs.portfolio_versions.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    method: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    holdout_block: Mapped[int] = mapped_column(BigInteger)
+    holdout_scored: Mapped[bool] = mapped_column(Boolean)
+    operator: Mapped[str] = mapped_column(Text)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioProposal(ResearchTables):
+    """One buy sent through BTRS. A rejection permits no rao and posts no paper fill."""
+
+    __tablename__ = "portfolio_proposals"
+    __table_args__ = (
+        CheckConstraint("verdict = 'REJECT'", name="rejected"),
+        CheckConstraint("permitted_rao IS NULL", name="no_permit"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        UniqueConstraint("portfolio_id", name="uq_portfolio_proposals_portfolio"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("btbs.portfolio_versions.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    signal_id: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[str] = mapped_column(Text)
+    verdict: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    permitted_rao: Mapped[int | None] = mapped_column(BigInteger)
+    operator: Mapped[str] = mapped_column(Text)
+    proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+
+
+class RebalanceDecision(ResearchTables):
+    """One comparison of a book with its stored weights. An unchanged book stores no trade."""
+
+    __tablename__ = "rebalance_decisions"
+    __table_args__ = (
+        CheckConstraint("decision = 'unchanged'", name="decision_known"),
+        CheckConstraint("trade_count = 0", name="no_trade"),
+        CheckConstraint("drift_basis_points = 0", name="no_drift"),
+        CheckConstraint("turnover_names = 0", name="no_turnover"),
+        CheckConstraint("fee_rao IS NULL", name="fee_not_invented"),
+        CheckConstraint("price_impact IS NULL", name="impact_not_invented"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("portfolio_id", "policy_version", name="uq_rebalance_decisions_policy"),
+        nonnegative("drift_basis_points"),
+        nonnegative("turnover_names"),
+        nonnegative("trade_count"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("btbs.portfolio_versions.id", ondelete="RESTRICT"))
+    policy_version: Mapped[str] = mapped_column(Text)
+    decision: Mapped[str] = mapped_column(Text)
+    drift_basis_points: Mapped[int] = mapped_column(Integer)
+    turnover_names: Mapped[int] = mapped_column(Integer)
+    trade_count: Mapped[int] = mapped_column(Integer)
+    fee_rao: Mapped[int | None] = mapped_column(BigInteger)
+    price_impact: Mapped[Decimal | None] = mapped_column(RATIO)
+    operator: Mapped[str] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperExperiment(ResearchTables):
+    """One virtual experiment. An account exists only after an approved review."""
+
+    __tablename__ = "paper_experiments"
+    __table_args__ = (
+        CheckConstraint("state IN ('not_opened', 'opened')", name="state_known"),
+        CheckConstraint(
+            "(state = 'not_opened' AND paper_account_id IS NULL) OR (state = 'opened' AND paper_account_id IS NOT NULL)",
+            name="account_matches_state",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("portfolio_id", name="uq_paper_experiments_portfolio"),
+        nonnegative("intended_capital_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("btbs.portfolio_versions.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    intended_capital_rao: Mapped[int] = mapped_column(BigInteger)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    reviews: Mapped[list] = mapped_column(JSONB)
+    operator: Mapped[str] = mapped_column(Text)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ExperimentAttribution(ResearchTables):
+    """One attribution. An empty paper ledger leaves the return columns empty."""
+
+    __tablename__ = "experiment_attributions"
+    __table_args__ = (
+        CheckConstraint("closed_trades = 0", name="no_closed_trades"),
+        CheckConstraint("net_pnl_rao IS NULL", name="net_not_invented"),
+        CheckConstraint("realized_pnl_rao IS NULL", name="realized_not_invented"),
+        CheckConstraint("unrealized_pnl_rao IS NULL", name="unrealized_not_invented"),
+        CheckConstraint("total_return IS NULL", name="return_not_invented"),
+        CheckConstraint("max_drawdown_rao IS NULL", name="drawdown_not_invented"),
+        CheckConstraint("sharpe IS NULL", name="sharpe_not_computed"),
+        CheckConstraint("fees_rao IS NULL", name="fees_not_invented"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("experiment_id", name="uq_experiment_attributions_experiment"),
+        nonnegative("cash_basis_points"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    experiment_id: Mapped[int] = mapped_column(ForeignKey("btbs.paper_experiments.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    closed_trades: Mapped[int] = mapped_column(Integer)
+    net_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    realized_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    unrealized_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    total_return: Mapped[Decimal | None] = mapped_column(RATIO)
+    max_drawdown_rao: Mapped[int | None] = mapped_column(BigInteger)
+    sharpe: Mapped[Decimal | None] = mapped_column(RATIO)
+    fees_rao: Mapped[int | None] = mapped_column(BigInteger)
+    cash_basis_points: Mapped[int] = mapped_column(Integer)
+    strategy_pnl: Mapped[dict] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    attributed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

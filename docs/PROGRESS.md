@@ -1,5 +1,68 @@
 # Progress
 
+## Mission 13 — Phase 10 — 2026-11-22
+
+Status: the acceptance report is `docs/mission13/REPORT.md`. Mission 13 is complete. `execution_enabled` stays false. No paper account was opened.
+
+- The acceptance run passed 15 tests: rejected candidates, the all-cash book, equal weight, the BTRS rejection, the unchanged rebalance, the unopened experiment, the empty attribution, the simulations page, the promotion refusal, and the signing scan.
+- The portfolio tables are empty. The two stored `buy_and_hold` runs and the six quotes remain. `btis_test` is revision `0030_experiment_attributions`. Production was not migrated.
+
+## Mission 13 — Phase 09 — 2026-11-22
+
+Status: the page notes are `docs/mission13/PAGE.md`. The page does not write a row. `execution_enabled` stays false.
+
+- `/btbs` says `No stored portfolio.` while the portfolio tables are empty. A stored book shows the rejected rules, the cash weight of 10,000 basis points, the unchanged rebalance, and the unopened experiment. A missing return stays withheld. POST on the page is refused.
+- `tests/test_mission13_page.py` and `tests/test_mission12_page.py` passed and rolled the rows back. Unsigned `/btbs` returns to sign-in. Production was not migrated.
+
+## Mission 13 — Phase 08 — 2026-11-22
+
+Status: the attribution notes are `docs/mission13/ATTRIBUTION.md`. `execution_enabled` stays false. No performance figure was stored.
+
+- The experiment has no paper ledger. Net P&L, realized P&L, unrealized P&L, return, drawdown, Sharpe, and fees stay empty. The cash weight is 10,000 basis points. The reshuffle note does not predict a later return.
+- `tests/test_mission13_attribution.py` passed and rolled the row back. `btis_test` is revision `0030_experiment_attributions`. Production was not migrated.
+
+## Mission 13 — Phase 07 — 2026-11-22
+
+Status: the experiment notes are `docs/mission13/EXPERIMENT.md`. `execution_enabled` stays false. No paper account was opened.
+
+- The stored reviews are refused. `promote` on `momentum` writes no account. The experiment state is `not_opened`, and the intended 100 TAO stays off the paper wallet.
+- `tests/test_mission13_experiment.py` passed and rolled the row back. `btis_test` is revision `0029_paper_experiments`. Production was not migrated.
+
+## Mission 13 — Phase 06 — 2026-11-22
+
+Status: the rebalance notes are `docs/mission13/REBALANCE.md`. `execution_enabled` stays false. No trade was stored.
+
+- The cash book matches its weights, so the decision is `unchanged`. Drift and turnover are 0. `fee_rao` and `price_impact` stay empty. A missing quote rejects, and the fee identity remains `gross_input_rao * fee_rate // 65535`.
+- `tests/test_mission13_rebalance.py` passed and rolled the row back. `btis_test` is revision `0028_rebalance_decisions`. Production was not migrated.
+
+## Mission 13 — Phase 05 — 2026-11-22
+
+Status: the risk notes are `docs/mission13/RISK.md`. `execution_enabled` stays false. No paper fill was posted.
+
+- The stored buy at block 9,555,569 is rejected with `missing_expiry`. The policy leaves `r` and `d` unset. A buy that reaches the budget line is rejected with `risk_budget_not_configured` and permits no rao. No paper account, entry, or fill is written.
+- `tests/test_mission13_risk.py` passed and rolled the proposal back. `btis_test` is revision `0027_portfolio_proposals`. Production was not migrated.
+
+## Mission 13 — Phase 04 — 2026-11-22
+
+Status: the allocation notes are `docs/mission13/ALLOCATION.md`. `execution_enabled` stays false. No weight was changed.
+
+- Equal weight is the only applied method, and it matches the stored cash book. Risk budget, volatility, mean-variance, robust covariance, and liquidity sizing stay unavailable. Block 9,555,569 is the holdout and is not scored. No risk-free rate was stored.
+- `tests/test_mission13_allocation.py` passed and rolled the rows back. `btis_test` is revision `0026_allocation_methods`. Production was not migrated.
+
+## Mission 13 — Phase 03 — 2026-11-22
+
+Status: the portfolio notes are `docs/mission13/PORTFOLIO.md`. `execution_enabled` stays false. No paper account was opened.
+
+- With every candidate rejected, the stored book is cash: 10,000 basis points and 100 TAO. No subnet weight is stored. No correlation row exists through block 9,555,569, so no covariance is estimated. The rotation share leaves any later remainder in cash.
+- `tests/test_mission13_portfolio.py` passed and rolled the book back. `btis_test` is revision `0025_portfolio_versions`. Production was not migrated.
+
+## Mission 13 — Phase 02 — 2026-11-22
+
+Status: the candidate notes are `docs/mission13/CANDIDATES.md`. `execution_enabled` stays false. No paper account was opened.
+
+- `hold_tao`, `buy_and_hold`, and `momentum` are `rejected`. Each fails the stored out-of-sample P&L, fee rate, risk decision, fold pair, and per-subnet checks. `mean_reversion` stays `regimes_absent`. The stored return was not used to choose one.
+- `tests/test_mission13_candidates.py` passed and rolled the rows back. `btis_test` is revision `0024_strategy_candidates`. Production was not migrated.
+
 ## Mission 13 — Phase 01 — 2026-11-22
 
 Status: the readiness audit is `docs/mission13/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.

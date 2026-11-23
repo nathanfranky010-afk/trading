@@ -27,6 +27,14 @@ from app.api.btbs_read import (
     trades,
     trials,
     warnings,
+    allocation_methods,
+    experiment_attributions,
+    paper_experiments,
+    portfolio_proposals,
+    portfolio_versions,
+    portfolio_weights,
+    rebalance_decisions,
+    strategy_candidates,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -131,6 +139,7 @@ def render_btbs(
     else:
         parts.append(_history(session, runs))
     parts.append(_experiment(session))
+    parts.append(_portfolio(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -341,6 +350,76 @@ def _experiment(session: Session) -> str:
     else:
         parts.append('<p class="muted">No stored comparison.</p>')
     return section("Research", "".join(parts), "Stored research rows. A missing return stays empty. This page does not start a search.")
+
+
+def _portfolio(session: Session) -> str:
+    candidates = strategy_candidates(session)
+    versions = portfolio_versions(session)
+    weights = portfolio_weights(session)
+    methods = allocation_methods(session)
+    proposals = portfolio_proposals(session)
+    rebalances = rebalance_decisions(session)
+    experiments = paper_experiments(session)
+    attributions = experiment_attributions(session)
+    if not any((candidates, versions, weights, methods, proposals, rebalances, experiments, attributions)):
+        return section("Portfolio", '<p class="muted">No stored portfolio.</p>')
+    parts = [
+        table(
+            ["Rule", "Decision", "Reason"],
+            [[text(row.hypothesis_name), text(row.decision), text(row.reason)] for row in candidates],
+        )
+        if candidates
+        else '<p class="muted">No stored candidate.</p>',
+        table(
+            ["Policy", "Capital (TAO)", "Cash (TAO)", "Checkpoint"],
+            [
+                [text(row.policy_version), tao(row.initial_capital_rao), tao(row.cash_rao), text(row.checkpoint_block)]
+                for row in versions
+            ],
+        )
+        if versions
+        else '<p class="muted">No stored book.</p>',
+        table(
+            ["Name", "Basis points", "Amount (TAO)"],
+            [[text(row.name), text(row.basis_points), tao(row.amount_rao)] for row in weights],
+        )
+        if weights
+        else '<p class="muted">No stored weight.</p>',
+        table(
+            ["Method", "Status", "Holdout scored"],
+            [[text(row.method), text(row.status), text(row.holdout_scored)] for row in methods],
+        )
+        if methods
+        else '<p class="muted">No stored method.</p>',
+        table(
+            ["Verdict", "Reason"],
+            [[text(row.verdict), text(row.reason)] for row in proposals],
+        )
+        if proposals
+        else '<p class="muted">No stored proposal.</p>',
+        table(
+            ["Decision", "Trades", "Fee (TAO)"],
+            [[text(row.decision), text(row.trade_count), tao(row.fee_rao)] for row in rebalances],
+        )
+        if rebalances
+        else '<p class="muted">No stored rebalance.</p>',
+        table(
+            ["State", "Reason"],
+            [[text(row.state), text(row.reason)] for row in experiments],
+        )
+        if experiments
+        else '<p class="muted">No stored paper experiment.</p>',
+        table(
+            ["Closed trades", "Net P&L (TAO)", "Sharpe", "Cash basis points"],
+            [
+                [text(row.closed_trades), tao(row.net_pnl_rao), text(row.sharpe), text(row.cash_basis_points)]
+                for row in attributions
+            ],
+        )
+        if attributions
+        else '<p class="muted">No stored attribution.</p>',
+    ]
+    return section("Portfolio", "".join(parts), "Stored portfolio rows. A missing return stays empty. This page does not open an account.")
 
 
 def _folds(session: Session, run_id: int) -> str:
