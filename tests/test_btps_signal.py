@@ -15,7 +15,7 @@ from sqlalchemy.pool import NullPool
 
 from app.config.loader import environment_value, project_root
 from app.database.models import Block, LiquidityEstimate, MarketRegime, SubnetCorrelation, SubnetLifecycle, SubnetPoolSnapshot
-from app.database.models.btps import PaperEntry, PaperReservation
+from app.database.models.btps import PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btrs import RiskDecision
 from app.database.models.btss import Strategy, StrategyCheckpoint, StrategyRun, StrategySignal, StrategyVersion
 from app.paper.account import open_account, snapshot
@@ -62,6 +62,11 @@ def test_an_unvalidated_signal_does_not_post_and_an_approval_only_reserves() -> 
             assert blocked.decision is None
             assert blocked.execution_enabled is False
             assert session.scalar(select(func.count()).select_from(PaperEntry).where(PaperEntry.account_id == account.account_id)) == 1
+            rejected_order = session.scalar(select(PaperOrder).where(PaperOrder.signal_id == stored.signal_id))
+            assert rejected_order is not None
+            assert rejected_order.status == "rejected"
+            assert rejected_order.execution_enabled is False
+            assert session.scalar(select(func.count()).select_from(PaperFill).where(PaperFill.order_id == rejected_order.id)) == 0
             lifecycle, pool = _pool(session)
             _signal_rows(session, lifecycle, pool.block_number)
             approved = propose(session, policy, account.account_id, "btps-valid", WHEN, SIZE, returns)
@@ -74,10 +79,20 @@ def test_an_unvalidated_signal_does_not_post_and_an_approval_only_reserves() -> 
             assert filled.reserved_rao == 0
             assert filled.available_rao == 90 * TAO
             assert filled.alpha_rao == {lifecycle.id: 1_000}
+            filled_order = session.scalar(select(PaperOrder).where(PaperOrder.signal_id == "btps-valid"))
+            assert filled_order is not None and filled_order.status == "filled"
+            quote_fill = session.scalar(select(PaperFill).where(PaperFill.order_id == filled_order.id))
+            assert quote_fill is not None
+            assert int(quote_fill.output_rao) == 1_000
+            assert quote_fill.fee_rao is None
+            assert quote_fill.execution_enabled is False
+            shot = session.scalars(select(PaperSnapshot).where(PaperSnapshot.account_id == account.account_id).order_by(PaperSnapshot.id.desc())).first()
+            assert shot is not None and int(shot.cash_tao_rao) == 90 * TAO
             again = propose(session, policy, account.account_id, "btps-valid", WHEN, SIZE, returns)
             assert again.decision is not None
             assert again.decision.decision_id == approved.decision.decision_id
             assert snapshot(session, account.account_id).tao_rao == 90 * TAO
+            assert session.scalar(select(func.count()).select_from(PaperFill).where(PaperFill.order_id == filled_order.id)) == 1
             rejected = propose(session, policy, account.account_id, "btps-second", WHEN, 95 * TAO, returns)
             assert rejected.decision is not None
             assert rejected.decision.reason == "insufficient_tao"

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.models import LiquidityEstimate, SubnetLifecycle
-from app.database.models.btps import PaperEntry, PaperReservation
+from app.database.models.btps import PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
 from app.paper.account import post_buy, post_sell, snapshot
 from app.risk.decision import Decision, Policy
@@ -41,21 +41,24 @@ def propose(
     signal = session.get(StrategySignal, signal_id) if signal_id else None
     blocked = _blocked(session, signal)
     if blocked is not None or signal is None:
-        return Proposal(blocked or "missing_signal", None, 0, None, False)
+        return _persist(session, account_id, signal, requested_rao, evaluated_at, Proposal(blocked or "missing_signal", None, 0, None, False))
     book = _book(session, current, signal, evaluated_at, requested_rao, returns)
     decision = paper(session, policy, signal.signal_id, book, adjust_cash=False)
     if _filled(session, current.account_id, decision.decision_id):
-        return Proposal(decision.reason, decision, 0, decision.policy_version, False)
-    if _expired(signal, evaluated_at):
+        proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
+    elif _expired(signal, evaluated_at):
         _release(session, current.account_id, signal.signal_id, evaluated_at)
         reason = decision.reason if decision.verdict == "REJECT" else "stale"
-        return Proposal(reason, decision, 0, decision.policy_version, False)
-    reserved = _hold(session, current.account_id, signal, decision, evaluated_at)
-    if reserved and _fill(session, current.account_id, signal, decision, evaluated_at):
-        return Proposal(decision.reason, decision, 0, decision.policy_version, False)
-    if decision.verdict in {"APPROVE", "REDUCE"} and reserved:
-        return Proposal("no_quote", decision, reserved, decision.policy_version, False)
-    return Proposal(decision.reason, decision, reserved or 0, decision.policy_version, False)
+        proposal = Proposal(reason, decision, 0, decision.policy_version, False)
+    else:
+        reserved = _hold(session, current.account_id, signal, decision, evaluated_at)
+        if reserved and _fill(session, current.account_id, signal, decision, evaluated_at):
+            proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
+        elif decision.verdict in {"APPROVE", "REDUCE"} and reserved:
+            proposal = Proposal("no_quote", decision, reserved, decision.policy_version, False)
+        else:
+            proposal = Proposal(decision.reason, decision, reserved or 0, decision.policy_version, False)
+    return _persist(session, account_id, signal, requested_rao, evaluated_at, proposal)
 
 
 def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
@@ -165,6 +168,105 @@ def _fill(session: Session, account_id: int, signal: StrategySignal, decision: D
         post_sell(session, account_id, decision.decision_id, signal.lifecycle_id, decision.permitted_rao, output)
     _release(session, account_id, signal.signal_id, evaluated_at)
     return True
+
+
+def _persist(
+    session: Session,
+    account_id: int,
+    signal: StrategySignal | None,
+    requested_rao: int | None,
+    evaluated_at: datetime,
+    proposal: Proposal,
+) -> Proposal:
+    """Store one order. A repeated decision id does not add a second fill or snapshot."""
+    if signal is None:
+        return proposal
+    key = proposal.decision.decision_id if proposal.decision is not None else signal.signal_id
+    existing = session.scalar(select(PaperOrder).where(PaperOrder.account_id == account_id, PaperOrder.order_key == key))
+    if existing is not None:
+        return proposal
+    status = "rejected"
+    permitted = None if proposal.decision is None else proposal.decision.permitted_rao
+    if proposal.decision is not None and _filled(session, account_id, proposal.decision.decision_id):
+        status = "filled"
+    elif proposal.reserved_rao:
+        status = "reserved"
+    order = PaperOrder(
+        account_id=account_id,
+        order_key=key,
+        signal_id=signal.signal_id,
+        decision_id=None if proposal.decision is None else proposal.decision.decision_id,
+        policy_version=proposal.policy_version,
+        status=status,
+        action=signal.action,
+        reason=proposal.reason,
+        requested_rao=requested_rao,
+        permitted_rao=permitted,
+        execution_enabled=False,
+    )
+    session.add(order)
+    session.flush()
+    if status == "filled" and proposal.decision is not None:
+        entry = session.scalar(
+            select(PaperEntry).where(
+                PaperEntry.account_id == account_id,
+                PaperEntry.ref == proposal.decision.decision_id,
+                PaperEntry.kind.in_(("buy", "sell")),
+            )
+        )
+        if entry is not None:
+            size = entry.tao_rao if entry.kind == "buy" else entry.alpha_rao
+            output = entry.alpha_rao if entry.kind == "buy" else entry.tao_rao
+            session.add(
+                PaperFill(
+                    order_id=order.id,
+                    block_number=signal.as_of_block,
+                    direction="tao_to_alpha" if entry.kind == "buy" else "alpha_to_tao",
+                    size_rao=size,
+                    output_rao=output,
+                    fee_rao=_fee(session, signal, proposal.decision),
+                    execution_enabled=False,
+                )
+            )
+    spots = {lifecycle_id: None for lifecycle_id in snapshot(session, account_id).alpha_rao}
+    if signal.reference_price_rao is not None:
+        spots[signal.lifecycle_id] = int(signal.reference_price_rao)
+    view = snapshot(session, account_id, spots)
+    session.add(
+        PaperSnapshot(
+            account_id=account_id,
+            order_id=order.id,
+            block_number=signal.as_of_block,
+            as_of=evaluated_at,
+            cash_tao_rao=view.tao_rao,
+            reserved_rao=view.reserved_rao,
+            equity_tao_rao=view.equity_tao_rao,
+            realized_tao_rao=view.realized_tao_rao,
+            holdings_rao={str(lifecycle_id): amount for lifecycle_id, amount in view.alpha_rao.items()},
+        )
+    )
+    session.flush()
+    return proposal
+
+
+def _fee(session: Session, signal: StrategySignal, decision: Decision) -> int | None:
+    if decision.permitted_rao is None:
+        return None
+    direction = "tao_to_alpha" if signal.action == "BUY" else "alpha_to_tao"
+    quote = session.scalars(
+        select(LiquidityEstimate)
+        .where(
+            LiquidityEstimate.lifecycle_id == signal.lifecycle_id,
+            LiquidityEstimate.block_number == signal.as_of_block,
+            LiquidityEstimate.direction == direction,
+            LiquidityEstimate.size_rao == decision.permitted_rao,
+            LiquidityEstimate.stale.is_(False),
+        )
+        .limit(1)
+    ).first()
+    if quote is None or quote.fee_rao is None:
+        return None
+    return int(quote.fee_rao)
 
 
 def _release(session: Session, account_id: int, signal_id: str, released_at: datetime) -> None:

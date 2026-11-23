@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 
 from app.api.btbs_page import render_btbs
 from app.api.btrs_page import VERDICTS, render_btrs
+from app.api.btes_page import render_btes
+from app.api.btps_page import render_btps
 from app.api.btbs_read import equity as btbs_equity
 from app.api.btbs_read import list_runs as btbs_runs
 from app.api.btbs_read import manifests as btbs_manifests
@@ -628,6 +630,23 @@ def create_app(
                 status_code=400,
             )
         status_code, body = render_btrs(session, decision_id=decision or None, verdict=selected)
+        return HTMLResponse(body, status_code=status_code)
+
+    @app.get("/btps", response_class=HTMLResponse)
+    def btps_page(account: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
+        try:
+            account_id = int(account) if account else None
+        except ValueError:
+            return HTMLResponse(
+                layout.page("Paper", layout.state_block(400, "invalid_argument", "account takes a whole number."), active="/btps"),
+                status_code=400,
+            )
+        status_code, body = render_btps(session, account_id=account_id)
+        return HTMLResponse(body, status_code=status_code)
+
+    @app.get("/btes", response_class=HTMLResponse)
+    def btes_page(order: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
+        status_code, body = render_btes(session, order_key=order or None)
         return HTMLResponse(body, status_code=status_code)
 
     @app.get("/v1/coverage")

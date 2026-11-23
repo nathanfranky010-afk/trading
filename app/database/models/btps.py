@@ -6,6 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, MetaData, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.database.models.base import NAMING, RAO, RATIO, nonnegative
@@ -106,6 +107,82 @@ class PaperReservation(BtpsBase):
     permitted_rao: Mapped[Decimal] = mapped_column(RAO)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PaperOrder(BtpsBase):
+    __tablename__ = "paper_orders"
+    __table_args__ = (
+        UniqueConstraint("account_id", "order_key", name="uq_paper_orders_key"),
+        CheckConstraint("status IN ('rejected', 'reserved', 'filled')", name="status_known"),
+        CheckConstraint("status <> 'filled' OR action IN ('BUY', 'SELL', 'REDUCE')", name="fill_is_swap"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        nonnegative("requested_rao"),
+        nonnegative("permitted_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    order_key: Mapped[str] = mapped_column(Text)
+    signal_id: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[str | None] = mapped_column(Text)
+    policy_version: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    requested_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    permitted_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaperFill(BtpsBase):
+    __tablename__ = "paper_fills"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_paper_fills_order"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        nonnegative("size_rao"),
+        nonnegative("output_rao"),
+        nonnegative("fee_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_orders.id", ondelete="RESTRICT"))
+    block_number: Mapped[int] = mapped_column(BigInteger)
+    direction: Mapped[str] = mapped_column(Text)
+    size_rao: Mapped[Decimal] = mapped_column(RAO)
+    output_rao: Mapped[Decimal] = mapped_column(RAO)
+    fee_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+
+
+class PaperSnapshot(BtpsBase):
+    __tablename__ = "paper_snapshots"
+    __table_args__ = (
+        nonnegative("cash_tao_rao"),
+        nonnegative("reserved_rao"),
+        nonnegative("equity_tao_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("btps.paper_orders.id", ondelete="RESTRICT"))
+    block_number: Mapped[int | None] = mapped_column(BigInteger)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cash_tao_rao: Mapped[Decimal] = mapped_column(RAO)
+    reserved_rao: Mapped[Decimal] = mapped_column(RAO)
+    equity_tao_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    realized_tao_rao: Mapped[Decimal] = mapped_column(RAO)
+    holdings_rao: Mapped[dict] = mapped_column(JSONB)
+
+
+class PaperAlert(BtpsBase):
+    __tablename__ = "paper_alerts"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    code: Mapped[str] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PaperLeg(BtpsBase):

@@ -8,4 +8,4 @@ One row in `btps.paper_workers` holds the account, the requested size, the risk 
 
 `python -m app.workers.paper` does not open a database. `--run`, `--pause`, `--resume`, and `--stop` open the research database only when its name ends with `_test`.
 
-Revision `0015_btps_worker` is on `btis_test`. `tests/test_btps_worker.py` passed and rolled the attempts back.
+Revision `0016_btps_orders` is on `btis_test`. An order is unique per account and decision. A fill stores the quote size and output, and a missing quote fee stays null. A snapshot stores cash, reserved TAO, holdings, and equity. Equity stays null when a held subnet has no spot. Pause, emergency stop, and a missing block write an alert. `tests/test_btps_signal.py`, `tests/test_btps_worker.py`, and `tests/test_btps_account.py` passed and rolled the rows back.

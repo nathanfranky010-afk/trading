@@ -102,6 +102,12 @@ def test_the_risk_budget_floors_and_a_zero_size_rejects() -> None:
     exact = evaluate(policy, _request(requested_rao=budget, quote_size_rao=budget))
     assert exact.verdict == "APPROVE"
     assert exact.permitted_rao == budget
+    half = evaluate(
+        _policy(risk_budget=Decimal(1), stop_distance=Decimal(2)),
+        _request(equity_rao=3, cash_rao=3, requested_rao=2, quote_size_rao=2, reserve_tao_rao=3),
+    )
+    assert half.verdict == "REJECT"
+    assert half.reason == "quote_mismatch"
     tiny = evaluate(_policy(), _request(equity_rao=1, cash_rao=1, requested_rao=1, quote_size_rao=1, reserve_tao_rao=1))
     assert tiny.reason == "zero_size"
     assert evaluate(_policy(risk_budget=Decimal("0")), _request()).reason == "risk_budget_not_configured"

@@ -16,7 +16,7 @@ from sqlalchemy.pool import NullPool
 from app.config.loader import environment_value, project_root
 from app.core.errors import ConfigError
 from app.database.models import Block
-from app.database.models.btps import PaperAttempt, PaperEntry
+from app.database.models.btps import PaperAlert, PaperAttempt, PaperEntry
 from app.database.models.btss import Strategy, StrategyRun, StrategySignal, StrategyVersion
 from app.paper.account import open_account
 from app.paper.worker import arm, emergency_stop, pause, require_test_database, resume, run_once
@@ -57,6 +57,7 @@ def test_pause_and_stop_post_nothing_and_a_second_pass_does_not_repeat() -> None
             held = run_once(session, account.account_id, limit=2)
             assert held.status == "paused"
             assert held.processed == 0
+            assert session.scalar(select(func.count()).select_from(PaperAlert).where(PaperAlert.code == "paused")) == 1
             resume(session, account.account_id, WHEN)
             first = run_once(session, account.account_id, limit=2)
             assert first.status == "running"
@@ -70,6 +71,7 @@ def test_pause_and_stop_post_nothing_and_a_second_pass_does_not_repeat() -> None
             stopped = run_once(session, account.account_id, limit=2)
             assert stopped.status == "stopped"
             assert stopped.processed == 0
+            assert session.scalar(select(func.count()).select_from(PaperAlert).where(PaperAlert.code == "stopped")) == 1
             with pytest.raises(ConfigError, match="stopped"):
                 resume(session, account.account_id, WHEN)
             _missing_block_pauses(session)
@@ -117,4 +119,5 @@ def _missing_block_pauses(session: Session) -> None:
     assert paused.status == "paused"
     assert paused.reason == "missing_block"
     assert paused.processed == 0
+    assert session.scalar(select(func.count()).select_from(PaperAlert).where(PaperAlert.account_id == account.account_id, PaperAlert.code == "missing_block")) == 1
     assert session.scalar(select(func.count()).select_from(PaperAttempt).where(PaperAttempt.account_id == account.account_id)) == 0

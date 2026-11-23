@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
 from app.database.models import Block
-from app.database.models.btps import PaperAttempt, PaperWorker
+from app.database.models.btps import PaperAlert, PaperAttempt, PaperWorker
 from app.database.models.btss import StrategyCheckpoint, StrategySignal
 from app.paper.signal import propose
 from app.risk.decision import Policy
@@ -73,6 +73,7 @@ def pause(session: Session, account_id: int, updated_at: datetime) -> str:
         raise ConfigError("stopped")
     row.status = "paused"
     row.updated_at = updated_at
+    _alert(session, account_id, "paused", "Paper worker paused")
     session.flush()
     return row.status
 
@@ -91,6 +92,7 @@ def emergency_stop(session: Session, account_id: int, updated_at: datetime) -> s
     row = _worker(session, account_id)
     row.status = "stopped"
     row.updated_at = updated_at
+    _alert(session, account_id, "stopped", "Paper worker emergency stop")
     session.flush()
     return row.status
 
@@ -142,8 +144,13 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
 def _pause(session: Session, row: PaperWorker, reason: str) -> WorkerPass:
     row.status = "paused"
     row.updated_at = datetime.now(timezone.utc)
+    _alert(session, row.account_id, reason, "Paper worker paused")
     session.flush()
     return WorkerPass("paused", 0, reason, row.last_block, row.last_signal_id, False)
+
+
+def _alert(session: Session, account_id: int, code: str, message: str) -> None:
+    session.add(PaperAlert(account_id=account_id, code=code, message=message))
 
 
 def _pending(session: Session, row: PaperWorker, watermark: int, limit: int) -> list[StrategySignal]:

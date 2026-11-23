@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.analytics.pipeline import INGESTION
 from app.api.btbs_read import list_runs
 from app.database.models.btrs import RiskDecision
+from app.database.models.btes import ExecutionOrder
+from app.database.models.btps import PaperAccount
 from app.api.btss_read import checkpoint as strategy_checkpoint
 from app.api.layout import number, page, when
 from app.database.models import CollectionCheckpoint
@@ -38,6 +40,20 @@ def render_home(session: Session) -> str:
             "Stored risk decisions are available."
             if session.scalars(select(RiskDecision.id).limit(1)).first() is not None
             else "No stored decisions.",
+        ),
+        (
+            "/btps",
+            "Paper",
+            "A simulated paper account is stored."
+            if session.scalars(select(PaperAccount.id).limit(1)).first() is not None
+            else "No paper account.",
+        ),
+        (
+            "/btes",
+            "Dry run",
+            "A dry-run order is stored."
+            if session.scalars(select(ExecutionOrder.order_key).limit(1)).first() is not None
+            else "No dry-run order.",
         ),
     ]
     body = '<div class="cards">' + "".join(

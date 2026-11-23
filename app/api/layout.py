@@ -22,6 +22,8 @@ STATE_LABELS = {
     "not_found": "Not found",
     "no_runs": "No stored runs",
     "no_decisions": "No stored decisions",
+    "no_accounts": "No paper account",
+    "no_orders": "No dry-run order",
     "insufficient_data": "Insufficient stored history",
     "failed": "Simulation failed",
     "completed_no_trades": "Completed with no fills",
@@ -33,6 +35,8 @@ NAV = (
     ("/btss", "Signals"),
     ("/btbs", "Simulations"),
     ("/btrs", "Risk"),
+    ("/btps", "Paper"),
+    ("/btes", "Dry run"),
 )
 
 STYLE = """
@@ -122,7 +126,7 @@ def page(title: str, body: str, *, active: str, refresh: int | None = None) -> s
 
 def state_block(status: int, code: str, message: str) -> str:
     tone = "bad" if code in {"processing_failed", "unsupported_runtime", "invalid_argument", "failed"} else "warn"
-    if code in {"method_not_configured", "not_found", "no_runs", "no_decisions"}:
+    if code in {"method_not_configured", "not_found", "no_runs", "no_decisions", "no_accounts", "no_orders"}:
         tone = ""
     label = STATE_LABELS.get(code, code)
     return (

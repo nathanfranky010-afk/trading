@@ -1,5 +1,124 @@
 # Progress
 
+## Mission 10 — Phase 06 — 2026-11-22
+
+Status: the lag notes are `docs/mission10/LAG.md`. The collector was not started. No row was written. `execution_enabled` stays false.
+
+- `live_blocks` remains 9,558,473. The analytics checkpoints and the strategy watermark remain 9,555,569, a gap of 2,904 blocks and 9 hours, 44 minutes, and 48 seconds of stored block time.
+- The latest live health sample records a chain lag of 2,219 blocks. Regimes, correlations, and scores still name the 289-bucket requirement against 247 stored buckets. Risk, paper, and dry-run latencies have no stored duration, and no service objective is set.
+
+## Mission 10 — Phase 05 — 2026-11-22
+
+Status: the recovery notes are `docs/mission10/RECOVERY.md`. The collector was not started. `execution_enabled` stays false.
+
+- Spec 494 posts no paper buy and is stored as a dry-run rejection. A nested crash rolls the next order back. A duplicate log is refused. Halt blocks the following order.
+- `tests/test_mission10_recovery.py` passed. The existing service-recovery file passed 25 and skipped 6. The schema tests that expect revision `0005` were not run.
+
+## Mission 10 — Phase 04 — 2026-11-22
+
+Status: the rolled-back fixture is `docs/mission10/E2E.md`. The chain was not called. `execution_enabled` stays false.
+
+- A stored buy is `missing_expiry` from risk and `unvalidated` from paper, with no buy posted. A fixture signal is approved, filled from its quote, and stored as one `DRY_RUN_COMPLETE` record. The three pages show those rows and refuse POST.
+- `tests/test_mission10_e2e.py` passed. Accounts, dry-run orders, and risk decisions were empty after rollback.
+
+## Mission 10 — Phase 03 — 2026-11-22
+
+Status: the formula check is `docs/mission10/MATH.md`. No formula was added. `execution_enabled` stays false.
+
+- Fee, execution price, spot mark, reserve residual, impact, budget, drawdown, volatility, Sharpe, z-score, and paper realization already had tests. The budget floor is now checked at a half-rao boundary, and a 1 rao inclusion fee is no longer covered by free TAO equal to the permitted size.
+- 34 related tests passed. Four database tests were skipped.
+
+## Mission 10 — Phase 02 — 2026-11-22
+
+Status: the lineage notes are `docs/mission10/LINEAGE.md`. The queries were read-only. No row was written. `execution_enabled` stays false.
+
+- The 9,123 blocks on `btis_test` have no gap, no duplicate hash, and no time reversal. All 1,536 signals sit on block 9,555,569 and match a stored lifecycle. Runs 80 and 82 stay inside that window.
+- Pool snapshots continue to 9,558,473. Analytics checkpoints and the strategy watermark stay at 9,555,569. Decisions, paper rows, and dry-run rows are 0.
+
+## Mission 10 — Phase 01 — 2026-11-22
+
+Status: Phase 01 only. The report is `docs/mission10/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- All seven subsystems are PARTIALLY_READY on `btis_test`. Live execution is NOT_IMPLEMENTED. `btis_test` is revision `0017_btes_schema`. Signals remain 1,536, all `UNVALIDATED`, all with a null expiry. Decisions, regimes, correlations, scores, paper accounts, and dry-run orders are 0.
+- The production role can see schema `btis` only: 208 blocks, maximum 9,542,121. It cannot read `alembic_version`. That database was not migrated.
+
+## Mission 09 — BTES Phase 08 — 2026-11-22
+
+Status: the dry-run regression is `docs/btes/VALIDATION.md`. Nothing was signed. `execution_enabled` stays false.
+
+- A missing checkpoint, an unsupported spec, an expired order, a short balance, a subnet mismatch, a stale chain head, and a bad quote are stored as refusals. One passing decision completes once. Halt blocks a later order. The rolled-back order table is empty.
+- 28 dry-run, paper, risk, and backtest-gate tests passed.
+
+## Mission 09 — BTES Phase 07 — 2026-11-22
+
+Status: `/btes` is a read-only page. Figures come from stored rows. `execution_enabled` stays false.
+
+- An empty log says `No dry-run order.` A stored completion shows its state, call name, and withheld SCALE bytes. The page says the record is not a blockchain transaction. There is no POST route.
+- `tests/test_btes_page.py` passed.
+
+## Mission 09 — BTES Phase 06 — 2026-11-22
+
+Status: schema `btes` is revision `0017_btes_schema` on `btis_test`. The notes are `docs/btes/STORE.md`. Production database `btis` was not migrated. `execution_enabled` stays false.
+
+- A completed dry run is stored once. A rejected order has no intent id. Halt is stored and stays set on replay. Inserting `execution_enabled` true fails. The order table was empty after the test rolled back.
+- `tests/test_btes_store.py` passed.
+
+## Mission 09 — BTES Phase 05 — 2026-11-22
+
+Status: the threat model is `docs/btes/THREAT_MODEL.md`. Nothing was signed. `execution_enabled` stays false. No schema was created.
+
+- The execution package does not open a client or a database. A live-submit request, a secret-shaped hotkey, and an attempt to set SCALE bytes or a signature are refused. The refused value is not written into the order log.
+- `tests/test_btes_security.py` passed.
+
+## Mission 09 — BTES Phase 04 — 2026-11-22
+
+Status: the order lifecycle is in memory in `app/execution/lifecycle.py`. The notes are `docs/btes/LIFECYCLE.md`. Nothing was stored or signed. `execution_enabled` stays false.
+
+- A complete unsigned record reaches `DRY_RUN_COMPLETE` once. A missing call argument stays `VALIDATED`. A deadline expires the order. Halt is sticky, and resume does not clear it. Replaying the event log does not add a second completion.
+- `tests/test_btes_lifecycle.py` passed. No migration was added.
+
+## Mission 09 — BTES Phase 03 — 2026-11-22
+
+Status: the unsigned record is `app/execution/unsigned.py`. The notes are `docs/btes/UNSIGNED.md`. Nothing was signed or broadcast. `execution_enabled` stays false.
+
+- A buy is `SubtensorModule.add_stake_limit` and a sell is `SubtensorModule.remove_stake_limit`, using the call hashes captured for specs 491, 492, and 493. The amount and netuid are copied. `hotkey`, `limit_price`, and `allow_partial` stay null until observed. SCALE bytes stay empty.
+- `tests/test_btes_unsigned.py` passed. No migration was added.
+
+## Mission 09 — BTES Phase 02 — 2026-11-22
+
+Status: the dry-run gate is `app/execution/policy.py`. The contract is `docs/btes/POLICY.md`. Nothing was stored or signed. `execution_enabled` stays false.
+
+- An `APPROVE` with matching checkpoints, quote, and an observed inclusion fee returns one `VALIDATED` intent. The same inputs keep one id. A `REJECT`, a spec outside {491, 492, 493}, a missing checkpoint, a stale expiry, a quote mismatch, or a missing balance returns no intent.
+- `tests/test_btes_policy.py` passed. No migration was added.
+
+## Mission 09 — BTES Phase 01 — 2026-11-22
+
+Status: Phase 01 only. The report is `docs/btes/ARCHITECTURE_AUDIT.md`. No execution table was created. `execution_enabled` stays false. Nothing was signed.
+
+- There is no `btes` schema and no execution package. `btis_test` is revision `0016_btps_orders`. Signals remain 1,536, all `UNVALIDATED`, all with a null expiry. Decisions, regimes, correlations, scores, paper accounts, and wallet balance snapshots are 0.
+- `live_blocks` is 9,558,473. The strategy watermark and the analytics checkpoints are 9,555,569. The metadata fixture names stake-swap calls and does not record their argument order, so a SCALE payload is not defined.
+
+## Mission 08 — BTPS Phase 08 — 2026-11-22
+
+Status: the paper regression is `docs/btps/VALIDATION.md`. Nothing was signed. `execution_enabled` stays false.
+
+- A quote fill debits the stored size and credits the stored output. Spec 494 posts no buy. A rolled-back account leaves `paper_orders` and `paper_accounts` empty. The paper package has no signing or submit path.
+- 16 paper, risk, and backtest-gate tests passed.
+
+## Mission 08 — BTPS Phase 07 — 2026-11-22
+
+Status: `/btps` is a read-only page. Figures come from stored rows. `execution_enabled` stays false.
+
+- An empty account list says `No paper account.` Equity stays withheld when no snapshot stored it. Unrealized stays withheld. There is no POST route.
+- `tests/test_btps_page.py` passed.
+
+## Mission 08 — BTPS Phase 06 — 2026-11-22
+
+Status: orders, fills, snapshots, and alerts are revision `0016_btps_orders` on `btis_test`. The chain was not called. `execution_enabled` stays false.
+
+- A repeated decision does not add a second fill. The fill stores the quote size and output. A missing quote fee stays null. A snapshot stores cash and holdings. Pause and a missing block write an alert.
+- Three paper tests passed. The order table was empty after the tests rolled back.
+
 ## Mission 08 — BTPS Phase 05 — 2026-11-22
 
 Status: the paper worker checkpoints one attempt per signal. It does not call the chain. `execution_enabled` stays false. Revision `0015_btps_worker` is on `btis_test`.
