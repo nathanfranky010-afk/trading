@@ -1,5 +1,124 @@
 # Progress
 
+## Mission 36 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission36/ACCEPTANCE.md`. The assurance notes are `docs/mission36/ASSURANCE.md`. `execution_enabled` stays false. Operations are not certified.
+
+- Assurance is `not_authorized`. Certified stays false. This reading does not authorize live trading.
+- 29 tests passed and rolled back. Integration rows, paper accounts, risk decisions, and incidents are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0282_integration_assurance`. Archive mode and data checksums stay off. Recovery backups stay 0. Job 109 stays paused. The stored gap is 5,301 blocks after 9,544,049.
+- The recorder is `app/backtesting/operational_validation.py`. The earlier assurance recorders were not called.
+- Mission 37 is not started.
+
+## Mission 36 — Phase 14 — 2026-11-23
+
+Status: the stress notes are `docs/mission36/STRESS.md`. `execution_enabled` stays false. A clear scan is not an integration stress test.
+
+- Integration stress is `not_run`. No row was changed.
+- `tests/test_mission36_stress.py` passed and rolled the row back. `btis_test` reached revision `0281_integration_stress`.
+
+## Mission 36 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission36/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Integration section. An empty section says `No stored integration.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission36_page.py` passed and rolled the rows back.
+
+## Mission 36 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission36/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify operations.
+
+- Operations certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission36_certification.py` passed and rolled the row back. `btis_test` reached revision `0280_ops_certification`.
+
+## Mission 36 — Phase 12 release — 2026-11-23
+
+Status: the release notes are `docs/mission36/RELEASE.md`. `execution_enabled` stays false. Nothing was deployed.
+
+- Release is `not_authorized`. `governance_versions` stays absent.
+- `tests/test_mission36_release.py` passed and rolled the row back. `btis_test` reached revision `0279_integration_releases`.
+
+## Mission 36 — Phase 11 — 2026-11-23
+
+Status: the operations notes are `docs/mission36/OPERATIONS.md`. `execution_enabled` stays false. Missing telemetry is not healthy.
+
+- Operations are `unknown`. Operational incidents stay 0.
+- `tests/test_mission36_operations.py` passed and rolled the row back. `btis_test` reached revision `0278_integration_operations`.
+
+## Mission 36 — Phase 10 — 2026-11-23
+
+Status: the invalidation notes are `docs/mission36/INVALIDATION.md`. `execution_enabled` stays false. No historical row was rewritten.
+
+- Invalidation is `not_authorized`. The five certificate tables stay 0.
+- `tests/test_mission36_invalidation.py` passed and rolled the row back. `btis_test` reached revision `0277_integration_invalidation`.
+
+## Mission 36 — Phase 09 — 2026-11-23
+
+Status: the governance notes are `docs/mission36/GOVERNANCE.md`. `execution_enabled` stays false. No agent approves itself.
+
+- Governance is `not_authorized`. Agent contracts and approvals stay 0.
+- `tests/test_mission36_governance.py` passed and rolled the row back. `btis_test` reached revision `0276_integration_governance`.
+
+## Mission 36 — Phase 08 — 2026-11-23
+
+Status: the recovery notes are `docs/mission36/RECOVERY.md`. `execution_enabled` stays false. No restore was run.
+
+- Recovery is `NOT_EVALUATED`. Backups stay 0. Archive mode and data checksums stay off.
+- `tests/test_mission36_recovery.py` passed and rolled the row back. `btis_test` reached revision `0275_integration_recovery`.
+
+## Mission 36 — Phase 07 — 2026-11-23
+
+Status: the idempotency notes are `docs/mission36/IDEMPOTENCY.md`. `execution_enabled` stays false. An empty ledger is not an idempotency proof.
+
+- Idempotency is `NOT_EVALUATED`. Duplicate attempts stay 0.
+- `tests/test_mission36_idempotency.py` passed and rolled the row back. `btis_test` reached revision `0274_integration_idempotency`.
+
+## Mission 36 — Phase 06 — 2026-11-23
+
+Status: the replay notes are `docs/mission36/REPLAY.md`. `execution_enabled` stays false. No replay was run.
+
+- Replay is `FAIL`. Datasets stay 0. The seed stays empty.
+- `tests/test_mission36_replay.py` passed and rolled the row back. `btis_test` reached revision `0273_integration_replays`.
+
+## Mission 36 — Phase 05 — 2026-11-23
+
+Status: the ledger notes are `docs/mission36/LEDGER.md`. `execution_enabled` stays false. No balance was invented.
+
+- The ledger reading is `INSUFFICIENT_DATA`. Paper entries and portfolio books stay 0.
+- `tests/test_mission36_ledger.py` passed and rolled the row back. `btis_test` reached revision `0272_integration_ledgers`.
+
+## Mission 36 — Phase 04 — 2026-11-23
+
+Status: the consistency notes are `docs/mission36/CONSISTENCY.md`. `execution_enabled` stays false. No decision was joined.
+
+- State consistency is `NOT_EVALUATED`. Signals stay `UNVALIDATED`. Risk decisions and paper orders stay 0.
+- `tests/test_mission36_consistency.py` passed and rolled the row back. `btis_test` reached revision `0271_integration_consistency`.
+
+## Mission 36 — Phase 03 — 2026-11-23
+
+Status: the lineage notes are `docs/mission36/LINEAGE.md`. `execution_enabled` stays false. The hole stays uncertified.
+
+- Lineage is `FAIL`. Feature rows stay 0. The measured gap is 5,301 blocks after 9,544,049.
+- `tests/test_mission36_lineage.py` passed and rolled the row back. `btis_test` reached revision `0270_integration_lineage`.
+
+## Mission 36 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission36/CONTRACT.md`. `execution_enabled` stays false. No shared contract was stored.
+
+- The integration contract is `uncontracted`. Trace id and fingerprint stay empty.
+- `tests/test_mission36_contract.py` passed and rolled the row back. `btis_test` reached revision `0269_integration_contracts`.
+
+## Mission 36 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission36/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No replay was run and no recovery was attempted.
+
+- The dataset, execution model, portfolio, monitor, and lifecycle are not certified. Their assurance rows stay 0. The five recorders do not call one another.
+- Features stay 0. Signals stay `UNVALIDATED`. Paper, risk, and execution rows stay 0. Recovery backups stay 0. Archive mode and data checksums stay off.
+- Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Operational incidents stay 0.
+- The proposed recorder is `app/backtesting/operational_validation.py`, revisions `0269_integration_contracts` through `0282_integration_assurance`. Implementation waits for approval.
+- Mission 37 is not started.
+
 ## Mission 35 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission35/ACCEPTANCE.md`. The assurance notes are `docs/mission35/ASSURANCE.md`. `execution_enabled` stays false. No lifecycle is certified.

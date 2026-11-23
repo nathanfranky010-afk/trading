@@ -55,6 +55,6 @@ def test_change_detection_stays_insufficient() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.adaptive_changes")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
 
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
     finally:
         engine.dispose()

@@ -8171,3 +8171,404 @@ class ResearchCycleAssurance(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationContract(ResearchTables):
+    """One uncontracted integration. No shared version, trace, or fingerprint is stored."""
+
+    __tablename__ = "integration_contracts"
+    __table_args__ = (
+        CheckConstraint("state = 'uncontracted'", name="contract_uncontracted"),
+        CheckConstraint(
+            "scope = 'research database' AND contract_version IS NULL AND trace_id IS NULL AND fingerprint IS NULL",
+            name="no_contract_stored",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_contracts_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    contract_version: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(Text)
+    fingerprint: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationLineage(ResearchTables):
+    """One failed lineage reading. The hole stays uncertified."""
+
+    __tablename__ = "integration_lineage"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="lineage_fail"),
+        CheckConstraint(
+            "gap_blocks > 0 AND dataset_certified = false AND feature_rows = 0",
+            name="lineage_stays_failed",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_lineage_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    dataset_certified: Mapped[bool] = mapped_column(Boolean)
+    feature_rows: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationConsistency(ResearchTables):
+    """One unevaluated state reading. No risk decision or paper order is stored."""
+
+    __tablename__ = "integration_consistency"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="consistency_not_evaluated"),
+        CheckConstraint(
+            "signal_rows > 0 AND unvalidated_signals = signal_rows AND risk_decisions = 0 "
+            "AND paper_orders = 0 AND execution_orders = 0",
+            name="no_joined_decision",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_consistency_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    signal_rows: Mapped[int] = mapped_column(Integer)
+    unvalidated_signals: Mapped[int] = mapped_column(Integer)
+    risk_decisions: Mapped[int] = mapped_column(Integer)
+    paper_orders: Mapped[int] = mapped_column(Integer)
+    execution_orders: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationLedger(ResearchTables):
+    """One insufficient ledger reading. No balance is invented."""
+
+    __tablename__ = "integration_ledgers"
+    __table_args__ = (
+        CheckConstraint("state = 'INSUFFICIENT_DATA'", name="ledger_insufficient"),
+        CheckConstraint(
+            "paper_entries = 0 AND portfolio_books = 0 AND reconciled_balance_rao IS NULL",
+            name="ledger_stays_empty",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_ledgers_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_entries: Mapped[int] = mapped_column(Integer)
+    portfolio_books: Mapped[int] = mapped_column(Integer)
+    reconciled_balance_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationReplay(ResearchTables):
+    """One failed replay reading. No replay is executed."""
+
+    __tablename__ = "integration_replays"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="replay_fail"),
+        CheckConstraint("gap_blocks > 0 AND dataset_rows = 0 AND seed IS NULL", name="replay_was_not_run"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_replays_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    dataset_rows: Mapped[int] = mapped_column(Integer)
+    seed: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationIdempotency(ResearchTables):
+    """One unevaluated idempotency reading. An empty ledger is not a proof."""
+
+    __tablename__ = "integration_idempotency"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="idempotency_not_evaluated"),
+        CheckConstraint("paper_entries = 0 AND duplicate_attempts = 0", name="no_duplicate_attempt"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_idempotency_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_entries: Mapped[int] = mapped_column(Integer)
+    duplicate_attempts: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationRecovery(ResearchTables):
+    """One unevaluated recovery reading. No restore was attempted."""
+
+    __tablename__ = "integration_recovery"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="recovery_not_evaluated"),
+        CheckConstraint(
+            "backup_rows = 0 AND archive_mode = 'off' AND data_checksums = 'off' AND recovery_seconds IS NULL",
+            name="no_restore_was_run",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_recovery_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    backup_rows: Mapped[int] = mapped_column(Integer)
+    archive_mode: Mapped[str] = mapped_column(Text)
+    data_checksums: Mapped[str] = mapped_column(Text)
+    recovery_seconds: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationGovernance(ResearchTables):
+    """One unauthorized governance reading. No agent approves its own work."""
+
+    __tablename__ = "integration_governance"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="governance_not_authorized"),
+        CheckConstraint(
+            "agent_contracts = 0 AND approvals = 0 AND self_certified = false",
+            name="no_agent_approval",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_governance_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    agent_contracts: Mapped[int] = mapped_column(Integer)
+    approvals: Mapped[int] = mapped_column(Integer)
+    self_certified: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationInvalidation(ResearchTables):
+    """One unauthorized invalidation. No certificate row is deleted."""
+
+    __tablename__ = "integration_invalidations"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="invalidation_not_authorized"),
+        CheckConstraint(
+            "data_certifications = 0 AND simulation_certifications = 0 AND construction_certifications = 0 "
+            "AND monitoring_certifications = 0 AND lifecycle_certifications = 0 AND rows_deleted = 0",
+            name="nothing_was_revoked",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_invalidations_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    data_certifications: Mapped[int] = mapped_column(Integer)
+    simulation_certifications: Mapped[int] = mapped_column(Integer)
+    construction_certifications: Mapped[int] = mapped_column(Integer)
+    monitoring_certifications: Mapped[int] = mapped_column(Integer)
+    lifecycle_certifications: Mapped[int] = mapped_column(Integer)
+    rows_deleted: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationObservability(ResearchTables):
+    """One unknown operations reading. Missing telemetry is not healthy."""
+
+    __tablename__ = "integration_observability"
+    __table_args__ = (
+        CheckConstraint("state = 'unknown'", name="operations_unknown"),
+        CheckConstraint("incident_rows = 0", name="incidents_stay_empty"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_observability_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    incident_rows: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationRelease(ResearchTables):
+    """One unauthorized release reading. Nothing is deployed."""
+
+    __tablename__ = "integration_releases"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="release_not_authorized"),
+        CheckConstraint("governance_present = false", name="governance_stays_absent"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_releases_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationCertification(ResearchTables):
+    """One unauthorized operations certification. It does not certify operations."""
+
+    __tablename__ = "integration_certifications"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="operations_not_authorized"),
+        CheckConstraint(
+            "certified = false AND reviewer_count = 0 AND expires_at IS NULL AND scope = 'research database'",
+            name="operations_are_not_certified",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_certifications_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    reviewer_count: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationStress(ResearchTables):
+    """One unrun integration stress test. A clear scan is not an integration stress test."""
+
+    __tablename__ = "integration_stress"
+    __table_args__ = (
+        CheckConstraint("state = 'not_run'", name="stress_not_run"),
+        CheckConstraint(
+            "scan_clear = true AND injection_run = false AND rows_changed = 0",
+            name="clear_scan_is_not_stress",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_stress_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scan_clear: Mapped[bool] = mapped_column(Boolean)
+    injection_run: Mapped[bool] = mapped_column(Boolean)
+    rows_changed: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class IntegrationAssurance(ResearchTables):
+    """One unauthorized operations assurance. It does not certify operations or authorize live trading."""
+
+    __tablename__ = "integration_assurance"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="operations_assurance_not_authorized"),
+        CheckConstraint(
+            "certified = false AND authorizes_live = false AND scope = 'research database'",
+            name="does_not_certify_operations",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_integration_assurance_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    authorizes_live: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

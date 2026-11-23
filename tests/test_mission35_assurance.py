@@ -62,6 +62,6 @@ def test_lifecycle_assurance_stays_unauthorized() -> None:
             assert connection.execute(text("SELECT to_regclass('btbs.governance_versions')")).scalar_one() is None
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9544050" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
     finally:
         engine.dispose()

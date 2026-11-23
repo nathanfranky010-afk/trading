@@ -245,6 +245,18 @@ from app.database.models.btbs import (
     ResearchCycleReview,
     ResearchCycleRevision,
     ResearchCycleStatistic,
+    IntegrationCertification,
+    IntegrationConsistency,
+    IntegrationContract,
+    IntegrationGovernance,
+    IntegrationIdempotency,
+    IntegrationInvalidation,
+    IntegrationLedger,
+    IntegrationLineage,
+    IntegrationObservability,
+    IntegrationRecovery,
+    IntegrationRelease,
+    IntegrationReplay,
 )
 
 
@@ -978,6 +990,36 @@ def research_lifecycle(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(ResearchCycleRetirement).order_by(ResearchCycleRetirement.id)):
         rows.append(("retirement", row.state, row.evidence))
     for row in session.scalars(select(ResearchCycleCertification).order_by(ResearchCycleCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def integration(session: Session) -> list[tuple[str, str, str]]:
+    """Stored integration rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(IntegrationContract).order_by(IntegrationContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationLineage).order_by(IntegrationLineage.id)):
+        rows.append(("lineage", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationConsistency).order_by(IntegrationConsistency.id)):
+        rows.append(("consistency", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationLedger).order_by(IntegrationLedger.id)):
+        rows.append(("ledger", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationReplay).order_by(IntegrationReplay.id)):
+        rows.append(("replay", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationIdempotency).order_by(IntegrationIdempotency.id)):
+        rows.append(("idempotency", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationRecovery).order_by(IntegrationRecovery.id)):
+        rows.append(("recovery", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationGovernance).order_by(IntegrationGovernance.id)):
+        rows.append(("governance", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationInvalidation).order_by(IntegrationInvalidation.id)):
+        rows.append(("invalidation", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationObservability).order_by(IntegrationObservability.id)):
+        rows.append(("operations", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationRelease).order_by(IntegrationRelease.id)):
+        rows.append(("release", row.state, row.evidence))
+    for row in session.scalars(select(IntegrationCertification).order_by(IntegrationCertification.id)):
         rows.append(("certification", row.state, row.evidence))
     return rows
 

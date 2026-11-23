@@ -75,6 +75,6 @@ def test_the_page_shows_stored_portfolio_construction_and_writes_nothing() -> No
             assert connection.execute(text("SELECT count(*) FROM btbs.construction_certifications")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategies WHERE status = 'RESEARCH'")).scalar_one() == 12
             assert connection.execute(text("SELECT count(*) FROM btis.liquidity_estimates")).scalar_one() == 6
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
     finally:
         engine.dispose()

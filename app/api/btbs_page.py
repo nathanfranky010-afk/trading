@@ -63,6 +63,7 @@ from app.api.btbs_read import (
     portfolio_construction,
     allocation_monitoring,
     research_lifecycle,
+    integration,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -189,6 +190,7 @@ def render_btbs(
     parts.append(_portfolio_construction(session))
     parts.append(_allocation_monitoring(session))
     parts.append(_research_lifecycle(session))
+    parts.append(_integration(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -600,6 +602,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _integration(session: Session) -> str:
+    rows = integration(session)
+    if not rows:
+        return section("Integration", '<p class="muted">No stored integration.</p>')
+    return section(
+        "Integration",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored integration rows. A missing join stays empty. This page does not certify operations.",
     )
 
 
