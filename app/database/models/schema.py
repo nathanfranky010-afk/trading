@@ -994,3 +994,59 @@ class SystemHealth(Base):
     rss_bytes: Mapped[int | None] = mapped_column(BigInteger)
     disk_free_bytes: Mapped[int | None] = mapped_column(BigInteger)
     last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class OperationalStatus(Base):
+    """One computed status. source_at is the stored evidence time. NULL means no sample was stored."""
+
+    __tablename__ = "operational_status"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('HEALTHY', 'DEGRADED', 'BLOCKED', 'FAILED', 'UNKNOWN')",
+            name="status_known",
+        ),
+        CheckConstraint(
+            "system IN ('BTIS', 'BTAS', 'BTSS', 'BTBS', 'BTRS', 'BTPS', 'BTES')",
+            name="system_known",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    system: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    source_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    detail: Mapped[str] = mapped_column(Text)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+
+
+class OperationalIncident(Base):
+    """One open cause. A repeated name and evidence updates the open row."""
+
+    __tablename__ = "operational_incidents"
+    __table_args__ = (
+        CheckConstraint("severity IN ('warning', 'critical')", name="severity_known"),
+        CheckConstraint("state IN ('open', 'acknowledged', 'resolved', 'suppressed')", name="state_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        Index(
+            "uq_operational_incidents_open",
+            "name",
+            "evidence",
+            unique=True,
+            postgresql_where=text("state IN ('open', 'acknowledged')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    severity: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    first_observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suppressed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)

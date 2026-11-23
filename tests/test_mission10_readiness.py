@@ -1,6 +1,7 @@
 """The readiness page reports stored checks. READY is not copied from the audit."""
 
 import os
+from datetime import datetime, timezone
 
 import pytest
 from alembic import command
@@ -14,6 +15,9 @@ from sqlalchemy.pool import NullPool
 from app.api.app import create_app
 from app.api.readiness import evaluate
 from app.config.loader import environment_value, project_root
+from app.monitoring.freshness import inspect_freshness
+from app.monitoring.incidents import collect
+from app.monitoring.status import evaluate as operational_status
 
 _SYSTEMS = ("BTIS", "BTAS", "BTSS", "BTBS", "BTRS", "BTPS", "BTES")
 
@@ -52,6 +56,15 @@ def test_readiness_uses_stored_rows_and_refuses_post() -> None:
             for check in checks:
                 assert check.detail in page.text
             assert page.text.count(">READY<") == sum(check.ready for check in checks) + len(ready_systems)
+            now = datetime.now(timezone.utc)
+            operations = operational_status(session, now)
+            freshness = inspect_freshness(session, now)
+            assert page.text.count(">HEALTHY<") == sum(row.status == "HEALTHY" for row in operations) + sum(row.status == "HEALTHY" for row in freshness)
+            for reading in operations:
+                assert f">{reading.status}<" in page.text
+            assert "checkpoint_stalled" in page.text
+            assert "Collection was not restarted." in page.text
+            assert collect(session, now)
             assert client.post("/readiness").status_code == 405
             assert 'href="/readiness"' in home.text
             if not ready_systems:

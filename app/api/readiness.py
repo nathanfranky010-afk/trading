@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -12,6 +13,9 @@ from app.analytics.publish import ANALYSIS_STREAM, OVERVIEW_STREAM
 from app.api import layout
 from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.core.redaction import redact
+from app.monitoring.freshness import inspect_freshness
+from app.monitoring.incidents import collect
+from app.monitoring.status import evaluate as operational_status
 from app.database.models import Block, CollectionCheckpoint, SystemHealth
 from app.database.models.btbs import BacktestRun
 from app.database.models.btes import ExecutionOrder
@@ -77,6 +81,10 @@ def render_readiness(session: Session) -> str:
             ],
         ),
     )
+    now = datetime.now(timezone.utc)
+    body += layout.section("Operations", _operations(session, now), "Status comes from stored samples. A missing sample stays UNKNOWN.")
+    body += layout.section("Freshness", _freshness_table(session, now), "A stale checkpoint stays blocked.")
+    body += layout.section("Incidents", _incidents(session, now), "Current causes from stored rows. This page does not open a new incident.")
     body += layout.section("Workers", _workers(session), "The latest stored sample for each process.")
     return layout.page("Readiness", body, active="/readiness")
 
@@ -279,6 +287,38 @@ def _workers(session: Session) -> str:
     if not rows:
         return '<p class="muted">No stored health sample.</p>'
     return layout.table(["Process", "Sampled", "Lag blocks", "Database", "Chain", "Error"], rows)
+
+
+def _operations(session: Session, now: datetime) -> str:
+    rows = [
+        [layout.text(reading.system), _state(reading.status), layout.when(reading.source_at), layout.text(reading.detail)]
+        for reading in operational_status(session, now)
+    ]
+    return layout.table(["System", "Status", "Evidence time", "Stored evidence"], rows)
+
+
+def _freshness_table(session: Session, now: datetime) -> str:
+    rows = [
+        [layout.text(row.name), _state(row.status), layout.text(row.detail)]
+        for row in inspect_freshness(session, now)
+    ]
+    return layout.table(["Check", "Status", "Stored evidence"], rows)
+
+
+def _incidents(session: Session, now: datetime) -> str:
+    drafts = collect(session, now)
+    if not drafts:
+        return '<p class="muted">No open incident.</p>'
+    rows = [
+        [layout.text(draft.name), layout.text(draft.severity), layout.text(draft.evidence), layout.text(draft.action)]
+        for draft in drafts
+    ]
+    return layout.table(["Cause", "Severity", "Evidence", "Action"], rows)
+
+
+def _state(status: str) -> str:
+    tone = {"HEALTHY": "ok", "DEGRADED": "warn", "BLOCKED": "warn", "FAILED": "bad"}.get(status, "")
+    return layout.badge(status, tone)
 
 
 def _mark(ready: bool) -> str:

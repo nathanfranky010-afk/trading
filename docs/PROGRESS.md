@@ -1,5 +1,68 @@
 # Progress
 
+## Mission 11 — Phase 09 — 2026-11-22
+
+Status: the runbook is `docs/mission11/RUNBOOK.md` and the operational report is `docs/mission11/REPORT.md`. Mission 11 is complete. `execution_enabled` stays false. No unit was installed.
+
+- Startup, shutdown, restart, database, runtime, checkpoint, incident, halt, and paper reconciliation steps follow the commands already in the repository. The collector stays stopped.
+- BTIS, BTAS, BTSS, and BTRS remain BLOCKED. BTBS, BTPS, and BTES remain UNKNOWN. Live execution is not implemented.
+
+## Mission 11 — Phase 08 — 2026-11-22
+
+Status: the page notes are `docs/mission11/PAGE.md`. The page does not write a row. `execution_enabled` stays false.
+
+- `/readiness` shows the seven operational statuses, the freshness checks, and the current stored causes. HEALTHY appears only for a check the stored rows pass.
+- `tests/test_mission10_readiness.py` passed. POST on the page is refused.
+
+## Mission 11 — Phase 07 — 2026-11-22
+
+Status: the measurement notes are `docs/mission11/RELIABILITY.md`. No row was written. `execution_enabled` stays false.
+
+- The stored head remains 9,558,473 and the analytics checkpoints remain 2,904 blocks behind it. CPU is empty. One strategies sample stores 83,267,584 bytes of RSS. Risk, paper, and dry-run latencies have no stored duration.
+- One freshness pass on this connection took 0.148784 seconds and one status pass took 0.040940 seconds. No service objective was added.
+
+## Mission 11 — Phase 06 — 2026-11-22
+
+Status: the paper notes are `docs/mission11/PAPER.md`. The chain was not called. `execution_enabled` stays false.
+
+- A stored buy is refused. The fixture fill debits 10 TAO plus 7 rao, credits 1,000 alpha, keeps a null fee, and stores equity as cash plus 5,000 rao of mark. A second proposal does not add a fill.
+- `tests/test_mission11_paper.py` passed. Accounts and fills were empty after rollback.
+
+## Mission 11 — Phase 05 — 2026-11-22
+
+Status: the incident notes are `docs/mission11/INCIDENTS.md`. No worker was started. `execution_enabled` stays false.
+
+- A stored stall opens one incident with severity, evidence, first observed time, and an action. A repeat updates that row. Acknowledgement, resolution, and suppression keep a second open copy from being inserted.
+- `tests/test_mission11_incidents.py` passed and rolled the rows back. `btis_test` is revision `0019_operational_incidents`. Production was not migrated.
+
+## Mission 11 — Phase 04 — 2026-11-22
+
+Status: the recovery notes are `docs/mission11/RECOVERY.md`. No service was restarted. `execution_enabled` stays false.
+
+- A database sample recovers on the next successful ping. A rate-limited collection job records its retry, blocks once, and keeps that block when a nested write crashes.
+- `tests/test_mission11_recovery.py` passed, two tests. The fixture job was rolled back.
+
+## Mission 11 — Phase 03 — 2026-11-22
+
+Status: the freshness notes are `docs/mission11/FRESHNESS.md`. The checks only read. `execution_enabled` stays false.
+
+- The stored window, hashes, parents, checkpoint blocks, spec, and signal lineage are HEALTHY. Chain freshness, analytics lag, the missing regime checkpoints, signal freshness, and risk expiry are BLOCKED. Paper freshness is UNKNOWN.
+- `tests/test_mission11_freshness.py` passed. No new freshness threshold was added.
+
+## Mission 11 — Phase 02 — 2026-11-22
+
+Status: the status notes are `docs/mission11/STATUS.md`. No worker was started. `execution_enabled` stays false.
+
+- Stored samples classify BTIS, BTAS, BTSS, and BTRS as BLOCKED, and BTBS, BTPS, and BTES as UNKNOWN. A fresh sample inside the test transaction moves the chain row through HEALTHY, DEGRADED, and FAILED.
+- `tests/test_mission11_status.py` passed and rolled the rows back. `btis_test` is revision `0018_operational_status`. Production was not migrated.
+
+## Mission 11 — Phase 01 — 2026-11-22
+
+Status: the operational audit is `docs/mission11/OPERATIONS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- The research server is the only running process. The live collector has a heartbeat and a health check; analytics, strategy, backtest, paper, and dry-run do not. BTIS, BTAS, BTSS, and BTRS are BLOCKED. BTBS and BTPS are UNKNOWN. Live execution is BLOCKED and is not implemented.
+- The proposed work stays on `btis_test`, reuses the existing 90-second, 3-minute, and 10-block live thresholds, and does not set a new service objective. It waits for approval before Phase 02.
+
 ## Mission 10 — Phase 09 — 2026-11-22
 
 Status: the final report is `docs/mission10/REPORT.md`. Mission 10 is complete. `execution_enabled` stays false. Live execution is not implemented.
