@@ -1,5 +1,117 @@
 # Progress
 
+## Mission 33 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission33/ACCEPTANCE.md`. The assurance notes are `docs/mission33/ASSURANCE.md`. `execution_enabled` stays false. No portfolio is certified.
+
+- Assurance is `not_authorized`. Certified stays false. The portfolio is not activated. This reading does not authorize live trading.
+- 28 tests passed and rolled back. Construction rows, portfolio books, paper accounts, and risk decisions are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0241_construction_assurance`. Strategies stay 12 `RESEARCH`. Signals stay 1,536 `UNVALIDATED`. Liquidity estimates stay 6. Job 109 stays paused.
+- The recorder is `app/backtesting/portfolio_construction.py`. The existing cash-book code was not overwritten.
+- Mission 34 is not started.
+
+## Mission 33 — Phase 14 — 2026-11-23
+
+Status: the stress notes are `docs/mission33/STRESS.md`. `execution_enabled` stays false. A clear scan is not a portfolio stress test.
+
+- Portfolio stress is `not_run`. No quote was changed.
+- `tests/test_mission33_stress.py` passed and rolled the row back. `btis_test` reached revision `0240_construction_stress`.
+
+## Mission 33 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission33/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Portfolio construction section. An empty section says `No stored portfolio construction.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission33_page.py` passed and rolled the rows back.
+
+## Mission 33 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission33/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify a portfolio.
+
+- Portfolio certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission33_certification.py` passed and rolled the row back. `btis_test` reached revision `0239_construction_certifications`.
+
+## Mission 33 — Phase 11 — 2026-11-23
+
+Status: the stability notes are `docs/mission33/STABILITY.md`. `execution_enabled` stays false. The holdout was not searched.
+
+- Stability is `NOT_EVALUATED`. Validation folds stay 0. `cross_subnet` stays false.
+- `tests/test_mission33_stability.py` passed and rolled the row back. `btis_test` reached revision `0238_construction_stability`.
+
+## Mission 33 — Phase 10 — 2026-11-23
+
+Status: the tail notes are `docs/mission33/TAIL.md`. `execution_enabled` stays false. No shock was invented.
+
+- Tail risk is `NOT_EVALUATED`. Tail loss stays empty.
+- `tests/test_mission33_tail.py` passed and rolled the row back. `btis_test` reached revision `0237_construction_tails`.
+
+## Mission 33 — Phase 09 — 2026-11-23
+
+Status: the regime notes are `docs/mission33/REGIME.md`. `execution_enabled` stays false. No label was written.
+
+- Regime allocation is `NOT_EVALUATED`. Regime rows stay 0.
+- `tests/test_mission33_regime.py` passed and rolled the row back. `btis_test` reached revision `0236_construction_regimes`.
+
+## Mission 33 — Phase 08 — 2026-11-23
+
+Status: the turnover notes are `docs/mission33/TURNOVER.md`. `execution_enabled` stays false. No account was opened.
+
+- Turnover is `not_authorized`. Paper accounts and portfolio books stay 0.
+- `tests/test_mission33_turnover.py` passed and rolled the row back. `btis_test` reached revision `0235_construction_turnovers`.
+
+## Mission 33 — Phase 07 — 2026-11-23
+
+Status: the concentration notes are `docs/mission33/CONCENTRATION.md`. `execution_enabled` stays false. Risk was not overridden.
+
+- Concentration is `not_authorized`. Risk policies and decisions stay 0.
+- `tests/test_mission33_concentration.py` passed and rolled the row back. `btis_test` reached revision `0234_construction_concentration`.
+
+## Mission 33 — Phase 06 — 2026-11-23
+
+Status: the liquidity notes are `docs/mission33/LIQUIDITY.md`. `execution_enabled` stays false. A stored zero is not a portfolio cost.
+
+- Liquidity allocation is `FAIL`. Zero impacts stay 5 and null impacts stay 1.
+- `tests/test_mission33_liquidity.py` passed and rolled the row back. `btis_test` reached revision `0233_construction_liquidity`.
+
+## Mission 33 — Phase 05 — 2026-11-23
+
+Status: the budget notes are `docs/mission33/BUDGET.md`. `execution_enabled` stays false. No solver was called.
+
+- The capital budget is `infeasible`. Lambda stays empty. Portfolio books stay 0.
+- `tests/test_mission33_budget.py` passed and rolled the row back. `btis_test` reached revision `0232_construction_budgets`.
+
+## Mission 33 — Phase 04 — 2026-11-23
+
+Status: the dependency notes are `docs/mission33/DEPENDENCY.md`. `execution_enabled` stays false. No covariance was estimated.
+
+- Dependencies are `NOT_EVALUATED`. Correlation rows and feature rows stay 0.
+- `tests/test_mission33_dependency.py` passed and rolled the row back. `btis_test` reached revision `0231_construction_dependencies`.
+
+## Mission 33 — Phase 03 — 2026-11-23
+
+Status: the eligibility notes are `docs/mission33/ELIGIBILITY.md`. `execution_enabled` stays false. No strategy was activated.
+
+- Eligibility is `ineligible`. Strategies stay `RESEARCH`. Signals stay `UNVALIDATED`.
+- `tests/test_mission33_eligibility.py` passed and rolled the row back. `btis_test` reached revision `0230_construction_eligibility`.
+
+## Mission 33 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission33/CONTRACT.md`. `execution_enabled` stays false. No portfolio identity was stored.
+
+- The portfolio contract is `uncontracted`. Fingerprint and lambda stay empty.
+- `tests/test_mission33_contract.py` passed and rolled the row back. `btis_test` reached revision `0229_construction_contracts`.
+
+## Mission 33 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission33/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No portfolio was constructed.
+
+- Twelve strategies stay `RESEARCH`. 1,536 signals stay `UNVALIDATED`. Datasets, candidates, portfolio books, correlations, and regimes stay 0.
+- Mission 31 did not certify the dataset. Mission 32 did not certify an execution model. Six quotes still have five zero impacts and one null impact.
+- Risk policies, risk decisions, and paper accounts stay 0. Job 109 stays paused. The stored gap is 5,301 blocks after 9,544,049.
+- The proposed recorder is `app/backtesting/portfolio_construction.py`, revisions `0229_construction_contracts` through `0241_construction_assurance`. Implementation waits for approval.
+- Mission 34 is not started.
+
 ## Mission 32 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission32/ACCEPTANCE.md`. The assurance notes are `docs/mission32/ASSURANCE.md`. `execution_enabled` stays false. No strategy is certified.

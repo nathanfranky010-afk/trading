@@ -54,6 +54,6 @@ def test_research_observability_stays_unevaluated() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.telemetry_research")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_campaigns")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0228_simulation_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0241_construction_assurance"
     finally:
         engine.dispose()

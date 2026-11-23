@@ -57,6 +57,6 @@ def test_the_gap_stays_uncompared() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_gaps")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_fills")).scalar_one() == 0
             assert connection.execute(text("SELECT net_pnl_rao FROM btbs.backtest_runs WHERE id = 82")).scalar_one() == -19248739
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0228_simulation_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0241_construction_assurance"
     finally:
         engine.dispose()

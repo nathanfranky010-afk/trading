@@ -211,6 +211,17 @@ from app.database.models.btbs import (
     SimulationReplay,
     SimulationRobustness,
     SimulationSwap,
+    ConstructionBudget,
+    ConstructionCertification,
+    ConstructionConcentration,
+    ConstructionContract,
+    ConstructionDependency,
+    ConstructionEligibility,
+    ConstructionLiquidity,
+    ConstructionRegime,
+    ConstructionStability,
+    ConstructionTail,
+    ConstructionTurnover,
 )
 
 
@@ -858,6 +869,34 @@ def execution_simulation(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(SimulationCapacity).order_by(SimulationCapacity.id)):
         rows.append(("capacity", row.state, row.evidence))
     for row in session.scalars(select(SimulationCertification).order_by(SimulationCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def portfolio_construction(session: Session) -> list[tuple[str, str, str]]:
+    """Stored portfolio-construction rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(ConstructionContract).order_by(ConstructionContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionEligibility).order_by(ConstructionEligibility.id)):
+        rows.append(("eligibility", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionDependency).order_by(ConstructionDependency.id)):
+        rows.append(("dependency", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionBudget).order_by(ConstructionBudget.id)):
+        rows.append(("budget", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionLiquidity).order_by(ConstructionLiquidity.id)):
+        rows.append(("liquidity", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionConcentration).order_by(ConstructionConcentration.id)):
+        rows.append(("concentration", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionTurnover).order_by(ConstructionTurnover.id)):
+        rows.append(("turnover", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionRegime).order_by(ConstructionRegime.id)):
+        rows.append(("regime", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionTail).order_by(ConstructionTail.id)):
+        rows.append(("tail", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionStability).order_by(ConstructionStability.id)):
+        rows.append(("stability", row.state, row.evidence))
+    for row in session.scalars(select(ConstructionCertification).order_by(ConstructionCertification.id)):
         rows.append(("certification", row.state, row.evidence))
     return rows
 

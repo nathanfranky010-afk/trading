@@ -58,6 +58,6 @@ def test_the_incident_stays_preserved() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.qa_incidents")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0228_simulation_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0241_construction_assurance"
     finally:
         engine.dispose()
