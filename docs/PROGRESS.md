@@ -1,5 +1,124 @@
 # Progress
 
+## Mission 35 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission35/ACCEPTANCE.md`. The assurance notes are `docs/mission35/ASSURANCE.md`. `execution_enabled` stays false. No lifecycle is certified.
+
+- Assurance is `not_authorized`. Certified stays false. No strategy is activated. This reading does not authorize live trading.
+- 29 tests passed and rolled back. Research-cycle rows, paper accounts, approvals, and agent contracts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0268_research_cycle_assurance`. Strategies stay 12 `RESEARCH`. Every code hash stays `0`. Signals stay `UNVALIDATED`. Job 109 stays paused. `governance_versions` stays absent.
+- The recorder is `app/backtesting/research_lifecycle.py`. The existing promotion and agent code were not overwritten.
+- Mission 36 is not started.
+
+## Mission 35 — Phase 14 — 2026-11-23
+
+Status: the stress notes are `docs/mission35/STRESS.md`. `execution_enabled` stays false. A clear scan is not an agent safety test.
+
+- Agent safety is `not_run`. No strategy was changed.
+- `tests/test_mission35_stress.py` passed and rolled the row back. `btis_test` reached revision `0267_research_cycle_stress`.
+
+## Mission 35 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission35/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Research lifecycle section. An empty section says `No stored research lifecycle.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission35_page.py` passed and rolled the rows back.
+
+## Mission 35 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission35/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify a lifecycle.
+
+- Lifecycle certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission35_certification.py` passed and rolled the row back. `btis_test` reached revision `0266_cycle_certification`.
+
+## Mission 35 — Phase 11 — 2026-11-23
+
+Status: the retirement notes are `docs/mission35/RETIREMENT.md`. `execution_enabled` stays false. No strategy was suspended.
+
+- Retirement is `not_authorized`. Research strategies stay 12. Reinstatement stays false.
+- `tests/test_mission35_retirement.py` passed and rolled the row back. `btis_test` reached revision `0265_research_cycle_retirements`.
+
+## Mission 35 — Phase 11 observation — 2026-11-23
+
+Status: the observation notes are `docs/mission35/OBSERVATION.md`. `execution_enabled` stays false. Feedback does not approve a strategy.
+
+- Observation is `NOT_EVALUATED`. Paper entries stay 0.
+- `tests/test_mission35_observation.py` passed and rolled the row back. `btis_test` reached revision `0264_research_cycle_observations`.
+
+## Mission 35 — Phase 10 — 2026-11-23
+
+Status: the promotion notes are `docs/mission35/PROMOTION.md`. `execution_enabled` stays false. No account was opened.
+
+- Paper promotion is `REJECTED`. Approvals stay 0. `governance_versions` stays absent.
+- `tests/test_mission35_promotion.py` passed and rolled the row back. `btis_test` reached revision `0263_research_cycle_promotions`.
+
+## Mission 35 — Phase 09 — 2026-11-23
+
+Status: the review notes are `docs/mission35/REVIEW.md`. `execution_enabled` stays false. No agent certifies itself.
+
+- Independent review is `not_authorized`. Agent contracts stay 0.
+- `tests/test_mission35_review.py` passed and rolled the row back. `btis_test` reached revision `0262_research_cycle_reviews`.
+
+## Mission 35 — Phase 08 — 2026-11-23
+
+Status: the portfolio notes are `docs/mission35/PORTFOLIO.md`. `execution_enabled` stays false. Risk evaluation was not called.
+
+- Portfolio impact is `not_authorized`. Books, correlations, and risk policies stay 0.
+- `tests/test_mission35_portfolio.py` passed and rolled the row back. `btis_test` reached revision `0261_research_cycle_portfolio`.
+
+## Mission 35 — Phase 07 — 2026-11-23
+
+Status: the execution notes are `docs/mission35/EXECUTION.md`. `execution_enabled` stays false. A stored zero is not a robustness result.
+
+- Execution revalidation is `FAIL`. Zero impacts stay 5 and null impacts stay 1.
+- `tests/test_mission35_execution.py` passed and rolled the row back. `btis_test` reached revision `0260_research_cycle_execution`.
+
+## Mission 35 — Phase 06 — 2026-11-23
+
+Status: the statistics notes are `docs/mission35/STATISTICS.md`. `execution_enabled` stays false. The holdout was not searched.
+
+- Statistics are `NOT_EVALUATED`. Validation folds stay 0. `cross_subnet` stays false.
+- `tests/test_mission35_statistics.py` passed and rolled the row back. `btis_test` reached revision `0259_research_cycle_statistics`.
+
+## Mission 35 — Phase 05 — 2026-11-23
+
+Status: the revision notes are `docs/mission35/REVISION.md`. `execution_enabled` stays false. No version was rewritten.
+
+- The revision reading is `NOT_EVALUATED`. Version rows stay 12. Every code hash stays `0`.
+- `tests/test_mission35_revision.py` passed and rolled the row back. `btis_test` reached revision `0258_research_cycle_revisions`.
+
+## Mission 35 — Phase 04 — 2026-11-23
+
+Status: the experiment notes are `docs/mission35/EXPERIMENT.md`. `execution_enabled` stays false. No job was started.
+
+- The experiment is `not_run`. Campaigns stay 0. Job 109 stays paused.
+- `tests/test_mission35_experiment.py` passed and rolled the row back. `btis_test` reached revision `0257_research_cycle_experiments`.
+
+## Mission 35 — Phase 03 — 2026-11-23
+
+Status: the hypothesis notes are `docs/mission35/HYPOTHESIS.md`. `execution_enabled` stays false. No hypothesis was invented.
+
+- The hypothesis reading is `INSUFFICIENT_EVIDENCE`. Datasets and hypotheses stay 0.
+- `tests/test_mission35_hypothesis.py` passed and rolled the row back. `btis_test` reached revision `0256_research_cycle_hypotheses`.
+
+## Mission 35 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission35/CONTRACT.md`. `execution_enabled` stays false. No strategy identity was stored.
+
+- The lifecycle contract is `uncontracted`. Fingerprint and expiry stay empty.
+- `tests/test_mission35_contract.py` passed and rolled the row back. `btis_test` reached revision `0255_research_cycle_contracts`.
+
+## Mission 35 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission35/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No hypothesis was generated and no strategy was promoted.
+
+- Twelve strategies stay `RESEARCH`. Every code hash stays `0`. 1,536 signals stay `UNVALIDATED`. Datasets, hypotheses, approvals, campaigns, and paper accounts stay 0.
+- Missions 31 through 34 did not certify data, an execution model, a portfolio, or a monitor. `governance_versions` stays absent. Agent contracts stay 0.
+- Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049.
+- The proposed recorder is `app/backtesting/research_lifecycle.py`, revisions `0255_research_cycle_contracts` through `0267_research_cycle_assurance`. Implementation waits for approval.
+- Mission 36 is not started.
+
 ## Mission 34 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission34/ACCEPTANCE.md`. The assurance notes are `docs/mission34/ASSURANCE.md`. `execution_enabled` stays false. No monitor is certified.

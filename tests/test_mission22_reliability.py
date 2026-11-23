@@ -56,6 +56,6 @@ def test_reliability_is_not_evaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.paper_release_reliabilities")).scalar_one() == 0
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9543714" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

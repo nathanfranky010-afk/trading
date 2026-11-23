@@ -58,6 +58,6 @@ def test_the_risk_budget_stays_refused() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.portfolio_risk_budgets")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

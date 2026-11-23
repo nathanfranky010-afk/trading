@@ -55,6 +55,6 @@ def test_research_reconstruction_stays_unevaluated() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.recovery_research")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategy_signals WHERE validation_status = 'VALIDATED'")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

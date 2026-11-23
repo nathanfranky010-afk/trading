@@ -7760,3 +7760,414 @@ class AdaptiveAssurance(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleContract(ResearchTables):
+    """One uncontracted lifecycle. No identity, fingerprint, or expiry is stored."""
+
+    __tablename__ = "research_cycle_contracts"
+    __table_args__ = (
+        CheckConstraint("state = 'uncontracted'", name="contract_uncontracted"),
+        CheckConstraint(
+            "scope = 'research database' AND strategy_identity IS NULL AND fingerprint IS NULL AND expires_at IS NULL",
+            name="no_identity_stored",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_contracts_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    strategy_identity: Mapped[str | None] = mapped_column(Text)
+    fingerprint: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleHypothesis(ResearchTables):
+    """One hypothesis reading without evidence. No hypothesis text is invented."""
+
+    __tablename__ = "research_cycle_hypotheses"
+    __table_args__ = (
+        CheckConstraint("state = 'INSUFFICIENT_EVIDENCE'", name="hypothesis_insufficient"),
+        CheckConstraint(
+            "dataset_rows = 0 AND hypothesis_rows = 0 AND data_certifications = 0 "
+            "AND monitoring_certifications = 0 AND falsification IS NULL",
+            name="no_hypothesis_stored",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_hypotheses_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    dataset_rows: Mapped[int] = mapped_column(Integer)
+    hypothesis_rows: Mapped[int] = mapped_column(Integer)
+    data_certifications: Mapped[int] = mapped_column(Integer)
+    monitoring_certifications: Mapped[int] = mapped_column(Integer)
+    falsification: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleExperiment(ResearchTables):
+    """One unrun experiment. No job is started."""
+
+    __tablename__ = "research_cycle_experiments"
+    __table_args__ = (
+        CheckConstraint("state = 'not_run'", name="experiment_not_run"),
+        CheckConstraint(
+            "campaign_rows = 0 AND paper_experiments = 0 AND seed IS NULL",
+            name="experiment_was_not_run",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_experiments_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    campaign_rows: Mapped[int] = mapped_column(Integer)
+    paper_experiments: Mapped[int] = mapped_column(Integer)
+    seed: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleRevision(ResearchTables):
+    """One unevaluated revision. Code hash 0 is not a lineage."""
+
+    __tablename__ = "research_cycle_revisions"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="revision_not_evaluated"),
+        CheckConstraint(
+            "version_rows > 0 AND nonzero_code_hashes = 0 AND parent_lineage IS NULL",
+            name="hash_stays_unverifiable",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_revisions_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    version_rows: Mapped[int] = mapped_column(Integer)
+    nonzero_code_hashes: Mapped[int] = mapped_column(Integer)
+    parent_lineage: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleStatistic(ResearchTables):
+    """One unevaluated statistical reading. The holdout is not searched."""
+
+    __tablename__ = "research_cycle_statistics"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="statistics_not_evaluated"),
+        CheckConstraint(
+            "validation_folds = 0 AND holdout_searched = false AND cross_subnet = false",
+            name="holdout_stays_unsearched",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_statistics_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    validation_folds: Mapped[int] = mapped_column(Integer)
+    holdout_searched: Mapped[bool] = mapped_column(Boolean)
+    cross_subnet: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleExecution(ResearchTables):
+    """One failed execution revalidation. A stored zero is not a robustness result."""
+
+    __tablename__ = "research_cycle_execution"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="execution_fail"),
+        CheckConstraint(
+            "nonzero_impacts = 0 AND zero_impacts > 0 AND null_impacts > 0 AND fee_identity_issues > 0",
+            name="zero_is_not_robustness",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_execution_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    quote_rows: Mapped[int] = mapped_column(Integer)
+    zero_impacts: Mapped[int] = mapped_column(Integer)
+    null_impacts: Mapped[int] = mapped_column(Integer)
+    nonzero_impacts: Mapped[int] = mapped_column(Integer)
+    fee_identity_issues: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCyclePortfolio(ResearchTables):
+    """One unauthorized portfolio impact. Risk evaluation is not called."""
+
+    __tablename__ = "research_cycle_portfolio"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="portfolio_not_authorized"),
+        CheckConstraint(
+            "portfolio_books = 0 AND correlation_rows = 0 AND risk_policies = 0",
+            name="no_portfolio_impact",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_portfolio_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    portfolio_books: Mapped[int] = mapped_column(Integer)
+    correlation_rows: Mapped[int] = mapped_column(Integer)
+    risk_policies: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleReview(ResearchTables):
+    """One unauthorized review. An agent does not certify its own work."""
+
+    __tablename__ = "research_cycle_reviews"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="review_not_authorized"),
+        CheckConstraint(
+            "reviewer_count = 0 AND self_certified = false AND agent_contracts = 0",
+            name="agent_does_not_self_certify",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_reviews_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    reviewer_count: Mapped[int] = mapped_column(Integer)
+    self_certified: Mapped[bool] = mapped_column(Boolean)
+    agent_contracts: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCyclePromotion(ResearchTables):
+    """One rejected promotion. No paper account is opened."""
+
+    __tablename__ = "research_cycle_promotions"
+    __table_args__ = (
+        CheckConstraint("state = 'REJECTED'", name="promotion_rejected"),
+        CheckConstraint(
+            "approvals = 0 AND paper_accounts = 0 AND governance_present = false",
+            name="promotion_stays_rejected",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_promotions_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    approvals: Mapped[int] = mapped_column(Integer)
+    paper_accounts: Mapped[int] = mapped_column(Integer)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleObservation(ResearchTables):
+    """One unevaluated observation. Feedback does not approve a strategy."""
+
+    __tablename__ = "research_cycle_observations"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="observation_not_evaluated"),
+        CheckConstraint("paper_entries = 0 AND confirmed_cause IS NULL", name="journal_stays_empty"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_observations_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_entries: Mapped[int] = mapped_column(Integer)
+    confirmed_cause: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleRetirement(ResearchTables):
+    """One unauthorized retirement. No strategy is suspended or reinstated."""
+
+    __tablename__ = "research_cycle_retirements"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="retirement_not_authorized"),
+        CheckConstraint(
+            "retired = false AND reinstated = false AND research_strategies > 0",
+            name="strategy_stays_research",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_retirements_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    retired: Mapped[bool] = mapped_column(Boolean)
+    reinstated: Mapped[bool] = mapped_column(Boolean)
+    research_strategies: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleCertification(ResearchTables):
+    """One unauthorized lifecycle certification. It does not certify a lifecycle."""
+
+    __tablename__ = "research_cycle_certifications"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="cycle_not_authorized"),
+        CheckConstraint(
+            "certified = false AND reviewer_count = 0 AND expires_at IS NULL AND scope = 'research database'",
+            name="lifecycle_is_not_certified",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_certifications_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    reviewer_count: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleStress(ResearchTables):
+    """One unrun agent-safety test. A clear scan is not an agent safety test."""
+
+    __tablename__ = "research_cycle_stress"
+    __table_args__ = (
+        CheckConstraint("state = 'not_run'", name="stress_not_run"),
+        CheckConstraint(
+            "scan_clear = true AND injection_run = false AND rows_changed = 0",
+            name="clear_scan_is_not_safety",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_stress_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scan_clear: Mapped[bool] = mapped_column(Boolean)
+    injection_run: Mapped[bool] = mapped_column(Boolean)
+    rows_changed: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchCycleAssurance(ResearchTables):
+    """One unauthorized lifecycle assurance. It does not certify a lifecycle or authorize live trading."""
+
+    __tablename__ = "research_cycle_assurance"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="cycle_assurance_not_authorized"),
+        CheckConstraint(
+            "certified = false AND authorizes_live = false AND activates_strategy = false "
+            "AND scope = 'research database'",
+            name="does_not_activate_a_strategy",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_research_cycle_assurance_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    authorizes_live: Mapped[bool] = mapped_column(Boolean)
+    activates_strategy: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

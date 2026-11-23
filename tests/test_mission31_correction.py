@@ -56,6 +56,6 @@ def test_correction_stays_unauthorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.data_corrections")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.data_quality_issues WHERE status = 'quarantined'")).scalar_one() == 2459
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

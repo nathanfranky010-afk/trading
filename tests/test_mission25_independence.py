@@ -55,6 +55,6 @@ def test_independence_stays_unresolved() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.qa_independence")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM auth.users WHERE role = 'admin'")).scalar_one() == 1
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

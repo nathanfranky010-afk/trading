@@ -62,6 +62,7 @@ from app.api.btbs_read import (
     execution_simulation,
     portfolio_construction,
     allocation_monitoring,
+    research_lifecycle,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -187,6 +188,7 @@ def render_btbs(
     parts.append(_execution_simulation(session))
     parts.append(_portfolio_construction(session))
     parts.append(_allocation_monitoring(session))
+    parts.append(_research_lifecycle(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -598,6 +600,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _research_lifecycle(session: Session) -> str:
+    rows = research_lifecycle(session)
+    if not rows:
+        return section("Research lifecycle", '<p class="muted">No stored research lifecycle.</p>')
+    return section(
+        "Research lifecycle",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored research-lifecycle rows. A missing hypothesis stays empty. This page does not certify a lifecycle.",
     )
 
 

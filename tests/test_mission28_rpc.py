@@ -56,6 +56,6 @@ def test_rpc_trust_stays_failed() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.security_rpc")).scalar_one() == 0
             assert connection.execute(text("SELECT status, cursor FROM btis.collection_jobs WHERE id = 109")).one() == ("paused", "9544050")
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

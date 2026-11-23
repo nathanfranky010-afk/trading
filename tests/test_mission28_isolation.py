@@ -53,6 +53,6 @@ def test_isolation_stays_unevaluated() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.security_isolation")).scalar_one() == 0
             assert connection.execute(text("SELECT to_regclass('btas.market_regimes')")).scalar_one() is None
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0268_research_cycle_assurance"
     finally:
         engine.dispose()

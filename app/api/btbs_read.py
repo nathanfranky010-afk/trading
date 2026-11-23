@@ -233,6 +233,18 @@ from app.database.models.btbs import (
     AdaptiveReallocation,
     AdaptiveRestriction,
     AdaptiveSignal,
+    ResearchCycleCertification,
+    ResearchCycleContract,
+    ResearchCycleExecution,
+    ResearchCycleExperiment,
+    ResearchCycleHypothesis,
+    ResearchCycleObservation,
+    ResearchCyclePortfolio,
+    ResearchCyclePromotion,
+    ResearchCycleRetirement,
+    ResearchCycleReview,
+    ResearchCycleRevision,
+    ResearchCycleStatistic,
 )
 
 
@@ -936,6 +948,36 @@ def allocation_monitoring(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(AdaptiveReallocation).order_by(AdaptiveReallocation.id)):
         rows.append(("reallocation", row.state, row.evidence))
     for row in session.scalars(select(AdaptiveCertification).order_by(AdaptiveCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def research_lifecycle(session: Session) -> list[tuple[str, str, str]]:
+    """Stored research-lifecycle rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(ResearchCycleContract).order_by(ResearchCycleContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleHypothesis).order_by(ResearchCycleHypothesis.id)):
+        rows.append(("hypothesis", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleExperiment).order_by(ResearchCycleExperiment.id)):
+        rows.append(("experiment", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleRevision).order_by(ResearchCycleRevision.id)):
+        rows.append(("revision", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleStatistic).order_by(ResearchCycleStatistic.id)):
+        rows.append(("statistics", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleExecution).order_by(ResearchCycleExecution.id)):
+        rows.append(("execution", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCyclePortfolio).order_by(ResearchCyclePortfolio.id)):
+        rows.append(("portfolio", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleReview).order_by(ResearchCycleReview.id)):
+        rows.append(("review", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCyclePromotion).order_by(ResearchCyclePromotion.id)):
+        rows.append(("promotion", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleObservation).order_by(ResearchCycleObservation.id)):
+        rows.append(("observation", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleRetirement).order_by(ResearchCycleRetirement.id)):
+        rows.append(("retirement", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCycleCertification).order_by(ResearchCycleCertification.id)):
         rows.append(("certification", row.state, row.evidence))
     return rows
 
