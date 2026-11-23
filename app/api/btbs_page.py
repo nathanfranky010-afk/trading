@@ -35,6 +35,13 @@ from app.api.btbs_read import (
     portfolio_weights,
     rebalance_decisions,
     strategy_candidates,
+    monitoring_actions,
+    monitoring_baselines,
+    monitoring_drift,
+    monitoring_evaluations,
+    monitoring_lifecycles,
+    monitoring_quality,
+    open_incidents,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -140,6 +147,7 @@ def render_btbs(
         parts.append(_history(session, runs))
     parts.append(_experiment(session))
     parts.append(_portfolio(session))
+    parts.append(_monitor(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -420,6 +428,63 @@ def _portfolio(session: Session) -> str:
         else '<p class="muted">No stored attribution.</p>',
     ]
     return section("Portfolio", "".join(parts), "Stored portfolio rows. A missing return stays empty. This page does not open an account.")
+
+
+def _monitor(session: Session) -> str:
+    baselines = monitoring_baselines(session)
+    evaluations = monitoring_evaluations(session)
+    drifts = monitoring_drift(session)
+    quality = monitoring_quality(session)
+    actions = monitoring_actions(session)
+    lifecycles = monitoring_lifecycles(session)
+    incidents = open_incidents(session)
+    if not any((baselines, evaluations, drifts, quality, actions, lifecycles, incidents)):
+        return section("Monitor", '<p class="muted">No stored monitor.</p>')
+    parts = [
+        table(
+            ["Rule", "Status", "Reference P&L (TAO)"],
+            [[text(row.hypothesis_name), text(row.status), tao(row.reference_pnl_rao)] for row in baselines],
+        )
+        if baselines
+        else '<p class="muted">No stored baseline.</p>',
+        table(
+            ["Status", "Net P&L (TAO)", "Sharpe"],
+            [[text(row.status), tao(row.net_pnl_rao), text(row.sharpe)] for row in evaluations],
+        )
+        if evaluations
+        else '<p class="muted">No stored evaluation.</p>',
+        table(
+            ["Status", "Closed trades"],
+            [[text(row.status), text(row.closed_trades)] for row in drifts],
+        )
+        if drifts
+        else '<p class="muted">No stored drift.</p>',
+        table(
+            ["Status", "Regime", "Lag"],
+            [[text(row.status), text(row.regime_label), text(row.lag_blocks)] for row in quality],
+        )
+        if quality
+        else '<p class="muted">No stored quality reading.</p>',
+        table(
+            ["Action", "Verdict", "Reason"],
+            [[text(row.action), text(row.verdict), text(row.btrs_reason)] for row in actions],
+        )
+        if actions
+        else '<p class="muted">No stored action.</p>',
+        table(
+            ["Rule", "State"],
+            [[text(row.hypothesis_name), text(row.state)] for row in lifecycles],
+        )
+        if lifecycles
+        else '<p class="muted">No stored lifecycle.</p>',
+        table(
+            ["Incident", "State"],
+            [[text(row.name), text(row.state)] for row in incidents],
+        )
+        if incidents
+        else '<p class="muted">No open incident.</p>',
+    ]
+    return section("Monitor", "".join(parts), "Stored monitoring rows. A missing return stays empty. This page does not change exposure.")
 
 
 def _folds(session: Session, run_id: int) -> str:

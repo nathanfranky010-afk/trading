@@ -1,5 +1,82 @@
 # Progress
 
+## Mission 15 — Phase 01 — 2026-11-22
+
+Status: the audit is `docs/mission15/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- Twelve strategy versions store code hash `0`. Research datasets, approvals, folds, paper accounts, and risk decisions are empty. The registry still refuses `VALIDATED`. `open_account` does not read an approval.
+- The proposed phases record unverifiable versions, a blocked evidence check, an ineligible decision, and a pending approval. They do not invent an approver, a test P&L, or a code digest. Production was not migrated.
+
+## Mission 14 — Phase 10 — 2026-11-22
+
+Status: complete. The acceptance notes are `docs/mission14/REPORT.md`. `execution_enabled` stays false.
+
+- 24 tests passed: the eight Mission 14 tests, the eight Mission 13 tests, the Mission 12 promotion and page tests, and the isolation scan. Version assertions now expect `0036_monitoring_lifecycles`. The behavior checks are unchanged.
+- After rollback the monitor tables, research tables, incidents, paper accounts, risk decisions, and dry-run orders are empty. The two stored simulations and the six quotes remain. Production was not migrated.
+
+## Mission 14 — Phase 09 — 2026-11-22
+
+Status: the page notes are `docs/mission14/PAGE.md`. The page does not write a row. `execution_enabled` stays false.
+
+- `/btbs` says `No stored monitor.` while the monitor tables are empty. A stored reading shows `INSUFFICIENT_DATA`, the data-quality lag, the block action, `CANDIDATE`, and the open checkpoint warning. A missing return stays withheld. POST on the page is refused.
+- `tests/test_mission14_page.py` and `tests/test_mission13_page.py` passed and rolled the rows back. Unsigned `/btbs` returns to sign-in. Production was not migrated.
+
+## Mission 14 — Phase 08 — 2026-11-22
+
+Status: the alert notes are `docs/mission14/ALERTS.md`. `execution_enabled` stays false. No drift incident was opened.
+
+- An insufficient drift sample adds no drift alert. The stale analytics checkpoint opens one warning, and a second call does not open another.
+- `tests/test_mission14_alerts.py` passed and rolled the incident back. The schema head stays `0036_monitoring_lifecycles`. Production was not migrated.
+
+## Mission 14 — Phase 07 — 2026-11-22
+
+Status: the lifecycle notes are `docs/mission14/LIFECYCLE.md`. `execution_enabled` stays false. No paper account was opened.
+
+- Each hypothesis is `CANDIDATE`. `momentum` can be suspended. Reactivation is refused, and the suspended name opens no position. The strategy registry stays `RESEARCH`.
+- `tests/test_mission14_lifecycle.py` passed and rolled the events back. `btis_test` is revision `0036_monitoring_lifecycles`. Production was not migrated.
+
+## Mission 14 — Phase 06 — 2026-11-22
+
+Status: the adaptive notes are `docs/mission14/ADAPTIVE.md`. `execution_enabled` stays false. No paper fill was posted.
+
+- Data quality blocks a new entry. `r` and `d` stay unset. The stored buy is rejected with `missing_expiry`. A buy that reaches the budget line is rejected with `risk_budget_not_configured`.
+- `tests/test_mission14_adaptive.py` passed and rolled the row back. `btis_test` is revision `0035_monitoring_actions`. Production was not migrated.
+
+## Mission 14 — Phase 05 — 2026-11-22
+
+Status: the quality notes are `docs/mission14/QUALITY.md`. `execution_enabled` stays false. No regime label was stored.
+
+- The checkpoint reading is `data_quality`. The regime gate still needs 289 closed five-minute buckets. No regime or correlation row is stored through block 9,555,569. Analytics are 2,904 blocks behind the stored head.
+- `tests/test_mission14_quality.py` passed and rolled the row back. `btis_test` is revision `0034_monitoring_quality`. Production was not migrated.
+
+## Mission 14 — Phase 04 — 2026-11-22
+
+Status: the drift notes are `docs/mission14/DRIFT.md`. `execution_enabled` stays false. No risk decision was opened.
+
+- Zero closed trades is below the floor of 2, so each reading is `INSUFFICIENT_DATA`. A stored loss is not drift. CUSUM stays unavailable. The reading does not call BTRS.
+- `tests/test_mission14_drift.py` passed and rolled the rows back. `btis_test` is revision `0033_monitoring_drift`. Production was not migrated.
+
+## Mission 14 — Phase 03 — 2026-11-22
+
+Status: the performance notes are `docs/mission14/PERFORMANCE.md`. `execution_enabled` stays false. No return was stored.
+
+- The paper journal is empty, so each baseline evaluates to `INSUFFICIENT_DATA`. Net P&L, drawdown, volatility, Sharpe, Sortino, fees, and turnover stay empty. A risk-free rate is refused.
+- `tests/test_mission14_performance.py` passed and rolled the rows back. `btis_test` is revision `0032_monitoring_evaluations`. Production was not migrated.
+
+## Mission 14 — Phase 02 — 2026-11-22
+
+Status: the baseline notes are `docs/mission14/BASELINE.md`. `execution_enabled` stays false. No paper account was opened.
+
+- Four hypotheses are frozen as `INSUFFICIENT_DATA`. No test P&L is stored, and run 82's P&L is not copied. A second freeze returns the same rows.
+- `tests/test_mission14_baseline.py` passed and rolled the rows back. `btis_test` is revision `0031_monitoring_baselines`. Production was not migrated.
+
+## Mission 14 — Phase 01 — 2026-11-22
+
+Status: the readiness audit is `docs/mission14/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- No paper ledger and no out-of-sample P&L are stored. Regimes and correlations have no rows. The proposed work freezes an `INSUFFICIENT_DATA` baseline and does not treat run 82 as drift.
+- Phase 02 starts when the plan is approved.
+
 ## Mission 13 — Phase 10 — 2026-11-22
 
 Status: the acceptance report is `docs/mission13/REPORT.md`. Mission 13 is complete. `execution_enabled` stays false. No paper account was opened.

@@ -30,6 +30,7 @@ _ACTIONS = {
     "risk_violation": "Read the stored risk violation. The decision was not changed.",
     "strategy_failed": "Read the stored strategy error. The pass was not rerun.",
     "execution_enabled": "Keep execution disabled.",
+    "analytics_checkpoint_behind": "Read the stored evidence. Nothing was restarted.",
 }
 
 

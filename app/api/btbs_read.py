@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.btss_read import dump_row
-from app.database.models import Block, MarketRegime, SubnetPoolSnapshot
+from app.database.models import Block, MarketRegime, OperationalIncident, SubnetPoolSnapshot
 from app.database.models.btbs import (
     AllocationMethod,
     BacktestDataManifest,
@@ -32,6 +32,12 @@ from app.database.models.btbs import (
     ResearchDataset,
     ResearchHypothesis,
     StrategyCandidate,
+    MonitoringAction,
+    MonitoringBaseline,
+    MonitoringDrift,
+    MonitoringEvaluation,
+    MonitoringLifecycle,
+    MonitoringQuality,
 )
 
 
@@ -203,6 +209,38 @@ def paper_experiments(session: Session) -> list[PaperExperiment]:
 
 def experiment_attributions(session: Session) -> list[ExperimentAttribution]:
     return list(session.scalars(select(ExperimentAttribution).order_by(ExperimentAttribution.id)).all())
+
+
+def monitoring_baselines(session: Session) -> list[MonitoringBaseline]:
+    return list(session.scalars(select(MonitoringBaseline).order_by(MonitoringBaseline.id)).all())
+
+
+def monitoring_evaluations(session: Session) -> list[MonitoringEvaluation]:
+    return list(session.scalars(select(MonitoringEvaluation).order_by(MonitoringEvaluation.id)).all())
+
+
+def monitoring_drift(session: Session) -> list[MonitoringDrift]:
+    return list(session.scalars(select(MonitoringDrift).order_by(MonitoringDrift.id)).all())
+
+
+def monitoring_quality(session: Session) -> list[MonitoringQuality]:
+    return list(session.scalars(select(MonitoringQuality).order_by(MonitoringQuality.id)).all())
+
+
+def monitoring_actions(session: Session) -> list[MonitoringAction]:
+    return list(session.scalars(select(MonitoringAction).order_by(MonitoringAction.id)).all())
+
+
+def monitoring_lifecycles(session: Session) -> list[MonitoringLifecycle]:
+    return list(session.scalars(select(MonitoringLifecycle).order_by(MonitoringLifecycle.id)).all())
+
+
+def open_incidents(session: Session) -> list[OperationalIncident]:
+    return list(
+        session.scalars(
+            select(OperationalIncident).where(OperationalIncident.state.in_(("open", "acknowledged"))).order_by(OperationalIncident.id)
+        ).all()
+    )
 
 
 def trials(session: Session, run_id: int) -> list[BacktestOptimizationTrial]:

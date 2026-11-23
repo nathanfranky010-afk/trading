@@ -662,3 +662,218 @@ class ExperimentAttribution(ResearchTables):
     attributed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class MonitoringBaseline(ResearchTables):
+    """One immutable reference. An empty out-of-sample record stays insufficient."""
+
+    __tablename__ = "monitoring_baselines"
+    __table_args__ = (
+        CheckConstraint("status IN ('INSUFFICIENT_DATA', 'frozen')", name="status_known"),
+        CheckConstraint(
+            "(status = 'INSUFFICIENT_DATA' AND reference_pnl_rao IS NULL) OR (status = 'frozen' AND reference_pnl_rao IS NOT NULL)",
+            name="reference_matches_status",
+        ),
+        CheckConstraint("holdout_scored = false", name="holdout_unscored"),
+        CheckConstraint("min_closed_trades >= 2", name="sample_floor"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "hypothesis_name", "rule_version", name="uq_monitoring_baselines_version"),
+        nonnegative("checkpoint_block"),
+        nonnegative("journal_entries"),
+        nonnegative("min_closed_trades"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    hypothesis_name: Mapped[str] = mapped_column(Text)
+    rule_version: Mapped[str] = mapped_column(Text)
+    strategy_version: Mapped[str] = mapped_column(Text)
+    config_hash: Mapped[str] = mapped_column(Text)
+    dataset_version: Mapped[str] = mapped_column(Text)
+    dataset_checksum: Mapped[str] = mapped_column(Text)
+    from_block: Mapped[int] = mapped_column(BigInteger)
+    to_block: Mapped[int] = mapped_column(BigInteger)
+    checkpoint_block: Mapped[int] = mapped_column(BigInteger)
+    holdout_block: Mapped[int] = mapped_column(BigInteger)
+    holdout_scored: Mapped[bool] = mapped_column(Boolean)
+    parameters: Mapped[dict] = mapped_column(JSONB)
+    features: Mapped[list] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    reference_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    min_closed_trades: Mapped[int] = mapped_column(Integer)
+    journal_entries: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    frozen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class MonitoringEvaluation(ResearchTables):
+    """One paper-ledger evaluation. An empty journal leaves every return empty."""
+
+    __tablename__ = "monitoring_evaluations"
+    __table_args__ = (
+        CheckConstraint("status = 'INSUFFICIENT_DATA'", name="status_known"),
+        CheckConstraint("closed_trades = 0", name="no_closed_trades"),
+        CheckConstraint("net_pnl_rao IS NULL", name="net_not_invented"),
+        CheckConstraint("realized_pnl_rao IS NULL", name="realized_not_invented"),
+        CheckConstraint("unrealized_pnl_rao IS NULL", name="unrealized_not_invented"),
+        CheckConstraint("max_drawdown_rao IS NULL", name="drawdown_not_invented"),
+        CheckConstraint("volatility IS NULL", name="volatility_not_invented"),
+        CheckConstraint("sharpe IS NULL", name="sharpe_not_computed"),
+        CheckConstraint("sortino IS NULL", name="sortino_not_computed"),
+        CheckConstraint("fees_rao IS NULL", name="fees_not_invented"),
+        CheckConstraint("turnover IS NULL", name="turnover_not_invented"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("baseline_id", name="uq_monitoring_evaluations_baseline"),
+        nonnegative("journal_entries"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    baseline_id: Mapped[int] = mapped_column(ForeignKey("btbs.monitoring_baselines.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    closed_trades: Mapped[int] = mapped_column(Integer)
+    journal_entries: Mapped[int] = mapped_column(Integer)
+    net_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    realized_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    unrealized_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    max_drawdown_rao: Mapped[int | None] = mapped_column(BigInteger)
+    volatility: Mapped[Decimal | None] = mapped_column(RATIO)
+    sharpe: Mapped[Decimal | None] = mapped_column(RATIO)
+    sortino: Mapped[Decimal | None] = mapped_column(RATIO)
+    fees_rao: Mapped[int | None] = mapped_column(BigInteger)
+    turnover: Mapped[Decimal | None] = mapped_column(RATIO)
+    note: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class MonitoringDrift(ResearchTables):
+    """One drift reading. It does not open a risk decision."""
+
+    __tablename__ = "monitoring_drift"
+    __table_args__ = (
+        CheckConstraint("status = 'INSUFFICIENT_DATA'", name="status_known"),
+        CheckConstraint("closed_trades < 2", name="below_sample_floor"),
+        CheckConstraint("risk_decision_id IS NULL", name="no_risk_action"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("evaluation_id", name="uq_monitoring_drift_evaluation"),
+        nonnegative("closed_trades"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    evaluation_id: Mapped[int] = mapped_column(ForeignKey("btbs.monitoring_evaluations.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    closed_trades: Mapped[int] = mapped_column(Integer)
+    methods: Mapped[list] = mapped_column(JSONB)
+    risk_decision_id: Mapped[int | None] = mapped_column(BigInteger)
+    operator: Mapped[str] = mapped_column(Text)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class MonitoringQuality(ResearchTables):
+    """One point-in-time data-quality reading. A missing regime is not a market label."""
+
+    __tablename__ = "monitoring_quality"
+    __table_args__ = (
+        CheckConstraint("status = 'data_quality'", name="status_known"),
+        CheckConstraint("regime_label IS NULL", name="no_invented_label"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "rule_version", name="uq_monitoring_quality_version"),
+        nonnegative("checkpoint_block"),
+        nonnegative("analytics_block"),
+        nonnegative("live_block"),
+        nonnegative("lag_blocks"),
+        nonnegative("regime_rows"),
+        nonnegative("correlation_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    checkpoint_block: Mapped[int] = mapped_column(BigInteger)
+    analytics_block: Mapped[int | None] = mapped_column(BigInteger)
+    live_block: Mapped[int | None] = mapped_column(BigInteger)
+    lag_blocks: Mapped[int | None] = mapped_column(Integer)
+    regime_rows: Mapped[int] = mapped_column(Integer)
+    correlation_rows: Mapped[int] = mapped_column(Integer)
+    regime_label: Mapped[str | None] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class MonitoringAction(ResearchTables):
+    """One BTRS response to a monitoring reading. Exposure is not increased."""
+
+    __tablename__ = "monitoring_actions"
+    __table_args__ = (
+        CheckConstraint("action IN ('maintain', 'reduce', 'block', 'suspend', 'review')", name="action_known"),
+        CheckConstraint("verdict = 'REJECT'", name="rejected"),
+        CheckConstraint("permitted_rao IS NULL", name="no_permit"),
+        CheckConstraint("risk_budget IS NULL AND stop_distance IS NULL", name="caps_unset"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "rule_version", name="uq_monitoring_actions_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    policy_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[str] = mapped_column(Text)
+    verdict: Mapped[str] = mapped_column(Text)
+    btrs_reason: Mapped[str] = mapped_column(Text)
+    permitted_rao: Mapped[int | None] = mapped_column(BigInteger)
+    risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
+    stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    operator: Mapped[str] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class MonitoringLifecycle(ResearchTables):
+    """One lifecycle event. The strategy registry is left unchanged."""
+
+    __tablename__ = "monitoring_lifecycles"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('CANDIDATE', 'PAPER_ACTIVE', 'WATCH', 'REDUCED', 'SUSPENDED', 'RETIRED')",
+            name="state_known",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "hypothesis_name", "rule_version", "state", name="uq_monitoring_lifecycles_state"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    hypothesis_name: Mapped[str] = mapped_column(Text)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    action_id: Mapped[int] = mapped_column(ForeignKey("btbs.monitoring_actions.id", ondelete="RESTRICT"))
+    operator: Mapped[str] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
