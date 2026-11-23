@@ -58,6 +58,6 @@ def test_no_experiment_is_run() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_experiments")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.backtest_optimization_trials")).scalar_one() == 0
             assert connection.execute(text("SELECT net_pnl_rao FROM btbs.backtest_runs WHERE id = 82")).scalar_one() == -19_248_739
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
     finally:
         engine.dispose()

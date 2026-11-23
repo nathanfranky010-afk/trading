@@ -83,7 +83,7 @@ def test_rejected_candidates_store_an_all_cash_book() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.portfolio_versions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.portfolio_weights")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
     finally:
         engine.dispose()

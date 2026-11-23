@@ -65,6 +65,6 @@ def test_the_registry_stores_no_pass() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_requirements")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
     finally:
         engine.dispose()

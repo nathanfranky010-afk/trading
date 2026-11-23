@@ -1,5 +1,117 @@
 # Progress
 
+## Mission 24 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission24/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- Research campaigns, agent rows, and paper accounts are 0. The Mission 16 decision stays `FAIL`. The release stays `REJECTED`.
+- `btis_test` is revision `0116_learning_governance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+
+## Mission 23 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission23/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- Twenty-seven tests passed and rolled their rows back. `btis_test` is revision `0116_learning_governance`. The release stays `REJECTED`. The Mission 16 decision remains `FAIL`. Learning does not authorize a release.
+- Alembic assertions in the Mission 13 through 23 tests now expect that revision. Schema tests that expect revision `0005` were not run. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+
+## Mission 23 — Phase 14 — 2026-11-23
+
+Status: the governance notes are `docs/mission23/GOVERNANCE.md`. `execution_enabled` stays false. Learning does not authorize a release.
+
+- Governance is `FAIL`. The signing scan is clear. The Mission 16 decision stays `FAIL`. The release stays `REJECTED`.
+- `tests/test_mission23_governance.py` passed and rolled the rows back. `btis_test` is revision `0116_learning_governance`. Job 109 stays paused at cursor 9,544,050. Production was not migrated.
+
+## Mission 23 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission23/PAGE.md`. `execution_enabled` stays false. The Learning section is read-only.
+
+- An empty page says `No stored learning.` Stored rows show `unreconciled`, `not_attributed`, `not_compared`, `NOT_EVALUATED`, `not_calibrated`, `not_authorized`, `sealed`, and `not_recommended`. `POST /btbs` returns 405.
+- `tests/test_mission23_page.py` passed and rolled the rows back. `btis_test` is revision `0115_learning_challengers`. Job 109 stays paused at cursor 9,544,050. Production was not migrated.
+
+## Mission 23 — Phase 12 — 2026-11-23
+
+Status: the challenger notes are `docs/mission23/CHALLENGER.md`. `execution_enabled` stays false. No champion was replaced.
+
+- Champion–challenger comparison is `not_compared`. Virtual capital stays empty. Run 82 was not copied.
+- `tests/test_mission23_challenger.py` passed and rolled the rows back. `btis_test` is revision `0115_learning_challengers`. Job 109 stays paused at cursor 9,544,050. Production was not migrated.
+
+## Mission 23 — Phase 11 — 2026-11-23
+
+Status: the lifecycle notes are `docs/mission23/LIFECYCLE.md`. `execution_enabled` stays false. No recommendation name was written.
+
+- The lifecycle is `not_recommended`. `reactivate` raises `approval`. Approving risk decisions stay 0.
+- `tests/test_mission23_lifecycle.py` passed and rolled the rows back. `btis_test` is revision `0114_learning_lifecycles`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+
+## Mission 23 — Phase 10 — 2026-11-23
+
+Status: the portfolio notes are `docs/mission23/PORTFOLIO.md`. `execution_enabled` stays false. Virtual capital stays empty.
+
+- Portfolio learning is `NOT_EVALUATED`. Correlation rows are 0. Covariance, diversification, concentration, turnover, tail loss, and utility stay empty.
+- `tests/test_mission23_portfolio.py` passed and rolled the rows back. `btis_test` is revision `0113_learning_portfolios`. Production was not migrated.
+
+## Mission 23 — Phase 09 — 2026-11-23
+
+Status: the safeguard notes are `docs/mission23/SAFEGUARD.md`. `execution_enabled` stays false. The holdout was not searched.
+
+- Safeguards are `sealed`. The gap of 5,637 blocks after 9,543,713 is not an untouched holdout. A paper period is absent.
+- `tests/test_mission23_safeguard.py` passed and rolled the rows back. `btis_test` is revision `0112_learning_safeguards`. Production was not migrated.
+
+## Mission 23 — Phase 08 — 2026-11-23
+
+Status: the feedback notes are `docs/mission23/FEEDBACK.md`. `execution_enabled` stays false. No hypothesis was generated.
+
+- Research feedback is `not_authorized`. Campaigns are 0. The four templates stay unbound. Budgets stay empty.
+- `tests/test_mission23_feedback.py` passed and rolled the rows back. `btis_test` is revision `0111_learning_feedback`. Production was not migrated.
+
+## Mission 23 — Phase 07 — 2026-11-23
+
+Status: the degradation notes are `docs/mission23/DEGRADATION.md`. `execution_enabled` stays false. No sequential statistic was stored.
+
+- Degradation is `NOT_EVALUATED`. Monitoring drift rows are 0. The safety reading is the Mission 16 decision `FAIL`.
+- `tests/test_mission23_degradation.py` passed and rolled the rows back. `btis_test` is revision `0110_learning_degradations`. Production was not migrated.
+
+## Mission 23 — Phase 06 — 2026-11-23
+
+Status: the cost notes are `docs/mission23/COST.md`. `execution_enabled` stays false. A stored zero is not a learned price impact.
+
+- Cost learning is `not_calibrated`. Six quotes are cited. Learned price impact stays empty. No fill was calibrated.
+- `tests/test_mission23_cost.py` passed and rolled the rows back. `btis_test` is revision `0109_learning_costs`. Production was not migrated.
+
+## Mission 23 — Phase 05 — 2026-11-23
+
+Status: the calibration notes are `docs/mission23/CALIBRATION.md`. `execution_enabled` stays false. No horizon was stored.
+
+- Calibration is `NOT_EVALUATED`. Signal outcomes are 0. No score is a probability.
+- `tests/test_mission23_calibration.py` passed and rolled the rows back. `btis_test` is revision `0108_learning_calibrations`. Production was not migrated.
+
+## Mission 23 — Phase 04 — 2026-11-23
+
+Status: the gap notes are `docs/mission23/GAP.md`. `execution_enabled` stays false. Execution quality is not claimed.
+
+- The research-to-paper gap is `not_compared`. Run 82 stays a backtest. Uncertainty stays empty.
+- `tests/test_mission23_gap.py` passed and rolled the rows back. `btis_test` is revision `0107_learning_gaps`. Production was not migrated.
+
+## Mission 23 — Phase 03 — 2026-11-23
+
+Status: the attribution notes are `docs/mission23/ATTRIBUTION.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- Attribution is `not_attributed`. The journal is empty. Uncertainty stays empty.
+- `tests/test_mission23_attribution.py` passed and rolled the rows back. `btis_test` is revision `0106_learning_attributions`. Production was not migrated.
+
+## Mission 23 — Phase 02 — 2026-11-23
+
+Status: the outcome notes are `docs/mission23/OUTCOME.md`. `execution_enabled` stays false. No paper fill was reconciled.
+
+- The outcome is `unreconciled`. Event, observation, and availability times stay empty. The 1,536 signals stay `UNVALIDATED`.
+- `tests/test_mission23_outcome.py` passed and rolled the row back. `btis_test` is revision `0105_learning_outcomes`. Production was not migrated.
+
+## Mission 23 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission23/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- Paper accounts, fills, and learning rows are 0. Signals stay `UNVALIDATED`. The Mission 22 release stays `REJECTED`. The Mission 16 decision stays `FAIL`.
+- `btis_test` is revision `0104_paper_release_securities`. Job 109 stays paused at cursor 9,543,714. Production was not migrated.
+
 ## Mission 22 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission22/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

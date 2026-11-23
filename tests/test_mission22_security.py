@@ -60,6 +60,6 @@ def test_release_security_stays_failed() -> None:
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategies WHERE status = 'VALIDATED'")).scalar_one() == 0
             assert connection.execute(text("SELECT to_regclass('btbs.governance_versions')")).scalar_one() is None
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
     finally:
         engine.dispose()

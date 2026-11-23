@@ -55,6 +55,6 @@ def test_reproduction_is_not_claimed() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_reproductions")).scalar_one() == 0
             hashes = connection.execute(text("SELECT count(*) FROM btss.strategy_versions WHERE code_hash = '0'")).scalar_one()
             assert hashes == 12
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
     finally:
         engine.dispose()

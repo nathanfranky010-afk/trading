@@ -57,6 +57,6 @@ def test_hypotheses_stay_unregistered() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_hypothesis_registries")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_hypotheses")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_approvals")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0104_paper_release_securities"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
     finally:
         engine.dispose()

@@ -102,6 +102,17 @@ from app.database.models.btbs import (
     PaperReleaseSuspension,
     PaperReleaseLifecycle,
     PaperReleaseReliability,
+    LearningOutcome,
+    LearningAttribution,
+    LearningGap,
+    LearningCalibration,
+    LearningCost,
+    LearningDegradation,
+    LearningFeedback,
+    LearningSafeguard,
+    LearningPortfolio,
+    LearningLifecycle,
+    LearningChallenger,
 )
 
 
@@ -472,6 +483,34 @@ def release(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("lifecycle", row.state, row.evidence))
     for row in session.scalars(select(PaperReleaseReliability).order_by(PaperReleaseReliability.id)):
         rows.append(("reliability", row.state, row.evidence))
+    return rows
+
+
+def learning(session: Session) -> list[tuple[str, str, str]]:
+    """Stored learning rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(LearningOutcome).order_by(LearningOutcome.id)):
+        rows.append(("outcome", row.state, row.evidence))
+    for row in session.scalars(select(LearningAttribution).order_by(LearningAttribution.id)):
+        rows.append(("attribution", row.state, row.evidence))
+    for row in session.scalars(select(LearningGap).order_by(LearningGap.id)):
+        rows.append(("gap", row.state, row.evidence))
+    for row in session.scalars(select(LearningCalibration).order_by(LearningCalibration.id)):
+        rows.append(("calibration", row.state, row.evidence))
+    for row in session.scalars(select(LearningCost).order_by(LearningCost.id)):
+        rows.append(("cost", row.state, row.evidence))
+    for row in session.scalars(select(LearningDegradation).order_by(LearningDegradation.id)):
+        rows.append(("degradation", row.state, row.evidence))
+    for row in session.scalars(select(LearningFeedback).order_by(LearningFeedback.id)):
+        rows.append(("feedback", row.state, row.evidence))
+    for row in session.scalars(select(LearningSafeguard).order_by(LearningSafeguard.id)):
+        rows.append(("safeguard", row.state, row.evidence))
+    for row in session.scalars(select(LearningPortfolio).order_by(LearningPortfolio.id)):
+        rows.append(("portfolio", row.state, row.evidence))
+    for row in session.scalars(select(LearningLifecycle).order_by(LearningLifecycle.id)):
+        rows.append(("lifecycle", row.state, row.evidence))
+    for row in session.scalars(select(LearningChallenger).order_by(LearningChallenger.id)):
+        rows.append(("challenger", row.state, row.evidence))
     return rows
 
 
