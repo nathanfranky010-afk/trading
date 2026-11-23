@@ -11,16 +11,21 @@ from sqlalchemy.orm import Session
 from app.api.btbs_read import (
     block_times,
     equity,
+    folds,
     list_runs,
     manifests,
     metric_values,
     positions,
     regime_count,
+    research_comparisons,
+    research_datasets,
+    research_hypotheses,
     run_row,
     strategies,
     strategy_snapshot,
     tao_reserve,
     trades,
+    trials,
     warnings,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
@@ -125,6 +130,7 @@ def render_btbs(
         parts.append(section("Run history", '<p class="muted">No run matches these filters.</p>'))
     else:
         parts.append(_history(session, runs))
+    parts.append(_experiment(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -274,7 +280,106 @@ def _detail(session: Session, run) -> str:
     out.append(section("Sample and benchmarks", _benchmarks(run, points, orders, values.get("total_return"))))
     out.append(section("Robustness", _robustness(session, run, orders, values)))
     out.append(section("Errors and data limitations", _limitations(notes, stored)))
+    out.append(section("Walk-forward", _folds(session, run.id), "Parameters frozen before the test segment. An empty test P&L was not observed."))
+    out.append(section("Parameter search", _trials(session, run.id), "Scores are from the training window. The holdout score stays empty."))
     return "".join(out)
+
+
+def _experiment(session: Session) -> str:
+    datasets = research_datasets(session)
+    hypotheses = research_hypotheses(session)
+    compared = research_comparisons(session)
+    if not datasets and not hypotheses and not compared:
+        return section("Research", '<p class="muted">No stored experiment.</p>')
+    parts = []
+    if datasets:
+        parts.append(
+            table(
+                ["Status", "From", "To", "Checkpoint", "Rejection"],
+                [
+                    [text(row.status), text(row.from_block), text(row.to_block), text(row.checkpoint_block), text(row.rejection)]
+                    for row in datasets
+                ],
+            )
+        )
+    else:
+        parts.append('<p class="muted">No stored dataset.</p>')
+    if hypotheses:
+        parts.append(
+            table(
+                ["Rule", "State", "Reason"],
+                [[text(row.name), text(row.state), text(row.blocked_reason)] for row in hypotheses],
+            )
+        )
+    else:
+        parts.append('<p class="muted">No stored hypothesis.</p>')
+    if compared:
+        parts.append(
+            table(
+                ["Rules", "Window", "Capital (TAO)", "Model"],
+                [
+                    [
+                        text(", ".join(row.names)),
+                        text(f"{row.from_block}–{row.to_block}"),
+                        tao(row.initial_capital_rao),
+                        text(row.execution_model),
+                    ]
+                    for row in compared
+                ],
+            )
+        )
+        for row in compared:
+            parts.append(
+                table(
+                    ["Left", "Right", "Return difference"],
+                    [
+                        [text(pair.get("left")), text(pair.get("right")), text(pair.get("return_diff"))]
+                        for pair in row.pairs
+                    ],
+                )
+            )
+    else:
+        parts.append('<p class="muted">No stored comparison.</p>')
+    return section("Research", "".join(parts), "Stored research rows. A missing return stays empty. This page does not start a search.")
+
+
+def _folds(session: Session, run_id: int) -> str:
+    rows = folds(session, run_id)
+    if not rows:
+        return '<p class="muted">No stored fold.</p>'
+    return table(
+        ["Fold", "Train", "Test", "Purged", "Fast EMA", "Slow EMA", "Test P&L (TAO)"],
+        [
+            [
+                text(row.fold_index),
+                text(f"{row.train_start_block}–{row.train_end_block}"),
+                text(f"{row.test_start_block}–{row.test_end_block}"),
+                text(", ".join(str(block) for block in row.parameters.get("purged_blocks", [])) or None),
+                text(row.parameters.get("ema_fast")),
+                text(row.parameters.get("ema_slow")),
+                tao(row.parameters.get("test_pnl_tao_rao")),
+            ]
+            for row in rows
+        ],
+    )
+
+
+def _trials(session: Session, run_id: int) -> str:
+    rows = trials(session, run_id)
+    if not rows:
+        return '<p class="muted">No stored trial.</p>'
+    return table(
+        ["Trial", "Status", "Training score", "Holdout score"],
+        [
+            [
+                text(row.trial_index),
+                "failed" if row.failed else "completed",
+                text(None if row.outcome is None else row.outcome.get("score")),
+                text(None if row.outcome is None else row.outcome.get("holdout_score")),
+            ]
+            for row in rows
+        ],
+    )
 
 
 def _orders(orders: list[dict]) -> str:

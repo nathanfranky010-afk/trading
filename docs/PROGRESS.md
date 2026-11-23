@@ -1,5 +1,82 @@
 # Progress
 
+## Mission 13 — Phase 01 — 2026-11-22
+
+Status: the readiness audit is `docs/mission13/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- The research tables are empty. No strategy has stored out-of-sample P&L, a fee rate, an approving risk decision, or a per-subnet result. Regimes and correlations have no rows. Paper accounts and dry-run orders are empty.
+- The proposed work records rejected candidates and an all-cash portfolio. It does not select on return, and it waits for approval before Phase 02.
+
+## Mission 12 — Phase 10 — 2026-11-22
+
+Status: the acceptance report is `docs/mission12/REPORT.md`. Mission 12 is complete. `execution_enabled` stays false. No paper account was opened.
+
+- The acceptance run passed 23 tests: dataset checksums, sealed holdout, purged labels, training-only search, walk-forward folds, empty Sharpe, aligned comparison, the simulations page, the promotion refusal, the fee fixture, and the signing scan.
+- `momentum` stays refused for paper. The research tables are empty. The two stored `buy_and_hold` runs remain. Production was not migrated.
+
+## Mission 12 — Phase 09 — 2026-11-22
+
+Status: the promotion notes are `docs/mission12/PROMOTION.md`. `execution_enabled` stays false. No paper account was opened.
+
+- `momentum` passes the stored-window, config-hash, and checksum checks. It is refused because no test P&L, fee rate, approving risk decision, stable fold pair, or per-subnet result is stored. `promote` on that review writes no account and no dry-run order.
+- `tests/test_mission12_promotion.py` passed and rolled the review back. `btis_test` is revision `0023_research_approvals`. Production was not migrated.
+
+## Mission 12 — Phase 08 — 2026-11-22
+
+Status: the page notes are `docs/mission12/PAGE.md`. The page does not write a row. `execution_enabled` stays false.
+
+- `/btbs` says `No stored experiment.` while the research tables are empty. A run with no fold or trial says so. A stored dataset, hypothesis, comparison, fold, and trial appear from those rows. A missing return stays withheld.
+- `tests/test_mission12_page.py` passed and rolled the rows back. POST on the page is refused.
+
+## Mission 12 — Phase 07 — 2026-11-22
+
+Status: the comparison notes are `docs/mission12/COMPARISON.md`. `execution_enabled` stays false. No return was filled in.
+
+- `hold_tao`, `buy_and_hold`, and `momentum` share blocks 9,549,351–9,555,569, 100 TAO of stated capital, and `runtime-quote-v1`. The three pair differences stay empty. A different execution model is refused. `mean_reversion` stays out while it is blocked.
+- `tests/test_mission12_comparison.py` passed and rolled the row back. `btis_test` is revision `0022_research_comparisons`. Production was not migrated.
+
+## Mission 12 — Phase 06 — 2026-11-22
+
+Status: the sample notes are `docs/mission12/SAMPLE.md`. No risk-free rate was set. `execution_enabled` stays false.
+
+- Run 82 is remeasured from its stored equity. Sharpe and Sortino stay empty. Its one closed trade, −19,248,739 rao, keeps the reshuffle note that the sample does not predict a later return. Run 80 has no closed trade and keeps the same note.
+- `tests/test_mission12_sample.py` passed and rolled the warnings back. The stored Sharpe rows remain inapplicable. Production was not migrated.
+
+## Mission 12 — Phase 05 — 2026-11-22
+
+Status: the walk-forward notes are `docs/mission12/WALK.md`. `execution_enabled` stays false. No test P&L was stored.
+
+- Expanding and rolling folds use blocks 9,549,351–9,555,568. Block 9,555,569 stays outside every segment. A label that ends on the first test block is purged. The frozen parameters are EMA 12 and 26. Out-of-sample equity stays empty.
+- `tests/test_mission12_walk.py` passed and rolled the runs back. `mean_reversion` is refused while it is blocked. The fold table is empty. Production was not migrated.
+
+## Mission 12 — Phase 04 — 2026-11-22
+
+Status: the search notes are `docs/mission12/SEARCH.md`. `execution_enabled` stays false. The holdout was not scored.
+
+- A budget of 2 stores two momentum trials. The first fails the existing slow-EMA rule. The second score is 6,192 training bars after warm-up, and the holdout block 9,555,569 stays empty. The same seed repeats a random draw.
+- `tests/test_mission12_search.py` passed and rolled the run back. `mean_reversion` is refused while it is blocked. The two stored `buy_and_hold` runs remain. Production was not migrated.
+
+## Mission 12 — Phase 03 — 2026-11-22
+
+Status: the hypothesis notes are `docs/mission12/HYPOTHESES.md`. `execution_enabled` stays false. No signal was written.
+
+- `hold_tao`, `buy_and_hold`, and `momentum` are ready on the accepted dataset. `mean_reversion` is blocked because no regime row is stored. A second bind returns the same rows. The machine-learning gate stays closed, and the registry still refuses `VALIDATED`.
+- `tests/test_mission12_hypotheses.py` passed and rolled the rows back. `btis_test` is revision `0021_research_hypotheses`. The stored strategies remain `RESEARCH` and `UNVALIDATED`. Production was not migrated.
+
+## Mission 12 — Phase 02 — 2026-11-22
+
+Status: the dataset notes are `docs/mission12/DATASET.md`. `execution_enabled` stays false. The chain was not called.
+
+- `btbs.research_datasets` records a version, the source block times, the analytics checkpoint, and a checksum. The same inputs return the same row. A block past 9,555,569 is `beyond_checkpoint`. A request for regimes, while that table is empty, is `regimes_absent`.
+- `tests/test_mission12_dataset.py` passed and rolled the rows back. `btis_test` is revision `0020_research_datasets`. The accepted window is 9,549,351–9,555,569, with 247 closed five-minute buckets. Production was not migrated.
+
+## Mission 12 — Phase 01 — 2026-11-22
+
+Status: the research audit is `docs/mission12/RESEARCH_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- The research database has 9,123 contiguous blocks and 247 distinct five-minute buckets. Analytics and the 1,536 stored signals stop at block 9,555,569. Regimes, correlations, scores, folds, and trials have no rows.
+- Walk-forward and parameter search exist as library functions and are not called by the runner. The proposed phases bind those functions to stored rows and wait for approval before Phase 02.
+
 ## Mission 11 — Phase 09 — 2026-11-22
 
 Status: the runbook is `docs/mission11/RUNBOOK.md` and the operational report is `docs/mission11/REPORT.md`. Mission 11 is complete. `execution_enabled` stays false. No unit was installed.

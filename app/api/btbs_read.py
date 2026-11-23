@@ -21,6 +21,9 @@ from app.database.models.btbs import (
     BacktestStrategyVersion,
     BacktestValidationFold,
     BacktestWarning,
+    ResearchComparison,
+    ResearchDataset,
+    ResearchHypothesis,
 )
 
 
@@ -148,6 +151,18 @@ def folds(session: Session, run_id: int) -> list[BacktestValidationFold]:
     return list(
         session.scalars(select(BacktestValidationFold).where(BacktestValidationFold.run_id == run_id).order_by(BacktestValidationFold.fold_index)).all()
     )
+
+
+def research_datasets(session: Session) -> list[ResearchDataset]:
+    return list(session.scalars(select(ResearchDataset).order_by(ResearchDataset.id)).all())
+
+
+def research_hypotheses(session: Session) -> list[ResearchHypothesis]:
+    return list(session.scalars(select(ResearchHypothesis).order_by(ResearchHypothesis.id)).all())
+
+
+def research_comparisons(session: Session) -> list[ResearchComparison]:
+    return list(session.scalars(select(ResearchComparison).order_by(ResearchComparison.id)).all())
 
 
 def trials(session: Session, run_id: int) -> list[BacktestOptimizationTrial]:

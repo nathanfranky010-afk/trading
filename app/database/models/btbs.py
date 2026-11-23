@@ -276,3 +276,132 @@ class BacktestArtifact(BtbsBase):
     kind: Mapped[str] = mapped_column(Text)
     uri: Mapped[str] = mapped_column(Text)
     checksum: Mapped[str | None] = mapped_column(Text)
+
+
+class ResearchTables(DeclarativeBase):
+    """Research datasets. Kept off BtbsBase so revision 0005 does not create this table."""
+
+    metadata = MetaData(schema="btbs", naming_convention=NAMING)
+
+
+class ResearchDataset(ResearchTables):
+    """One versioned read of stored rows. A rejected period is recorded and is not a dataset."""
+
+    __tablename__ = "research_datasets"
+    __table_args__ = (
+        CheckConstraint("status IN ('accepted', 'rejected')", name="status_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint(
+            "(status = 'accepted' AND rejection IS NULL AND checkpoint_block IS NOT NULL) OR "
+            "(status = 'rejected' AND rejection IS NOT NULL)",
+            name="rejection_matches_status",
+        ),
+        UniqueConstraint("checksum", name="uq_research_datasets_checksum"),
+        nonnegative("from_block"),
+        nonnegative("to_block"),
+        nonnegative("checkpoint_block"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    from_block: Mapped[int] = mapped_column(BigInteger)
+    to_block: Mapped[int] = mapped_column(BigInteger)
+    checkpoint_block: Mapped[int | None] = mapped_column(BigInteger)
+    source_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    features: Mapped[list] = mapped_column(JSONB)
+    coverage: Mapped[dict] = mapped_column(JSONB)
+    checksum: Mapped[str] = mapped_column(Text)
+    rejection: Mapped[str | None] = mapped_column(Text)
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchHypothesis(ResearchTables):
+    """One research rule bound to a dataset. Status stays outside VALIDATED."""
+
+    __tablename__ = "research_hypotheses"
+    __table_args__ = (
+        CheckConstraint("state IN ('ready', 'blocked')", name="state_known"),
+        CheckConstraint(
+            "(state = 'blocked' AND blocked_reason IS NOT NULL) OR (state = 'ready' AND blocked_reason IS NULL)",
+            name="block_explained",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("dataset_id", "name", name="uq_research_hypotheses_name"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(Text)
+    strategy_version: Mapped[str] = mapped_column(Text)
+    config_hash: Mapped[str] = mapped_column(Text)
+    hypothesis: Mapped[str] = mapped_column(Text)
+    features: Mapped[list] = mapped_column(JSONB)
+    parameters: Mapped[dict] = mapped_column(JSONB)
+    eligibility: Mapped[str] = mapped_column(Text)
+    entry: Mapped[str] = mapped_column(Text)
+    exit: Mapped[str] = mapped_column(Text)
+    risk: Mapped[str] = mapped_column(Text)
+    execution_assumption: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    blocked_reason: Mapped[str | None] = mapped_column(Text)
+    bound_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchComparison(ResearchTables):
+    """Aligned research rules. A missing return stays empty, and nothing is ranked."""
+
+    __tablename__ = "research_comparisons"
+    __table_args__ = (
+        CheckConstraint("evaluation IN ('exploratory', 'locked_out_of_sample')", name="evaluation_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("checksum", name="uq_research_comparisons_checksum"),
+        nonnegative("from_block"),
+        nonnegative("to_block"),
+        nonnegative("initial_capital_rao"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    evaluation: Mapped[str] = mapped_column(Text)
+    names: Mapped[list] = mapped_column(JSONB)
+    pairs: Mapped[list] = mapped_column(JSONB)
+    execution_model: Mapped[str] = mapped_column(Text)
+    from_block: Mapped[int] = mapped_column(BigInteger)
+    to_block: Mapped[int] = mapped_column(BigInteger)
+    initial_capital_rao: Mapped[int] = mapped_column(BigInteger)
+    fee_rate: Mapped[int | None] = mapped_column(Integer)
+    checksum: Mapped[str] = mapped_column(Text)
+    compared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ResearchApproval(ResearchTables):
+    """An operator review of one hypothesis. A refusal does not open a paper account."""
+
+    __tablename__ = "research_approvals"
+    __table_args__ = (
+        CheckConstraint("state IN ('refused', 'approved')", name="state_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        CheckConstraint("paper_account_id IS NULL OR state = 'approved'", name="account_requires_approval"),
+        UniqueConstraint("dataset_id", "hypothesis_name", name="uq_research_approvals_hypothesis"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    hypothesis_name: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    checks: Mapped[list] = mapped_column(JSONB)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
