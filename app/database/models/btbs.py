@@ -4245,3 +4245,383 @@ class QaGovernance(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryContract(ResearchTables):
+    """One unknown telemetry reading. Missing measurements stay empty."""
+
+    __tablename__ = "telemetry_contracts"
+    __table_args__ = (
+        CheckConstraint("state = 'unknown'", name="telemetry_unknown"),
+        CheckConstraint(
+            "correlation_ids = 0 AND traces = 0 AND spans = 0 "
+            "AND event_time IS NULL AND observation_time IS NULL AND availability_time IS NULL "
+            "AND retention_seconds IS NULL AND resource_limit IS NULL",
+            name="telemetry_unmeasured",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_contracts_version"),
+        nonnegative("correlation_ids"),
+        nonnegative("traces"),
+        nonnegative("spans"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    correlation_ids: Mapped[int] = mapped_column(BigInteger)
+    traces: Mapped[int] = mapped_column(BigInteger)
+    spans: Mapped[int] = mapped_column(BigInteger)
+    event_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    observation_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    availability_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retention_seconds: Mapped[int | None] = mapped_column(BigInteger)
+    resource_limit: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryTrace(ResearchTables):
+    """One unverified trace. No missing link is fabricated."""
+
+    __tablename__ = "telemetry_traces"
+    __table_args__ = (
+        CheckConstraint("state = 'unverified'", name="trace_unverified"),
+        CheckConstraint("parent_links = 0 AND child_links = 0 AND fabricated = false", name="no_fabricated_link"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_traces_version"),
+        nonnegative("parent_links"),
+        nonnegative("child_links"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    parent_links: Mapped[int] = mapped_column(BigInteger)
+    child_links: Mapped[int] = mapped_column(BigInteger)
+    fabricated: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryChain(ResearchTables):
+    """One failed chain-health reading. The measured gap and lag stay visible."""
+
+    __tablename__ = "telemetry_chain"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="chain_fail"),
+        CheckConstraint(
+            "spec_494_blocks = 0 AND job_status = 'paused' AND lag_alert_blocks = 10 "
+            "AND lag_blocks > lag_alert_blocks",
+            name="measured_gap_and_lag",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_chain_version"),
+        nonnegative("gap_blocks"),
+        nonnegative("lag_blocks"),
+        nonnegative("lag_alert_blocks"),
+        nonnegative("spec_494_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    lag_blocks: Mapped[int] = mapped_column(BigInteger)
+    lag_alert_blocks: Mapped[int] = mapped_column(BigInteger)
+    spec_494_blocks: Mapped[int] = mapped_column(BigInteger)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryResearch(ResearchTables):
+    """One unevaluated research reading. Empty tables stay unknown."""
+
+    __tablename__ = "telemetry_research"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="research_not_evaluated"),
+        CheckConstraint(
+            "campaigns = 0 AND agent_rows = 0 AND certification_rows = 0 AND conclusion_changed = false",
+            name="empty_research_unknown",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_research_version"),
+        nonnegative("campaigns"),
+        nonnegative("agent_rows"),
+        nonnegative("certification_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    campaigns: Mapped[int] = mapped_column(BigInteger)
+    agent_rows: Mapped[int] = mapped_column(BigInteger)
+    certification_rows: Mapped[int] = mapped_column(BigInteger)
+    conclusion_changed: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryPaper(ResearchTables):
+    """One unevaluated paper reading. An empty ledger is not execution quality."""
+
+    __tablename__ = "telemetry_paper"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="paper_not_evaluated"),
+        CheckConstraint(
+            "risk_decisions = 0 AND paper_accounts = 0 AND paper_fills = 0 AND execution_orders = 0 "
+            "AND execution_quality_claimed = false",
+            name="empty_ledger_not_quality",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_paper_version"),
+        nonnegative("risk_decisions"),
+        nonnegative("paper_accounts"),
+        nonnegative("paper_fills"),
+        nonnegative("execution_orders"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    risk_decisions: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    paper_fills: Mapped[int] = mapped_column(BigInteger)
+    execution_orders: Mapped[int] = mapped_column(BigInteger)
+    execution_quality_claimed: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryAnomaly(ResearchTables):
+    """One observed anomaly. No change-point statistic is stored."""
+
+    __tablename__ = "telemetry_anomalies"
+    __table_args__ = (
+        CheckConstraint("state = 'observed'", name="anomaly_observed"),
+        CheckConstraint(
+            "change_point IS NULL AND containment_run = false AND lag_alert_blocks = 10 "
+            "AND lag_blocks > lag_alert_blocks",
+            name="observed_without_containment",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_anomalies_version"),
+        nonnegative("gap_blocks"),
+        nonnegative("lag_blocks"),
+        nonnegative("lag_alert_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    lag_blocks: Mapped[int] = mapped_column(BigInteger)
+    lag_alert_blocks: Mapped[int] = mapped_column(BigInteger)
+    change_point: Mapped[Decimal | None] = mapped_column(RATIO)
+    containment_run: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryCause(ResearchTables):
+    """One hypothesized cause. The confirmed cause stays empty."""
+
+    __tablename__ = "telemetry_causes"
+    __table_args__ = (
+        CheckConstraint("state = 'hypothesized'", name="cause_hypothesized"),
+        CheckConstraint(
+            "confirmed_cause IS NULL AND confidence IS NULL AND contradictory_retained = true "
+            "AND error_marker = 'historical_references'",
+            name="cause_unconfirmed",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_causes_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    confirmed_cause: Mapped[str | None] = mapped_column(Text)
+    confidence: Mapped[Decimal | None] = mapped_column(RATIO)
+    contradictory_retained: Mapped[bool] = mapped_column(Boolean)
+    error_marker: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryImpact(ResearchTables):
+    """One unresolved impact. Paper accounts stay closed."""
+
+    __tablename__ = "telemetry_impacts"
+    __table_args__ = (
+        CheckConstraint("state = 'unresolved'", name="impact_unresolved"),
+        CheckConstraint("paper_accounts = 0 AND interrupted = false", name="impact_uninterrupted"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_impacts_version"),
+        nonnegative("gap_blocks"),
+        nonnegative("lag_blocks"),
+        nonnegative("paper_accounts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    lag_blocks: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    interrupted: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryRecovery(ResearchTables):
+    """One unauthorized recovery. The recommendation does not repair the archive."""
+
+    __tablename__ = "telemetry_recovery"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="recovery_not_authorized"),
+        CheckConstraint("repair_run = false AND job_status = 'paused'", name="no_repair"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_recovery_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    repair_run: Mapped[bool] = mapped_column(Boolean)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetrySlo(ResearchTables):
+    """One unevaluated service objective. New objectives and error budgets stay empty."""
+
+    __tablename__ = "telemetry_slos"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="slo_not_evaluated"),
+        CheckConstraint(
+            "heartbeat_seconds = 90 AND stall_seconds = 180 AND lag_alert_blocks = 10 "
+            "AND objective IS NULL AND error_budget IS NULL",
+            name="existing_thresholds_only",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_slos_version"),
+        nonnegative("heartbeat_seconds"),
+        nonnegative("stall_seconds"),
+        nonnegative("lag_alert_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    heartbeat_seconds: Mapped[int] = mapped_column(BigInteger)
+    stall_seconds: Mapped[int] = mapped_column(BigInteger)
+    lag_alert_blocks: Mapped[int] = mapped_column(BigInteger)
+    objective: Mapped[str | None] = mapped_column(Text)
+    error_budget: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetrySecurity(ResearchTables):
+    """One refused security reading. A clear scan does not grant a tool."""
+
+    __tablename__ = "telemetry_security"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="security_refused"),
+        CheckConstraint("tools_granted = false AND isolation_clear = true", name="scan_grants_no_tool"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_security_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    tools_granted: Mapped[bool] = mapped_column(Boolean)
+    isolation_clear: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TelemetryResilience(ResearchTables):
+    """One unevaluated resilience reading. No fault is injected."""
+
+    __tablename__ = "telemetry_resilience"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="resilience_not_evaluated"),
+        CheckConstraint(
+            "fault_injected = false AND worker_stopped = false AND job_status = 'paused'",
+            name="no_injected_fault",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_telemetry_resilience_version"),
+        nonnegative("checkpoint_count"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    fault_injected: Mapped[bool] = mapped_column(Boolean)
+    worker_stopped: Mapped[bool] = mapped_column(Boolean)
+    checkpoint_count: Mapped[int] = mapped_column(BigInteger)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

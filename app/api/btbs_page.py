@@ -53,6 +53,7 @@ from app.api.btbs_read import (
     learning,
     agents,
     quality,
+    observability,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -169,6 +170,7 @@ def render_btbs(
     parts.append(_learning(session))
     parts.append(_agents(session))
     parts.append(_quality(session))
+    parts.append(_observability(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -580,6 +582,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _observability(session: Session) -> str:
+    rows = observability(session)
+    if not rows:
+        return section("Observability", '<p class="muted">No stored observability.</p>')
+    return section(
+        "Observability",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored observability rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 

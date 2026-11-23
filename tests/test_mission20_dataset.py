@@ -60,6 +60,6 @@ def test_the_gapped_regime_window_is_rejected() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.regime_datasets")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_datasets")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0140_qa_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0152_telemetry_resilience"
     finally:
         engine.dispose()

@@ -135,6 +135,16 @@ from app.database.models.btbs import (
     QaPackage,
     QaLifecycle,
     QaIncident,
+    TelemetryAnomaly,
+    TelemetryCause,
+    TelemetryChain,
+    TelemetryContract,
+    TelemetryImpact,
+    TelemetryPaper,
+    TelemetryRecovery,
+    TelemetryResearch,
+    TelemetrySlo,
+    TelemetryTrace,
 )
 
 
@@ -589,6 +599,32 @@ def quality(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("lifecycle", row.state, row.evidence))
     for row in session.scalars(select(QaIncident).order_by(QaIncident.id)):
         rows.append(("incident", row.state, row.evidence))
+    return rows
+
+
+def observability(session: Session) -> list[tuple[str, str, str]]:
+    """Stored observability rows through the service-objective reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(TelemetryContract).order_by(TelemetryContract.id)):
+        rows.append(("telemetry", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryTrace).order_by(TelemetryTrace.id)):
+        rows.append(("trace", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryChain).order_by(TelemetryChain.id)):
+        rows.append(("chain", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryResearch).order_by(TelemetryResearch.id)):
+        rows.append(("research", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryPaper).order_by(TelemetryPaper.id)):
+        rows.append(("paper", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryAnomaly).order_by(TelemetryAnomaly.id)):
+        rows.append(("anomaly", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryCause).order_by(TelemetryCause.id)):
+        rows.append(("cause", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryImpact).order_by(TelemetryImpact.id)):
+        rows.append(("impact", row.state, row.evidence))
+    for row in session.scalars(select(TelemetryRecovery).order_by(TelemetryRecovery.id)):
+        rows.append(("recovery", row.state, row.evidence))
+    for row in session.scalars(select(TelemetrySlo).order_by(TelemetrySlo.id)):
+        rows.append(("slo", row.state, row.evidence))
     return rows
 
 

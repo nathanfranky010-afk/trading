@@ -1,5 +1,112 @@
 # Progress
 
+## Mission 26 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission26/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- 27 tests passed and rolled back. Observability rows and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0152_telemetry_resilience`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. The analytics lag is 2,904 blocks. Production was not migrated.
+- Mission 27 is not started.
+
+## Mission 26 — Phase 14 — 2026-11-23
+
+Status: the resilience notes are `docs/mission26/RESILIENCE.md`. `execution_enabled` stays false. No fault was injected.
+
+- Resilience is `NOT_EVALUATED`. The checkpoint count is unchanged. Job 109 stays paused.
+- `tests/test_mission26_resilience.py` passed and rolled the row back. `btis_test` reached revision `0152_telemetry_resilience`.
+
+## Mission 26 — Phase 13 — 2026-11-23
+
+Status: the security notes are `docs/mission26/SECURITY.md`. `execution_enabled` stays false. A clear scan grants no tool.
+
+- Security is `refused`. No credential is stored.
+- `tests/test_mission26_security.py` passed and rolled the row back. `btis_test` reached revision `0151_telemetry_security`.
+
+## Mission 26 — Phase 12 — 2026-11-23
+
+Status: the page notes are `docs/mission26/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Observability section. An empty section says `No stored observability.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission26_page.py` passed and rolled the rows back.
+
+## Mission 26 — Phase 11 — 2026-11-23
+
+Status: the service-objective notes are `docs/mission26/SLO.md`. `execution_enabled` stays false. No new objective was invented.
+
+- The service objective is `NOT_EVALUATED`. The cited thresholds are 90 seconds, 180 seconds, and 10 blocks. The objective and the error budget stay empty.
+- `tests/test_mission26_slo.py` passed and rolled the row back. `btis_test` reached revision `0150_telemetry_slos`.
+
+## Mission 26 — Phase 10 — 2026-11-23
+
+Status: the recovery notes are `docs/mission26/RECOVERY.md`. `execution_enabled` stays false. The archive was not repaired.
+
+- Recovery is `not_authorized`. `reactivate` raises `approval`. Job 109 stays paused.
+- `tests/test_mission26_recovery.py` passed and rolled the row back. `btis_test` reached revision `0149_telemetry_recovery`.
+
+## Mission 26 — Phase 09 — 2026-11-23
+
+Status: the impact notes are `docs/mission26/IMPACT.md`. `execution_enabled` stays false.
+
+- The impact is `unresolved`. Paper accounts stay 0.
+- `tests/test_mission26_impact.py` passed and rolled the row back. `btis_test` reached revision `0148_telemetry_impacts`.
+
+## Mission 26 — Phase 08 — 2026-11-23
+
+Status: the cause notes are `docs/mission26/CAUSE.md`. `execution_enabled` stays false. The confirmed cause stays empty.
+
+- The cause is `hypothesized`. The stored error marker is `historical_references`.
+- `tests/test_mission26_cause.py` passed and rolled the row back. `btis_test` reached revision `0147_telemetry_causes`.
+
+## Mission 26 — Phase 07 — 2026-11-23
+
+Status: the anomaly notes are `docs/mission26/ANOMALY.md`. `execution_enabled` stays false. No containment was run.
+
+- The anomaly is `observed`. The change point stays empty.
+- `tests/test_mission26_anomaly.py` passed and rolled the row back. `btis_test` reached revision `0146_telemetry_anomalies`.
+
+## Mission 26 — Phase 06 — 2026-11-23
+
+Status: the paper notes are `docs/mission26/PAPER.md`. `execution_enabled` stays false. An empty ledger is not execution quality.
+
+- Paper observability is `NOT_EVALUATED`. Decisions, accounts, fills, and orders are 0.
+- `tests/test_mission26_paper.py` passed and rolled the row back. `btis_test` reached revision `0145_telemetry_paper`.
+
+## Mission 26 — Phase 05 — 2026-11-23
+
+Status: the research notes are `docs/mission26/RESEARCH.md`. `execution_enabled` stays false. No scientific conclusion was changed.
+
+- Research observability is `NOT_EVALUATED`. Campaigns, agent rows, and certification rows are 0.
+- `tests/test_mission26_research.py` passed and rolled the row back. `btis_test` reached revision `0144_telemetry_research`.
+
+## Mission 26 — Phase 04 — 2026-11-23
+
+Status: the chain notes are `docs/mission26/CHAIN.md`. `execution_enabled` stays false.
+
+- Chain health is `FAIL`. The measured gap is 5,301 blocks after 9,544,049. The analytics lag is 2,904 blocks.
+- `tests/test_mission26_chain.py` passed and rolled the row back. `btis_test` reached revision `0143_telemetry_chain`.
+
+## Mission 26 — Phase 03 — 2026-11-23
+
+Status: the trace notes are `docs/mission26/TRACE.md`. `execution_enabled` stays false. No missing link was fabricated.
+
+- The trace is `unverified`. Parent links and child links are 0.
+- `tests/test_mission26_trace.py` passed and rolled the row back. `btis_test` reached revision `0142_telemetry_traces`.
+
+## Mission 26 — Phase 02 — 2026-11-23
+
+Status: the telemetry notes are `docs/mission26/TELEMETRY.md`. `execution_enabled` stays false. No correlation ID was invented.
+
+- Telemetry is `unknown`. Event, observation, and availability times stay empty. Retention and the resource limit stay empty.
+- `tests/test_mission26_telemetry.py` passed and rolled the row back. `btis_test` reached revision `0141_telemetry_contracts`.
+
+## Mission 26 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission26/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- Correlation IDs, traces, operational incidents, certification results, and paper accounts are 0. The Mission 16 decision stays `FAIL` when recomputed.
+- `btis_test` is revision `0140_qa_governance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. The analytics lag is 2,904 blocks. Production was not migrated.
+
 ## Mission 25 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission25/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

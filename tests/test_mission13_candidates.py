@@ -96,7 +96,7 @@ def test_current_hypotheses_are_rejected_without_a_return_rank() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.strategy_candidates")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_approvals")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0140_qa_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0152_telemetry_resilience"
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
     finally:
         engine.dispose()
