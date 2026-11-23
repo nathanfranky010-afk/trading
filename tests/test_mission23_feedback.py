@@ -57,6 +57,6 @@ def test_feedback_is_not_authorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_feedback")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_campaigns")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_hypotheses")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
     finally:
         engine.dispose()

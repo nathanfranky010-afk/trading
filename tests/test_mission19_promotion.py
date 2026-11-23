@@ -58,6 +58,6 @@ def test_promotion_is_refused() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.stress_promotions")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
     finally:
         engine.dispose()

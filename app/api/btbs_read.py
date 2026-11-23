@@ -113,6 +113,17 @@ from app.database.models.btbs import (
     LearningPortfolio,
     LearningLifecycle,
     LearningChallenger,
+    AgentContract,
+    AgentCoordinator,
+    AgentProvenance,
+    AgentResearch,
+    AgentValidation,
+    AgentAdversarial,
+    AgentRiskReview,
+    AgentAggregation,
+    AgentDecision,
+    AgentPermission,
+    AgentReproduction,
 )
 
 
@@ -511,6 +522,34 @@ def learning(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("lifecycle", row.state, row.evidence))
     for row in session.scalars(select(LearningChallenger).order_by(LearningChallenger.id)):
         rows.append(("challenger", row.state, row.evidence))
+    return rows
+
+
+def agents(session: Session) -> list[tuple[str, str, str]]:
+    """Stored research-agent rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(AgentContract).order_by(AgentContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(AgentCoordinator).order_by(AgentCoordinator.id)):
+        rows.append(("coordinator", row.state, row.evidence))
+    for row in session.scalars(select(AgentProvenance).order_by(AgentProvenance.id)):
+        rows.append(("provenance", row.state, row.evidence))
+    for row in session.scalars(select(AgentResearch).order_by(AgentResearch.id)):
+        rows.append(("research", row.state, row.evidence))
+    for row in session.scalars(select(AgentValidation).order_by(AgentValidation.id)):
+        rows.append(("validation", row.state, row.evidence))
+    for row in session.scalars(select(AgentAdversarial).order_by(AgentAdversarial.id)):
+        rows.append(("adversarial", row.state, row.evidence))
+    for row in session.scalars(select(AgentRiskReview).order_by(AgentRiskReview.id)):
+        rows.append(("risk", row.state, row.evidence))
+    for row in session.scalars(select(AgentAggregation).order_by(AgentAggregation.id)):
+        rows.append(("aggregation", row.state, row.evidence))
+    for row in session.scalars(select(AgentDecision).order_by(AgentDecision.id)):
+        rows.append(("decision", row.state, row.evidence))
+    for row in session.scalars(select(AgentPermission).order_by(AgentPermission.id)):
+        rows.append(("permission", row.state, row.evidence))
+    for row in session.scalars(select(AgentReproduction).order_by(AgentReproduction.id)):
+        rows.append(("reproduction", row.state, row.evidence))
     return rows
 
 

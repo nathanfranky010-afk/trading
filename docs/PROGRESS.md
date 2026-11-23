@@ -1,5 +1,112 @@
 # Progress
 
+## Mission 25 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission25/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- Research campaigns, agent rows, certification results, and paper accounts are 0. The Mission 16 decision stays `FAIL` when recomputed. The release stays `REJECTED` when recomputed.
+- `btis_test` is revision `0128_agent_reliability`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+
+## Mission 24 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission24/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- 27 tests passed and rolled back. Agent rows, paper releases, certification results, and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0128_agent_reliability`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+- Mission 25 is not started.
+
+## Mission 24 — Phase 14 — 2026-11-23
+
+Status: the reliability notes are `docs/mission24/RELIABILITY.md`. `execution_enabled` stays false. No fault was injected.
+
+- Reliability is `NOT_EVALUATED`. Job 109 stays paused at cursor 9,544,050. No checkpoint was deleted.
+- `tests/test_mission24_reliability.py` passed and rolled the rows back.
+
+## Mission 24 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission24/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Agents section. An empty section says `No stored research agent.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission24_page.py` passed and rolled the rows back.
+
+## Mission 24 — Phase 12 — 2026-11-23
+
+Status: the reproduction notes are `docs/mission24/REPRODUCTION.md`. `execution_enabled` stays false.
+
+- Reproduction is `NOT_EVALUATED`. Every code hash is `0`. Seeds stay empty.
+- `tests/test_mission24_reproduction.py` passed and rolled the rows back. `btis_test` reached revision `0127_agent_reproductions`.
+
+## Mission 24 — Phase 11 — 2026-11-23
+
+Status: the permission notes are `docs/mission24/PERMISSION.md`. `execution_enabled` stays false. No tool was granted.
+
+- Permissions are `refused`. Budget, timeout, and memory quota stay empty.
+- `tests/test_mission24_permission.py` passed and rolled the rows back. `btis_test` reached revision `0126_agent_permissions`.
+
+## Mission 24 — Phase 10 — 2026-11-23
+
+Status: the decision notes are `docs/mission24/DECISION.md`. `execution_enabled` stays false. No account was opened.
+
+- The decision is `not_authorized`. `reactivate` raises `approval`.
+- `tests/test_mission24_decision.py` passed and rolled the rows back. `btis_test` reached revision `0125_agent_decisions`.
+
+## Mission 24 — Phase 09 — 2026-11-23
+
+Status: the aggregation notes are `docs/mission24/AGGREGATION.md`. `execution_enabled` stays false.
+
+- Aggregation is `unresolved`. Confidence stays empty. Agreement is not stored as proof.
+- `tests/test_mission24_aggregation.py` passed and rolled the rows back. `btis_test` reached revision `0124_agent_aggregations`.
+
+## Mission 24 — Phase 08 — 2026-11-23
+
+Status: the risk notes are `docs/mission24/RISK.md`. `execution_enabled` stays false. No `APPROVE` decision was written.
+
+- The risk review is `NOT_EVALUATED`. Correlation rows are 0. Virtual capital stays empty.
+- `tests/test_mission24_risk.py` passed and rolled the rows back. `btis_test` reached revision `0123_agent_risk_reviews`.
+
+## Mission 24 — Phase 07 — 2026-11-23
+
+Status: the adversarial notes are `docs/mission24/ADVERSARIAL.md`. `execution_enabled` stays false. No finding was deleted.
+
+- The adversarial review is `abstained`. The gap, the absent paper outcome, and the rejected release stay.
+- `tests/test_mission24_adversarial.py` passed and rolled the rows back. `btis_test` reached revision `0122_agent_adversarial`.
+
+## Mission 24 — Phase 06 — 2026-11-23
+
+Status: the validation notes are `docs/mission24/VALIDATION.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- Validation is `NOT_EVALUATED`. The holdout stays unsearched. `cross_subnet` stays false. Significance stays empty.
+- `tests/test_mission24_validation.py` passed and rolled the rows back. `btis_test` reached revision `0121_agent_validations`.
+
+## Mission 24 — Phase 05 — 2026-11-23
+
+Status: the research-agent notes are `docs/mission24/RESEARCH.md`. `execution_enabled` stays false. No campaign was authorized.
+
+- The research agent is `not_authorized`. Campaigns are 0. The four templates stay unbound.
+- `tests/test_mission24_research.py` passed and rolled the rows back. `btis_test` is revision `0120_agent_research`. Production was not migrated.
+
+## Mission 24 — Phase 04 — 2026-11-23
+
+Status: the provenance notes are `docs/mission24/PROVENANCE.md`. `execution_enabled` stays false. No observation was fabricated.
+
+- Provenance is `unverified`. The measured gap is 5,301 blocks after 9,544,049. No stored block has spec 494.
+- `tests/test_mission24_provenance.py` passed and rolled the rows back. `btis_test` is revision `0119_agent_provenance`. Production was not migrated.
+
+## Mission 24 — Phase 03 — 2026-11-23
+
+Status: the coordinator notes are `docs/mission24/COORDINATOR.md`. `execution_enabled` stays false. No privilege was escalated.
+
+- Coordination is `not_scheduled`. Tasks and dependency edges are 0. Job 109 stays paused at cursor 9,544,050.
+- `tests/test_mission24_coordinator.py` passed and rolled the rows back. `btis_test` is revision `0118_agent_coordinators`. Production was not migrated.
+
+## Mission 24 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission24/CONTRACT.md`. `execution_enabled` stays false. No tool was granted.
+
+- Agent contracts are `uncontracted`. The nine roles abstain. Authority stays empty.
+- `tests/test_mission24_contract.py` passed and rolled the row back. `btis_test` is revision `0117_agent_contracts`. Production was not migrated.
+
 ## Mission 24 — Phase 01 — 2026-11-23
 
 Status: the readiness audit is `docs/mission24/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.

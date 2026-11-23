@@ -59,6 +59,6 @@ def test_promotion_stays_refused() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btss.strategies WHERE status = 'VALIDATED'")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions WHERE verdict = 'APPROVE'")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
     finally:
         engine.dispose()

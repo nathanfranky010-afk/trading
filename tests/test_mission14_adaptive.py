@@ -119,6 +119,6 @@ def test_data_quality_blocks_a_new_entry() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.monitoring_actions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_policies")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
     finally:
         engine.dispose()

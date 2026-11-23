@@ -55,6 +55,6 @@ def test_priority_does_not_override_empty_limits() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_priorities")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_statistics")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_budgets")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0116_learning_governance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0128_agent_reliability"
     finally:
         engine.dispose()
