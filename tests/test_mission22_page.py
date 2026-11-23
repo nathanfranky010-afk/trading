@@ -94,6 +94,6 @@ def test_the_page_shows_stored_releases_and_writes_nothing() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.paper_releases")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0189_performance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0202_release_assurance"
     finally:
         engine.dispose()

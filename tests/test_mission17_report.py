@@ -77,6 +77,6 @@ def test_the_report_is_not_sent() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.operational_reports")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0189_performance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0202_release_assurance"
     finally:
         engine.dispose()

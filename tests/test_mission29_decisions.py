@@ -55,6 +55,6 @@ def test_decision_performance_stays_unevaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.performance_decisions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0189_performance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0202_release_assurance"
     finally:
         engine.dispose()

@@ -178,6 +178,17 @@ from app.database.models.btbs import (
     PerformanceRequirement,
     PerformanceSchedule,
     PerformanceStorage,
+    ReleaseBuild,
+    ReleaseCertification,
+    ReleaseCompatibility,
+    ReleaseConfiguration,
+    ReleaseGate,
+    ReleaseIdentity,
+    ReleaseMigration,
+    ReleaseRecertification,
+    ReleaseRollback,
+    ReleaseRollout,
+    ReleaseVerification,
 )
 
 
@@ -742,6 +753,34 @@ def performance(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("cost", row.state, row.evidence))
     for row in session.scalars(select(PerformanceRegression).order_by(PerformanceRegression.id)):
         rows.append(("regression", row.state, row.evidence))
+    return rows
+
+
+def release_engineering(session: Session) -> list[tuple[str, str, str]]:
+    """Stored release rows through the recertification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(ReleaseIdentity).order_by(ReleaseIdentity.id)):
+        rows.append(("identity", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseBuild).order_by(ReleaseBuild.id)):
+        rows.append(("build", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseConfiguration).order_by(ReleaseConfiguration.id)):
+        rows.append(("configuration", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseCompatibility).order_by(ReleaseCompatibility.id)):
+        rows.append(("compatibility", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseMigration).order_by(ReleaseMigration.id)):
+        rows.append(("migration", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseGate).order_by(ReleaseGate.id)):
+        rows.append(("gates", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseCertification).order_by(ReleaseCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseRollout).order_by(ReleaseRollout.id)):
+        rows.append(("rollout", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseVerification).order_by(ReleaseVerification.id)):
+        rows.append(("verification", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseRollback).order_by(ReleaseRollback.id)):
+        rows.append(("rollback", row.state, row.evidence))
+    for row in session.scalars(select(ReleaseRecertification).order_by(ReleaseRecertification.id)):
+        rows.append(("recertification", row.state, row.evidence))
     return rows
 
 

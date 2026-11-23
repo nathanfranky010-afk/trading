@@ -57,6 +57,7 @@ from app.api.btbs_read import (
     disaster,
     security_assurance,
     performance,
+    release_engineering,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -177,6 +178,7 @@ def render_btbs(
     parts.append(_disaster(session))
     parts.append(_security(session))
     parts.append(_performance(session))
+    parts.append(_release_engineering(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -588,6 +590,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _release_engineering(session: Session) -> str:
+    rows = release_engineering(session)
+    if not rows:
+        return section("Release engineering", '<p class="muted">No stored release engineering.</p>')
+    return section(
+        "Release engineering",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored release rows. A missing artifact stays empty. This page does not deploy or open an account.",
     )
 
 

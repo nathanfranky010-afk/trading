@@ -87,6 +87,6 @@ def test_a_refused_review_opens_no_experiment_account() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.paper_experiments")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btes.execution_orders")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0189_performance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0202_release_assurance"
     finally:
         engine.dispose()

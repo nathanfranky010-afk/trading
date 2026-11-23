@@ -1,5 +1,114 @@
 # Progress
 
+## Mission 30 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission30/ACCEPTANCE.md`. The assurance notes are `docs/mission30/ASSURANCE.md`. `execution_enabled` stays false. Live trading is not authorized.
+
+- Assurance is `not_authorized`. The scope is the research database. Certified stays false. Deployment stays unauthorized.
+- 28 tests passed and rolled back. Release rows and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0202_release_assurance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+- The recorder is `app/backtesting/release_engineering.py`. `app/backtesting/paper_release.py` remains the Mission 22 paper release.
+- Mission 31 is not started.
+
+## Mission 30 — Phase 14 — 2026-11-23
+
+Status: the simulation notes are `docs/mission30/SIMULATION.md`. `execution_enabled` stays false. A clear scan is not a release simulation.
+
+- The simulation is `not_run`. No injection was sent and no stress run was performed.
+- `tests/test_mission30_simulation.py` passed and rolled the row back. `btis_test` reached revision `0201_release_simulations`.
+
+## Mission 30 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission30/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Release engineering section. An empty section says `No stored release engineering.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission30_page.py` passed and rolled the rows back.
+
+## Mission 30 — Phase 12 — 2026-11-23
+
+Status: the recertification notes are `docs/mission30/RECERTIFICATION.md`. `execution_enabled` stays false. No certificate is present.
+
+- Recertification is `unknown`. The vulnerability count and the expiry stay empty.
+- `tests/test_mission30_recertification.py` passed and rolled the row back. `btis_test` reached revision `0200_release_recertifications`.
+
+## Mission 30 — Phase 11 — 2026-11-23
+
+Status: the rollback notes are `docs/mission30/ROLLBACK.md`. `execution_enabled` stays false. No authority was revived.
+
+- Rollback is `not_authorized`. Backup rows are 0, so rollback is not eligible.
+- `tests/test_mission30_rollback.py` passed and rolled the row back. `btis_test` reached revision `0199_release_rollbacks`.
+
+## Mission 30 — Phase 10 — 2026-11-23
+
+Status: the verification notes are `docs/mission30/VERIFICATION.md`. `execution_enabled` stays false. A stored health sample is not a healthy deploy.
+
+- Post-deployment verification is `unknown`. Nothing was deployed.
+- `tests/test_mission30_verification.py` passed and rolled the row back. `btis_test` reached revision `0198_release_verifications`.
+
+## Mission 30 — Phase 09 — 2026-11-23
+
+Status: the rollout notes are `docs/mission30/ROLLOUT.md`. `execution_enabled` stays false. No worker was started.
+
+- Rollout is `not_authorized`. Installed units and stages stay 0.
+- `tests/test_mission30_rollout.py` passed and rolled the row back. `btis_test` reached revision `0197_release_rollouts`.
+
+## Mission 30 — Phase 08 — 2026-11-23
+
+Status: the certification notes are `docs/mission30/CERTIFICATION.md`. `execution_enabled` stays false. Certification does not approve deployment.
+
+- Certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission30_certification.py` passed and rolled the row back. `btis_test` reached revision `0196_release_certifications`.
+
+## Mission 30 — Phase 07 — 2026-11-23
+
+Status: the gate notes are `docs/mission30/GATES.md`. `execution_enabled` stays false. Missing critical evidence stays a failure.
+
+- Quality gates are `FAIL`. Job 109 stays paused. The measured gap stays visible.
+- `tests/test_mission30_gates.py` passed and rolled the row back. `btis_test` reached revision `0195_release_gates`.
+
+## Mission 30 — Phase 06 — 2026-11-23
+
+Status: the migration notes are `docs/mission30/MIGRATION.md`. `execution_enabled` stays false. Production was not migrated.
+
+- Migration safety is `not_authorized`. Backup rows are 0. Archive mode stays off.
+- `tests/test_mission30_migration.py` passed and rolled the row back. `btis_test` reached revision `0194_release_migrations`.
+
+## Mission 30 — Phase 05 — 2026-11-23
+
+Status: the compatibility notes are `docs/mission30/COMPATIBILITY.md`. `execution_enabled` stays false. Schema names are not a certificate.
+
+- Compatibility is `NOT_EVALUATED`. Spec 494 count is 0. The measured gap stays visible.
+- `tests/test_mission30_compatibility.py` passed and rolled the row back. `btis_test` reached revision `0193_release_compatibility`.
+
+## Mission 30 — Phase 04 — 2026-11-23
+
+Status: the configuration notes are `docs/mission30/CONFIGURATION.md`. `execution_enabled` stays false. The environment file was not opened.
+
+- Configuration is `NOT_EVALUATED`. Production approval stays off. Drift stays empty.
+- `tests/test_mission30_configuration.py` passed and rolled the row back. `btis_test` reached revision `0192_release_configurations`.
+
+## Mission 30 — Phase 03 — 2026-11-23
+
+Status: the build notes are `docs/mission30/BUILD.md`. `execution_enabled` stays false. A pin is not a reproducible build.
+
+- The build is `unverified`. The lockfile, the SBOM, and the artifact hash stay absent.
+- `tests/test_mission30_build.py` passed and rolled the row back. `btis_test` reached revision `0191_release_builds`.
+
+## Mission 30 — Phase 02 — 2026-11-23
+
+Status: the identity notes are `docs/mission30/IDENTITY.md`. `execution_enabled` stays false. No approver was stored.
+
+- Release identity is `not_authorized`. Governance is absent. Source revision and artifact hash stay empty.
+- `tests/test_mission30_identity.py` passed and rolled the row back. `btis_test` reached revision `0190_release_identities`.
+
+## Mission 30 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission30/READINESS_AUDIT.md`. No application code was changed. `execution_enabled` stays false.
+
+- No release manifest, lockfile, artifact, or independent certification is stored. Paper release, Mission 16 certification, and security assurance stay separate objects, and their committed rows are 0.
+- `btis_test` is revision `0189_performance_assurance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated. Mission 31 is not started.
+
 ## Mission 29 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission29/ACCEPTANCE.md`. The assurance notes are `docs/mission29/ASSURANCE.md`. `execution_enabled` stays false. Live trading is not authorized.

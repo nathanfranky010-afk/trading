@@ -68,6 +68,6 @@ def test_the_gapped_campaign_is_not_authorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_datasets")).scalar_one() == 0
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9543714" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0189_performance_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0202_release_assurance"
     finally:
         engine.dispose()
