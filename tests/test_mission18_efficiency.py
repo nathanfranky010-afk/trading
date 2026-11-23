@@ -59,6 +59,6 @@ def test_capital_efficiency_stays_insufficient() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.capital_efficiency")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0176_security_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0189_performance_assurance"
     finally:
         engine.dispose()

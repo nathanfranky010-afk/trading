@@ -56,6 +56,7 @@ from app.api.btbs_read import (
     observability,
     disaster,
     security_assurance,
+    performance,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -175,6 +176,7 @@ def render_btbs(
     parts.append(_observability(session))
     parts.append(_disaster(session))
     parts.append(_security(session))
+    parts.append(_performance(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -586,6 +588,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _performance(session: Session) -> str:
+    rows = performance(session)
+    if not rows:
+        return section("Performance", '<p class="muted">No stored performance engineering.</p>')
+    return section(
+        "Performance",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored performance rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 

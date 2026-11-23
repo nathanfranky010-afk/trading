@@ -1,5 +1,114 @@
 # Progress
 
+## Mission 29 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission29/ACCEPTANCE.md`. The assurance notes are `docs/mission29/ASSURANCE.md`. `execution_enabled` stays false. Live trading is not authorized.
+
+- Assurance is `not_authorized`. The scope is the research database. Certified stays false.
+- 28 tests passed and rolled back. Performance rows and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0189_performance_assurance`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Production was not migrated.
+- The recorder is `app/backtesting/performance_engineering.py`. `app/backtesting/performance.py` remains the Mission 14 evaluator.
+- Mission 30 is not started.
+
+## Mission 29 — Phase 14 — 2026-11-23
+
+Status: the load notes are `docs/mission29/LOAD.md`. `execution_enabled` stays false. A clear scan is not a load test.
+
+- Load is `not_run`. No injection was sent and no stress run was performed.
+- `tests/test_mission29_load.py` passed and rolled the row back. `btis_test` reached revision `0188_performance_loads`.
+
+## Mission 29 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission29/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Performance section. An empty section says `No stored performance engineering.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission29_page.py` passed and rolled the rows back.
+
+## Mission 29 — Phase 12 — 2026-11-23
+
+Status: the regression notes are `docs/mission29/REGRESSION.md`. `execution_enabled` stays false. A missing baseline stays unknown.
+
+- Regression detection is `unknown`. No regression is declared.
+- `tests/test_mission29_regression.py` passed and rolled the row back. `btis_test` reached revision `0187_performance_regressions`.
+
+## Mission 29 — Phase 11 — 2026-11-23
+
+Status: the cost notes are `docs/mission29/COST.md`. `execution_enabled` stays false. No price was stored.
+
+- Cost is `unverified`. Unit cost stays empty. `learning_costs` is not a price source.
+- `tests/test_mission29_cost.py` passed and rolled the row back. `btis_test` reached revision `0186_performance_costs`.
+
+## Mission 29 — Phase 10 — 2026-11-23
+
+Status: the forecast notes are `docs/mission29/FORECAST.md`. `execution_enabled` stays false. No growth rate was stored.
+
+- Capacity is `NOT_EVALUATED`. The forecast and both bands stay empty.
+- `tests/test_mission29_forecast.py` passed and rolled the row back. `btis_test` reached revision `0185_performance_forecasts`.
+
+## Mission 29 — Phase 09 — 2026-11-23
+
+Status: the decision notes are `docs/mission29/DECISIONS.md`. `execution_enabled` stays false. No account was opened.
+
+- Risk and paper performance is `NOT_EVALUATED`. Decision, order, fill, and account counts stay 0. Latency stays empty.
+- `tests/test_mission29_decisions.py` passed and rolled the row back. `btis_test` reached revision `0184_performance_decisions`.
+
+## Mission 29 — Phase 08 — 2026-11-23
+
+Status: the schedule notes are `docs/mission29/SCHEDULE.md`. `execution_enabled` stays false. No worker was started.
+
+- Scheduling is `not_authorized`. Advisory locks are present. Budgets stay empty.
+- `tests/test_mission29_schedule.py` passed and rolled the row back. `btis_test` reached revision `0183_performance_schedules`.
+
+## Mission 29 — Phase 07 — 2026-11-23
+
+Status: the backtest notes are `docs/mission29/BACKTEST.md`. `execution_enabled` stays false. No run was started.
+
+- Backtest performance is `NOT_EVALUATED`. The two completed runs are not performance claims. Quote concurrency stays 1.
+- `tests/test_mission29_backtest.py` passed and rolled the row back. `btis_test` reached revision `0182_performance_backtests`.
+
+## Mission 29 — Phase 06 — 2026-11-23
+
+Status: the feature notes are `docs/mission29/FEATURES.md`. `execution_enabled` stays false. The analytics pass was not run.
+
+- Feature performance is `NOT_EVALUATED`. The pending window is 2,904 blocks and 576,932 events. Duration stays empty.
+- `tests/test_mission29_features.py` passed and rolled the row back. `btis_test` reached revision `0181_performance_features`.
+
+## Mission 29 — Phase 05 — 2026-11-23
+
+Status: the ingestion notes are `docs/mission29/INGESTION.md`. `execution_enabled` stays false. Job 109 was not resumed.
+
+- Ingestion capacity is `FAIL`. The measured gap stays visible. Throughput stays empty.
+- `tests/test_mission29_ingestion.py` passed and rolled the row back. `btis_test` reached revision `0180_performance_ingestion`.
+
+## Mission 29 — Phase 04 — 2026-11-23
+
+Status: the storage notes are `docs/mission29/STORAGE.md`. `execution_enabled` stays false. No index was created and `shared_buffers` was not changed.
+
+- Storage is `NOT_EVALUATED`. Analyze timestamps stay absent.
+- `tests/test_mission29_storage.py` passed and rolled the row back. `btis_test` reached revision `0179_performance_storage`.
+
+## Mission 29 — Phase 03 — 2026-11-23
+
+Status: the profile notes are `docs/mission29/PROFILE.md`. `execution_enabled` stays false. No fixture was fabricated.
+
+- Profiling is `NOT_EVALUATED`. `pg_stat_statements` is absent and `track_io_timing` is off. Percentiles stay empty.
+- `tests/test_mission29_profile.py` passed and rolled the row back. `btis_test` reached revision `0178_performance_profiles`.
+
+## Mission 29 — Phase 02 — 2026-11-23
+
+Status: the requirements notes are `docs/mission29/REQUIREMENTS.md`. `execution_enabled` stays false. No new objective number was stored.
+
+- Requirements are `NOT_EVALUATED`. The existing heartbeat, stall, and lag-alert constants are cited. Latency and throughput objectives stay empty.
+- `tests/test_mission29_requirements.py` passed and rolled the row back. `btis_test` reached revision `0177_performance_requirements`.
+
+## Mission 29 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission29/READINESS_AUDIT.md`. No application code was changed. `execution_enabled` stays false.
+
+- No latency, throughput, or cost baseline is stored. `pg_stat_statements` is absent, and planner statistics are empty. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. Analytics is 2,904 blocks behind the stored head.
+- `btis_test` is revision `0176_security_assurance`. The research server is running. Live, backfill, and analytics workers are not running. Production was not migrated.
+
 ## Mission 28 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission28/ACCEPTANCE.md`. `execution_enabled` stays false. Live trading is not authorized.

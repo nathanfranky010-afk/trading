@@ -167,6 +167,17 @@ from app.database.models.btbs import (
     SecuritySupply,
     SecurityTest,
     SecurityThreat,
+    PerformanceBacktest,
+    PerformanceCost,
+    PerformanceDecision,
+    PerformanceFeature,
+    PerformanceForecast,
+    PerformanceIngestion,
+    PerformanceProfile,
+    PerformanceRegression,
+    PerformanceRequirement,
+    PerformanceSchedule,
+    PerformanceStorage,
 )
 
 
@@ -703,6 +714,34 @@ def security_assurance(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("monitoring", row.state, row.evidence))
     for row in session.scalars(select(SecurityTest).order_by(SecurityTest.id)):
         rows.append(("testing", row.state, row.evidence))
+    return rows
+
+
+def performance(session: Session) -> list[tuple[str, str, str]]:
+    """Stored performance rows through the regression reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(PerformanceRequirement).order_by(PerformanceRequirement.id)):
+        rows.append(("requirements", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceProfile).order_by(PerformanceProfile.id)):
+        rows.append(("profile", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceStorage).order_by(PerformanceStorage.id)):
+        rows.append(("storage", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceIngestion).order_by(PerformanceIngestion.id)):
+        rows.append(("ingestion", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceFeature).order_by(PerformanceFeature.id)):
+        rows.append(("features", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceBacktest).order_by(PerformanceBacktest.id)):
+        rows.append(("backtest", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceSchedule).order_by(PerformanceSchedule.id)):
+        rows.append(("schedule", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceDecision).order_by(PerformanceDecision.id)):
+        rows.append(("decisions", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceForecast).order_by(PerformanceForecast.id)):
+        rows.append(("forecast", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceCost).order_by(PerformanceCost.id)):
+        rows.append(("cost", row.state, row.evidence))
+    for row in session.scalars(select(PerformanceRegression).order_by(PerformanceRegression.id)):
+        rows.append(("regression", row.state, row.evidence))
     return rows
 
 
