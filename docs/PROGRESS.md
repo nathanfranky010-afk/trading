@@ -1,5 +1,112 @@
 # Progress
 
+## Mission 27 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission27/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- 27 tests passed and rolled back. Recovery rows and paper accounts are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0164_recovery_security`. Job 109 stays paused at cursor 9,544,050. The stored gap is 5,301 blocks after 9,544,049. No dump was taken. Production was not migrated.
+- Mission 28 is not started.
+
+## Mission 27 — Phase 14 — 2026-11-23
+
+Status: the security notes are `docs/mission27/SECURITY.md`. `execution_enabled` stays false. A clear scan grants no restore right.
+
+- Security is `refused`. No credential is stored.
+- `tests/test_mission27_security.py` passed and rolled the row back. `btis_test` reached revision `0164_recovery_security`.
+
+## Mission 27 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission27/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Disaster recovery section. An empty section says `No stored disaster recovery.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission27_page.py` passed and rolled the rows back.
+
+## Mission 27 — Phase 12 — 2026-11-23
+
+Status: the observability notes are `docs/mission27/OBSERVABILITY.md`. `execution_enabled` stays false. Missing telemetry is not a successful restore.
+
+- Recovery observability is `unknown`. Telemetry rows and trace IDs stay 0. The recovery point and the recovery time stay empty.
+- `tests/test_mission27_observability.py` passed and rolled the row back. `btis_test` reached revision `0163_recovery_observations`.
+
+## Mission 27 — Phase 11 — 2026-11-23
+
+Status: the continuity notes are `docs/mission27/CONTINUITY.md`. `execution_enabled` stays false. No service was resumed.
+
+- Continuity is `not_authorized`. `reactivate` raises `approval`.
+- `tests/test_mission27_continuity.py` passed and rolled the row back. `btis_test` reached revision `0162_recovery_continuity`.
+
+## Mission 27 — Phase 10 — 2026-11-23
+
+Status: the drill notes are `docs/mission27/DRILL.md`. `execution_enabled` stays false. No fault was injected.
+
+- The drill is `not_run`. The checkpoint count is unchanged. Job 109 stays paused.
+- `tests/test_mission27_drill.py` passed and rolled the row back. `btis_test` reached revision `0161_recovery_drills`.
+
+## Mission 27 — Phase 09 — 2026-11-23
+
+Status: the verification notes are `docs/mission27/VERIFICATION.md`. `execution_enabled` stays false.
+
+- Verification is `NOT_EVALUATED`. The backup stays `unverified` and ingestion stays `FAIL`. Certification stays false.
+- `tests/test_mission27_verification.py` passed and rolled the row back. `btis_test` reached revision `0160_recovery_verifications`.
+
+## Mission 27 — Phase 08 — 2026-11-23
+
+Status: the plan notes are `docs/mission27/PLAN.md`. `execution_enabled` stays false. No stage was executed.
+
+- Orchestration is `not_authorized`. Job 109 stays paused.
+- `tests/test_mission27_plan.py` passed and rolled the row back. `btis_test` reached revision `0159_recovery_plans`.
+
+## Mission 27 — Phase 07 — 2026-11-23
+
+Status: the governance notes are `docs/mission27/GOVERNANCE.md`. `execution_enabled` stays false. No authority was revived.
+
+- Governance recovery is `not_authorized`. `reactivate` raises `approval`.
+- `tests/test_mission27_governance.py` passed and rolled the row back. `btis_test` reached revision `0158_recovery_governance`.
+
+## Mission 27 — Phase 06 — 2026-11-23
+
+Status: the ledger notes are `docs/mission27/LEDGER.md`. `execution_enabled` stays false. No balance was adjusted.
+
+- Ledger recovery is `NOT_EVALUATED`. Accounts, entries, fills, orders, and risk decisions stay 0.
+- `tests/test_mission27_ledger.py` passed and rolled the row back. `btis_test` reached revision `0157_recovery_ledgers`.
+
+## Mission 27 — Phase 05 — 2026-11-23
+
+Status: the research notes are `docs/mission27/RESEARCH.md`. `execution_enabled` stays false. No historical input was replaced.
+
+- Research reconstruction is `NOT_EVALUATED`. Code hashes stay unverifiable. Signals stay unvalidated.
+- `tests/test_mission27_research.py` passed and rolled the row back. `btis_test` reached revision `0156_recovery_research`.
+
+## Mission 27 — Phase 04 — 2026-11-23
+
+Status: the ingestion notes are `docs/mission27/INGESTION.md`. `execution_enabled` stays false. Rewind was not run.
+
+- Ingestion recovery is `FAIL`. The measured gap is 5,301 blocks after 9,544,049. Job 109 stays paused.
+- `tests/test_mission27_ingestion.py` passed and rolled the row back. `btis_test` reached revision `0155_recovery_ingestion`.
+
+## Mission 27 — Phase 03 — 2026-11-23
+
+Status: the backup notes are `docs/mission27/BACKUP.md`. `execution_enabled` stays false. No dump was taken.
+
+- Backup integrity is `unverified`. Manifests and archived WAL files stay 0. Archive mode stays off.
+- `tests/test_mission27_backup.py` passed and rolled the row back. `btis_test` reached revision `0154_recovery_backups`.
+
+## Mission 27 — Phase 02 — 2026-11-23
+
+Status: the requirements notes are `docs/mission27/REQUIREMENTS.md`. `execution_enabled` stays false. No recovery objective was invented.
+
+- Requirements stay `unknown`. The recovery point and the recovery time stay empty.
+- `tests/test_mission27_requirements.py` passed and rolled the row back. `btis_test` reached revision `0153_recovery_requirements`.
+
+## Mission 27 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission27/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- No backup manifest is stored. `archive_mode` is off, archived WAL files are 0, and data checksums are off. The measured gap is 5,301 blocks after 9,544,049.
+- `btis_test` is revision `0152_telemetry_resilience`. Job 109 stays paused at cursor 9,544,050. Paper accounts, risk decisions, and telemetry rows are 0. Production was not migrated.
+
 ## Mission 26 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission26/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

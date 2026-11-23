@@ -55,6 +55,6 @@ def test_cost_learning_is_not_calibrated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_costs")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.liquidity_estimates")).scalar_one() == 6
             assert connection.execute(text("SELECT count(*) FROM btps.paper_fills")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0152_telemetry_resilience"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0164_recovery_security"
     finally:
         engine.dispose()

@@ -4625,3 +4625,367 @@ class TelemetryResilience(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryRequirement(ResearchTables):
+    """One unknown recovery inventory. Objectives stay empty."""
+
+    __tablename__ = "recovery_requirements"
+    __table_args__ = (
+        CheckConstraint("state = 'unknown'", name="requirements_unknown"),
+        CheckConstraint(
+            "rpo IS NULL AND rto IS NULL AND paper_accounts = 0 AND gap_blocks > 0",
+            name="objectives_unmeasured",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_requirements_version"),
+        nonnegative("block_count"),
+        nonnegative("gap_blocks"),
+        nonnegative("paper_accounts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    block_count: Mapped[int] = mapped_column(BigInteger)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    rpo: Mapped[str | None] = mapped_column(Text)
+    rto: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryBackup(ResearchTables):
+    """One unverified backup reading. No dump is taken."""
+
+    __tablename__ = "recovery_backups"
+    __table_args__ = (
+        CheckConstraint("state = 'unverified'", name="backup_unverified"),
+        CheckConstraint(
+            "manifests = 0 AND archived_wal = 0 AND archive_mode = 'off' AND data_checksums = false",
+            name="no_verified_backup",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_backups_version"),
+        nonnegative("manifests"),
+        nonnegative("archived_wal"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    manifests: Mapped[int] = mapped_column(BigInteger)
+    archived_wal: Mapped[int] = mapped_column(BigInteger)
+    archive_mode: Mapped[str] = mapped_column(Text)
+    data_checksums: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryIngestion(ResearchTables):
+    """One failed ingestion recovery. The missing blocks stay absent."""
+
+    __tablename__ = "recovery_ingestion"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="ingestion_fail"),
+        CheckConstraint(
+            "rewind_run = false AND job_status = 'paused' AND spec_494_blocks = 0 AND gap_blocks > 0",
+            name="gap_left_absent",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_ingestion_version"),
+        nonnegative("gap_blocks"),
+        nonnegative("spec_494_blocks"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    gap_after_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    spec_494_blocks: Mapped[int] = mapped_column(BigInteger)
+    rewind_run: Mapped[bool] = mapped_column(Boolean)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryResearch(ResearchTables):
+    """One unevaluated research reconstruction. Placeholder hashes stay unverifiable."""
+
+    __tablename__ = "recovery_research"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="research_not_evaluated"),
+        CheckConstraint(
+            "reconstructed = false AND campaigns = 0 AND code_hash_status = 'unverifiable' "
+            "AND validated_signals = 0",
+            name="research_not_rebuilt",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_research_version"),
+        nonnegative("campaigns"),
+        nonnegative("signals"),
+        nonnegative("validated_signals"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    code_hash_status: Mapped[str] = mapped_column(Text)
+    signals: Mapped[int] = mapped_column(BigInteger)
+    validated_signals: Mapped[int] = mapped_column(BigInteger)
+    campaigns: Mapped[int] = mapped_column(BigInteger)
+    reconstructed: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryLedger(ResearchTables):
+    """One unevaluated ledger recovery. No balance is adjusted."""
+
+    __tablename__ = "recovery_ledgers"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="ledger_not_evaluated"),
+        CheckConstraint(
+            "paper_accounts = 0 AND paper_entries = 0 AND paper_fills = 0 AND paper_orders = 0 "
+            "AND risk_decisions = 0 AND balance_adjusted = false",
+            name="empty_ledger_not_adjusted",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_ledgers_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("paper_entries"),
+        nonnegative("paper_fills"),
+        nonnegative("paper_orders"),
+        nonnegative("risk_decisions"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    paper_entries: Mapped[int] = mapped_column(BigInteger)
+    paper_fills: Mapped[int] = mapped_column(BigInteger)
+    paper_orders: Mapped[int] = mapped_column(BigInteger)
+    risk_decisions: Mapped[int] = mapped_column(BigInteger)
+    balance_adjusted: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryGovernance(ResearchTables):
+    """One unauthorized governance recovery. Revoked authority stays revoked."""
+
+    __tablename__ = "recovery_governance"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="governance_not_authorized"),
+        CheckConstraint(
+            "authority_revived = false AND certifications = 0 AND governance_present = false",
+            name="authority_stays_absent",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_governance_version"),
+        nonnegative("certifications"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    authority_revived: Mapped[bool] = mapped_column(Boolean)
+    certifications: Mapped[int] = mapped_column(BigInteger)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryPlan(ResearchTables):
+    """One unauthorized recovery plan. No stage is executed."""
+
+    __tablename__ = "recovery_plans"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="plan_not_authorized"),
+        CheckConstraint("stage_executed = false AND job_status = 'paused'", name="no_stage_executed"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_plans_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    stage_executed: Mapped[bool] = mapped_column(Boolean)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryVerification(ResearchTables):
+    """One unevaluated verification. The gap and the absent backup block certification."""
+
+    __tablename__ = "recovery_verifications"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="verification_not_evaluated"),
+        CheckConstraint(
+            "certified = false AND backup_state = 'unverified' AND ingestion_state = 'FAIL'",
+            name="material_failure_blocks_certification",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_verifications_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    backup_state: Mapped[str] = mapped_column(Text)
+    ingestion_state: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryDrill(ResearchTables):
+    """One unrun drill. No fault is injected."""
+
+    __tablename__ = "recovery_drills"
+    __table_args__ = (
+        CheckConstraint("state = 'not_run'", name="drill_not_run"),
+        CheckConstraint(
+            "drill_executed = false AND fault_injected = false AND worker_stopped = false AND job_status = 'paused'",
+            name="no_destructive_drill",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_drills_version"),
+        nonnegative("checkpoint_count"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    drill_executed: Mapped[bool] = mapped_column(Boolean)
+    fault_injected: Mapped[bool] = mapped_column(Boolean)
+    worker_stopped: Mapped[bool] = mapped_column(Boolean)
+    checkpoint_count: Mapped[int] = mapped_column(BigInteger)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[str] = mapped_column(Text)
+    job_status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryContinuity(ResearchTables):
+    """One unauthorized continuity reading. No service is resumed."""
+
+    __tablename__ = "recovery_continuity"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="continuity_not_authorized"),
+        CheckConstraint("resumed = false", name="no_automatic_resumption"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_continuity_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    resumed: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoveryObservation(ResearchTables):
+    """One unknown recovery-observability reading. Missing telemetry is not success."""
+
+    __tablename__ = "recovery_observations"
+    __table_args__ = (
+        CheckConstraint("state = 'unknown'", name="observation_unknown"),
+        CheckConstraint(
+            "telemetry_rows = 0 AND trace_ids = 0 AND rpo IS NULL AND rto IS NULL",
+            name="missing_telemetry_is_unknown",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_observations_version"),
+        nonnegative("telemetry_rows"),
+        nonnegative("trace_ids"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    telemetry_rows: Mapped[int] = mapped_column(BigInteger)
+    trace_ids: Mapped[int] = mapped_column(BigInteger)
+    rpo: Mapped[str | None] = mapped_column(Text)
+    rto: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RecoverySecurity(ResearchTables):
+    """One refused recovery-security reading. A clear scan grants no restore right."""
+
+    __tablename__ = "recovery_security"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="security_refused"),
+        CheckConstraint("restore_granted = false AND isolation_clear = true", name="scan_grants_no_restore"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_recovery_security_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    restore_granted: Mapped[bool] = mapped_column(Boolean)
+    isolation_clear: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

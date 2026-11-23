@@ -54,6 +54,6 @@ def test_the_lifecycle_stays_rejected() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.qa_lifecycles")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0152_telemetry_resilience"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0164_recovery_security"
     finally:
         engine.dispose()

@@ -145,6 +145,17 @@ from app.database.models.btbs import (
     TelemetryResearch,
     TelemetrySlo,
     TelemetryTrace,
+    RecoveryBackup,
+    RecoveryContinuity,
+    RecoveryDrill,
+    RecoveryGovernance,
+    RecoveryIngestion,
+    RecoveryLedger,
+    RecoveryObservation,
+    RecoveryPlan,
+    RecoveryRequirement,
+    RecoveryResearch,
+    RecoveryVerification,
 )
 
 
@@ -625,6 +636,34 @@ def observability(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("recovery", row.state, row.evidence))
     for row in session.scalars(select(TelemetrySlo).order_by(TelemetrySlo.id)):
         rows.append(("slo", row.state, row.evidence))
+    return rows
+
+
+def disaster(session: Session) -> list[tuple[str, str, str]]:
+    """Stored disaster-recovery rows through the observability reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(RecoveryRequirement).order_by(RecoveryRequirement.id)):
+        rows.append(("requirements", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryBackup).order_by(RecoveryBackup.id)):
+        rows.append(("backup", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryIngestion).order_by(RecoveryIngestion.id)):
+        rows.append(("ingestion", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryResearch).order_by(RecoveryResearch.id)):
+        rows.append(("research", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryLedger).order_by(RecoveryLedger.id)):
+        rows.append(("ledger", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryGovernance).order_by(RecoveryGovernance.id)):
+        rows.append(("governance", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryPlan).order_by(RecoveryPlan.id)):
+        rows.append(("plan", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryVerification).order_by(RecoveryVerification.id)):
+        rows.append(("verification", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryDrill).order_by(RecoveryDrill.id)):
+        rows.append(("drill", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryContinuity).order_by(RecoveryContinuity.id)):
+        rows.append(("continuity", row.state, row.evidence))
+    for row in session.scalars(select(RecoveryObservation).order_by(RecoveryObservation.id)):
+        rows.append(("observability", row.state, row.evidence))
     return rows
 
 

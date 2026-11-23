@@ -54,6 +54,7 @@ from app.api.btbs_read import (
     agents,
     quality,
     observability,
+    disaster,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -171,6 +172,7 @@ def render_btbs(
     parts.append(_agents(session))
     parts.append(_quality(session))
     parts.append(_observability(session))
+    parts.append(_disaster(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -582,6 +584,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _disaster(session: Session) -> str:
+    rows = disaster(session)
+    if not rows:
+        return section("Disaster recovery", '<p class="muted">No stored disaster recovery.</p>')
+    return section(
+        "Disaster recovery",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored disaster-recovery rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 
