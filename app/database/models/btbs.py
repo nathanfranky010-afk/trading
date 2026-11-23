@@ -7374,3 +7374,389 @@ class ConstructionAssurance(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveContract(ResearchTables):
+    """One uncontracted monitor. No baseline, window, threshold, or fingerprint is stored."""
+
+    __tablename__ = "adaptive_contracts"
+    __table_args__ = (
+        CheckConstraint("state = 'uncontracted'", name="contract_uncontracted"),
+        CheckConstraint(
+            "scope = 'research database' AND baseline_identity IS NULL AND observation_window IS NULL "
+            "AND threshold IS NULL AND fingerprint IS NULL",
+            name="no_baseline_stored",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_contracts_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    baseline_identity: Mapped[str | None] = mapped_column(Text)
+    observation_window: Mapped[str | None] = mapped_column(Text)
+    threshold: Mapped[int | None] = mapped_column(Integer)
+    fingerprint: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveDegradation(ResearchTables):
+    """One insufficient degradation reading. An empty journal is not a failure."""
+
+    __tablename__ = "adaptive_degradation"
+    __table_args__ = (
+        CheckConstraint("state = 'INSUFFICIENT_DATA'", name="degradation_insufficient"),
+        CheckConstraint(
+            "journal_entries = 0 AND closed_trades = 0 AND min_closed_trades = 2 "
+            "AND closed_trades < min_closed_trades AND sharpe IS NULL AND drawdown_rao IS NULL AND cusum IS NULL",
+            name="sample_stays_below_the_floor",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_degradation_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    journal_entries: Mapped[int] = mapped_column(Integer)
+    closed_trades: Mapped[int] = mapped_column(Integer)
+    min_closed_trades: Mapped[int] = mapped_column(Integer)
+    sharpe: Mapped[int | None] = mapped_column(Integer)
+    drawdown_rao: Mapped[int | None] = mapped_column(BigInteger)
+    cusum: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveAllocation(ResearchTables):
+    """One insufficient allocation reading. No target or observed weight is stored."""
+
+    __tablename__ = "adaptive_allocation"
+    __table_args__ = (
+        CheckConstraint("state = 'INSUFFICIENT_DATA'", name="allocation_insufficient"),
+        CheckConstraint(
+            "portfolio_books = 0 AND paper_entries = 0 AND allocation_drift IS NULL",
+            name="drift_stays_empty",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_allocation_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    portfolio_books: Mapped[int] = mapped_column(Integer)
+    paper_entries: Mapped[int] = mapped_column(Integer)
+    allocation_drift: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveCorrelation(ResearchTables):
+    """One unevaluated correlation reading. No covariance is estimated."""
+
+    __tablename__ = "adaptive_correlation"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="correlation_not_evaluated"),
+        CheckConstraint("correlation_rows = 0 AND shrinkage IS NULL", name="no_correlation_series"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_correlation_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    correlation_rows: Mapped[int] = mapped_column(Integer)
+    shrinkage: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveLiquidity(ResearchTables):
+    """One failed cost reading. A stored zero is not execution-cost drift."""
+
+    __tablename__ = "adaptive_liquidity"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="liquidity_fail"),
+        CheckConstraint(
+            "nonzero_impacts = 0 AND zero_impacts > 0 AND null_impacts > 0 "
+            "AND fee_identity_issues > 0 AND latency IS NULL",
+            name="zero_is_not_cost_drift",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_liquidity_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    quote_rows: Mapped[int] = mapped_column(Integer)
+    zero_impacts: Mapped[int] = mapped_column(Integer)
+    null_impacts: Mapped[int] = mapped_column(Integer)
+    nonzero_impacts: Mapped[int] = mapped_column(Integer)
+    fee_identity_issues: Mapped[int] = mapped_column(Integer)
+    latency: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveSignal(ResearchTables):
+    """One unevaluated signal reading. No feature distribution is stored."""
+
+    __tablename__ = "adaptive_signals"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="signal_not_evaluated"),
+        CheckConstraint(
+            "feature_rows = 0 AND regime_rows = 0 AND signal_rows > 0 AND unvalidated_signals = signal_rows",
+            name="signals_stay_unvalidated",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_signals_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    feature_rows: Mapped[int] = mapped_column(Integer)
+    regime_rows: Mapped[int] = mapped_column(Integer)
+    signal_rows: Mapped[int] = mapped_column(Integer)
+    unvalidated_signals: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveAttribution(ResearchTables):
+    """One unevaluated attribution reading. No cause is confirmed."""
+
+    __tablename__ = "adaptive_attribution"
+    __table_args__ = (
+        CheckConstraint("state = 'NOT_EVALUATED'", name="attribution_not_evaluated"),
+        CheckConstraint(
+            "completed_runs > 0 AND performance_claims = 0 AND paper_entries = 0 AND confirmed_cause IS NULL",
+            name="cause_stays_empty",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_attribution_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    completed_runs: Mapped[int] = mapped_column(Integer)
+    performance_claims: Mapped[int] = mapped_column(Integer)
+    paper_entries: Mapped[int] = mapped_column(Integer)
+    confirmed_cause: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveChange(ResearchTables):
+    """One insufficient change reading. No change point is invented."""
+
+    __tablename__ = "adaptive_changes"
+    __table_args__ = (
+        CheckConstraint("state = 'INSUFFICIENT_DATA'", name="change_insufficient"),
+        CheckConstraint("closed_trades = 0 AND cusum IS NULL AND confidence IS NULL", name="no_change_point"),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_changes_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    closed_trades: Mapped[int] = mapped_column(Integer)
+    cusum: Mapped[int | None] = mapped_column(Integer)
+    confidence: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveRestriction(ResearchTables):
+    """One unauthorized restriction. No strategy is suspended."""
+
+    __tablename__ = "adaptive_restrictions"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="restriction_not_authorized"),
+        CheckConstraint(
+            "risk_policies = 0 AND risk_decisions = 0 AND restriction_applied = false",
+            name="no_restriction_applied",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_restrictions_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    risk_policies: Mapped[int] = mapped_column(Integer)
+    risk_decisions: Mapped[int] = mapped_column(Integer)
+    restriction_applied: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveReallocation(ResearchTables):
+    """One unauthorized reallocation proposal. No weight is written."""
+
+    __tablename__ = "adaptive_reallocations"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="reallocation_not_authorized"),
+        CheckConstraint(
+            "proposal_written = false AND approved = false AND reviewer_count = 0",
+            name="proposal_is_not_approved",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_reallocations_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    proposal_written: Mapped[bool] = mapped_column(Boolean)
+    approved: Mapped[bool] = mapped_column(Boolean)
+    reviewer_count: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveCertification(ResearchTables):
+    """One unauthorized monitoring certification. It does not certify a monitor."""
+
+    __tablename__ = "adaptive_certifications"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="monitor_not_authorized"),
+        CheckConstraint(
+            "certified = false AND reviewer_count = 0 AND expires_at IS NULL AND scope = 'research database'",
+            name="monitor_is_not_certified",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_certifications_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    reviewer_count: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveStress(ResearchTables):
+    """One unrun drift test. A clear scan is not a drift test."""
+
+    __tablename__ = "adaptive_stress"
+    __table_args__ = (
+        CheckConstraint("state = 'not_run'", name="stress_not_run"),
+        CheckConstraint(
+            "scan_clear = true AND injection_run = false AND rows_changed = 0",
+            name="clear_scan_is_not_drift",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_stress_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scan_clear: Mapped[bool] = mapped_column(Boolean)
+    injection_run: Mapped[bool] = mapped_column(Boolean)
+    rows_changed: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class AdaptiveAssurance(ResearchTables):
+    """One unauthorized monitoring assurance. It does not certify a monitor or authorize live trading."""
+
+    __tablename__ = "adaptive_assurance"
+    __table_args__ = (
+        CheckConstraint("state = 'not_authorized'", name="adaptive_assurance_not_authorized"),
+        CheckConstraint(
+            "certified = false AND authorizes_live = false AND activates_strategy = false "
+            "AND scope = 'research database'",
+            name="does_not_activate_a_strategy",
+        ),
+        CheckConstraint("strpos(evidence, '://') = 0 AND strpos(evidence, 'CERTIFIED') = 0", name="evidence_clean"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_adaptive_assurance_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    certified: Mapped[bool] = mapped_column(Boolean)
+    authorizes_live: Mapped[bool] = mapped_column(Boolean)
+    activates_strategy: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)

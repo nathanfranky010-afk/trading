@@ -54,6 +54,6 @@ def test_security_monitoring_stays_unknown() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.security_monitoring")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.operational_incidents")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0241_construction_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
     finally:
         engine.dispose()

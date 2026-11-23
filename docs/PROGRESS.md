@@ -1,5 +1,117 @@
 # Progress
 
+## Mission 34 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission34/ACCEPTANCE.md`. The assurance notes are `docs/mission34/ASSURANCE.md`. `execution_enabled` stays false. No monitor is certified.
+
+- Assurance is `not_authorized`. Certified stays false. No strategy is activated. This reading does not authorize live trading.
+- 28 tests passed and rolled back. Adaptive rows, monitoring baselines, strategy health, and paper entries are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0254_adaptive_assurance`. Strategies stay 12 `RESEARCH`. Signals stay 1,536 `UNVALIDATED`. Liquidity estimates stay 6. Job 109 stays paused.
+- The recorder is `app/backtesting/allocation_monitoring.py`. The existing drift and strategy-health code were not overwritten.
+- Mission 35 is not started.
+
+## Mission 34 — Phase 14 — 2026-11-23
+
+Status: the stress notes are `docs/mission34/STRESS.md`. `execution_enabled` stays false. A clear scan is not a drift test.
+
+- Drift testing is `not_run`. No quote was changed.
+- `tests/test_mission34_stress.py` passed and rolled the row back. `btis_test` reached revision `0253_adaptive_stress`.
+
+## Mission 34 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission34/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Allocation monitoring section. An empty section says `No stored allocation monitoring.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission34_page.py` passed and rolled the rows back.
+
+## Mission 34 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission34/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify a monitor.
+
+- Monitoring certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission34_certification.py` passed and rolled the row back. `btis_test` reached revision `0252_adaptive_certifications`.
+
+## Mission 34 — Phase 11 — 2026-11-23
+
+Status: the reallocation notes are `docs/mission34/REALLOCATION.md`. `execution_enabled` stays false. No weight was written.
+
+- Reallocation is `not_authorized`. The proposal was not written. Approved stays false.
+- `tests/test_mission34_reallocation.py` passed and rolled the row back. `btis_test` reached revision `0251_adaptive_reallocations`.
+
+## Mission 34 — Phase 10 — 2026-11-23
+
+Status: the restriction notes are `docs/mission34/RESTRICTION.md`. `execution_enabled` stays false. No strategy was suspended.
+
+- Restriction is `not_authorized`. Risk policies and decisions stay 0.
+- `tests/test_mission34_restriction.py` passed and rolled the row back. `btis_test` reached revision `0250_adaptive_restrictions`.
+
+## Mission 34 — Phase 09 — 2026-11-23
+
+Status: the change notes are `docs/mission34/CHANGE.md`. `execution_enabled` stays false. No change point was invented.
+
+- Change detection is `INSUFFICIENT_DATA`. CUSUM and confidence stay empty.
+- `tests/test_mission34_change.py` passed and rolled the row back. `btis_test` reached revision `0249_adaptive_changes`.
+
+## Mission 34 — Phase 08 — 2026-11-23
+
+Status: the attribution notes are `docs/mission34/ATTRIBUTION.md`. `execution_enabled` stays false. No cause was confirmed.
+
+- Attribution is `NOT_EVALUATED`. Completed runs stay 2. Paper entries stay 0.
+- `tests/test_mission34_attribution.py` passed and rolled the row back. `btis_test` reached revision `0248_adaptive_attribution`.
+
+## Mission 34 — Phase 07 — 2026-11-23
+
+Status: the signal notes are `docs/mission34/SIGNAL.md`. `execution_enabled` stays false. No distribution was stored.
+
+- Signal drift is `NOT_EVALUATED`. Features and regimes stay 0. Signals stay `UNVALIDATED`.
+- `tests/test_mission34_signal.py` passed and rolled the row back. `btis_test` reached revision `0247_adaptive_signals`.
+
+## Mission 34 — Phase 06 — 2026-11-23
+
+Status: the liquidity notes are `docs/mission34/LIQUIDITY.md`. `execution_enabled` stays false. A stored zero is not cost drift.
+
+- Cost drift is `FAIL`. Zero impacts stay 5 and null impacts stay 1. Latency stays empty.
+- `tests/test_mission34_liquidity.py` passed and rolled the row back. `btis_test` reached revision `0246_adaptive_liquidity`.
+
+## Mission 34 — Phase 05 — 2026-11-23
+
+Status: the correlation notes are `docs/mission34/CORRELATION.md`. `execution_enabled` stays false. No covariance was estimated.
+
+- Correlation drift is `NOT_EVALUATED`. Correlation rows stay 0.
+- `tests/test_mission34_correlation.py` passed and rolled the row back. `btis_test` reached revision `0245_adaptive_correlation`.
+
+## Mission 34 — Phase 04 — 2026-11-23
+
+Status: the allocation notes are `docs/mission34/ALLOCATION.md`. `execution_enabled` stays false. No weight was written.
+
+- Allocation drift is `INSUFFICIENT_DATA`. Portfolio books and paper entries stay 0.
+- `tests/test_mission34_allocation.py` passed and rolled the row back. `btis_test` reached revision `0244_adaptive_allocation`.
+
+## Mission 34 — Phase 03 — 2026-11-23
+
+Status: the degradation notes are `docs/mission34/DEGRADATION.md`. `execution_enabled` stays false. An empty journal is not a failure.
+
+- Degradation is `INSUFFICIENT_DATA`. Closed trades stay 0. The existing floor stays 2.
+- `tests/test_mission34_degradation.py` passed and rolled the row back. `btis_test` reached revision `0243_adaptive_degradation`.
+
+## Mission 34 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission34/CONTRACT.md`. `execution_enabled` stays false. No baseline was stored.
+
+- The monitoring contract is `uncontracted`. Window and threshold stay empty.
+- `tests/test_mission34_contract.py` passed and rolled the row back. `btis_test` reached revision `0242_adaptive_contracts`.
+
+## Mission 34 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission34/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No drift test was run.
+
+- Monitoring baselines, drift rows, and strategy health stay 0. The paper journal stays empty. Portfolio books stay 0.
+- Mission 31 did not certify the dataset. Mission 32 did not certify an execution model. Mission 33 did not certify a portfolio.
+- Twelve strategies stay `RESEARCH`. 1,536 signals stay `UNVALIDATED`. Six quotes still have five zero impacts and one null impact. Job 109 stays paused.
+- The proposed recorder is `app/backtesting/allocation_monitoring.py`, revisions `0242_adaptive_contracts` through `0254_adaptive_assurance`. Implementation waits for approval.
+- Mission 35 is not started.
+
 ## Mission 33 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission33/ACCEPTANCE.md`. The assurance notes are `docs/mission33/ASSURANCE.md`. `execution_enabled` stays false. No portfolio is certified.

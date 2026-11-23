@@ -222,6 +222,17 @@ from app.database.models.btbs import (
     ConstructionStability,
     ConstructionTail,
     ConstructionTurnover,
+    AdaptiveAllocation,
+    AdaptiveAttribution,
+    AdaptiveCertification,
+    AdaptiveChange,
+    AdaptiveContract,
+    AdaptiveCorrelation,
+    AdaptiveDegradation,
+    AdaptiveLiquidity,
+    AdaptiveReallocation,
+    AdaptiveRestriction,
+    AdaptiveSignal,
 )
 
 
@@ -897,6 +908,34 @@ def portfolio_construction(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(ConstructionStability).order_by(ConstructionStability.id)):
         rows.append(("stability", row.state, row.evidence))
     for row in session.scalars(select(ConstructionCertification).order_by(ConstructionCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def allocation_monitoring(session: Session) -> list[tuple[str, str, str]]:
+    """Stored allocation-monitoring rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(AdaptiveContract).order_by(AdaptiveContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveDegradation).order_by(AdaptiveDegradation.id)):
+        rows.append(("degradation", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveAllocation).order_by(AdaptiveAllocation.id)):
+        rows.append(("allocation", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveCorrelation).order_by(AdaptiveCorrelation.id)):
+        rows.append(("correlation", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveLiquidity).order_by(AdaptiveLiquidity.id)):
+        rows.append(("liquidity", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveSignal).order_by(AdaptiveSignal.id)):
+        rows.append(("signal", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveAttribution).order_by(AdaptiveAttribution.id)):
+        rows.append(("attribution", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveChange).order_by(AdaptiveChange.id)):
+        rows.append(("change", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveRestriction).order_by(AdaptiveRestriction.id)):
+        rows.append(("restriction", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveReallocation).order_by(AdaptiveReallocation.id)):
+        rows.append(("reallocation", row.state, row.evidence))
+    for row in session.scalars(select(AdaptiveCertification).order_by(AdaptiveCertification.id)):
         rows.append(("certification", row.state, row.evidence))
     return rows
 

@@ -55,6 +55,6 @@ def test_profile_stays_unevaluated() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.performance_profiles")).scalar_one() == 0
             assert connection.execute(text("SELECT to_regclass('pg_stat_statements')")).scalar_one() is None
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0241_construction_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
     finally:
         engine.dispose()

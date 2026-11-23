@@ -61,6 +61,6 @@ def test_recovery_is_not_evaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.stress_recoveries")).scalar_one() == 0
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert int(job.cursor) == 9_543_714 and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0241_construction_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0254_adaptive_assurance"
     finally:
         engine.dispose()

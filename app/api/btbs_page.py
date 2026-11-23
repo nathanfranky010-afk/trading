@@ -61,6 +61,7 @@ from app.api.btbs_read import (
     historical_data,
     execution_simulation,
     portfolio_construction,
+    allocation_monitoring,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -185,6 +186,7 @@ def render_btbs(
     parts.append(_historical_data(session))
     parts.append(_execution_simulation(session))
     parts.append(_portfolio_construction(session))
+    parts.append(_allocation_monitoring(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -596,6 +598,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _allocation_monitoring(session: Session) -> str:
+    rows = allocation_monitoring(session)
+    if not rows:
+        return section("Allocation monitoring", '<p class="muted">No stored allocation monitoring.</p>')
+    return section(
+        "Allocation monitoring",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored allocation-monitoring rows. A missing sample stays empty. This page does not certify a monitor.",
     )
 
 
