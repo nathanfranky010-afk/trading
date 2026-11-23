@@ -1,5 +1,26 @@
 # Progress
 
+## Mission 10 — Phase 09 — 2026-11-22
+
+Status: the final report is `docs/mission10/REPORT.md`. Mission 10 is complete. `execution_enabled` stays false. Live execution is not implemented.
+
+- None of the seven systems is READY. Two stored checks are READY: spec 493 on block 9,558,473, and zero execution-enabled signals. Research, paper, and live stay separate.
+- The stored buy is refused. A synthetic signal can reach a dry-run only inside a transaction that rolls back. No service objective was set, and production was not migrated.
+
+## Mission 10 — Phase 08 — 2026-11-22
+
+Status: the readiness page is `docs/mission10/READINESS.md`. It reads stored rows. `execution_enabled` stays false.
+
+- `/readiness` says READY only for a check whose stored evidence is current. Spec 493 on block 9,558,473 is READY, and so is a count of zero execution-enabled signals. None of the seven systems is READY.
+- `tests/test_mission10_readiness.py` passed. POST on the page is refused.
+
+## Mission 10 — Phase 07 — 2026-11-22
+
+Status: the isolation notes are `docs/mission10/ISOLATION.md`. No database was opened. `execution_enabled` stays false.
+
+- Blockchain, paper, risk, and dry-run source contain no signing or submission call. The research app reads the research URL and refuses a process that only has the worker URL.
+- `tests/test_mission10_isolation.py` passed, as did the existing dry-run and paper signing checks. The older boundary scan still matches four `select` calls that use `session.execute`. They were left as they are.
+
 ## Mission 10 — Phase 06 — 2026-11-22
 
 Status: the lag notes are `docs/mission10/LAG.md`. The collector was not started. No row was written. `execution_enabled` stays false.

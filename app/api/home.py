@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import INGESTION
 from app.api.btbs_read import list_runs
+from app.api.readiness import evaluate
 from app.database.models.btrs import RiskDecision
 from app.database.models.btes import ExecutionOrder
 from app.database.models.btps import PaperAccount
@@ -53,10 +54,20 @@ def render_home(session: Session) -> str:
             "Dry run",
             "A dry-run order is stored."
             if session.scalars(select(ExecutionOrder.order_key).limit(1)).first() is not None
-            else "No dry-run order.",
+            else             "No dry-run order.",
         ),
+        ("/readiness", "Readiness", _readiness(session)),
     ]
     body = '<div class="cards">' + "".join(
         f'<a href="{href}"><b>{title}</b><p>{detail}</p></a>' for href, title, detail in cards
     ) + "</div>"
     return page("Research", body, active="/")
+
+
+def _readiness(session: Session) -> str:
+    checks = evaluate(session)
+    systems = ("BTIS", "BTAS", "BTSS", "BTBS", "BTRS", "BTPS", "BTES")
+    ready = [name for name in systems if any(check.system == name for check in checks) and all(check.ready for check in checks if check.system == name)]
+    if not ready:
+        return "No system is READY."
+    return "READY: " + ", ".join(ready) + "."

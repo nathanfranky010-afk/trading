@@ -37,6 +37,7 @@ NAV = (
     ("/btrs", "Risk"),
     ("/btps", "Paper"),
     ("/btes", "Dry run"),
+    ("/readiness", "Readiness"),
 )
 
 STYLE = """

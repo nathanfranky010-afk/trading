@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.api.btbs_page import render_btbs
 from app.api.btrs_page import VERDICTS, render_btrs
 from app.api.btes_page import render_btes
+from app.api.readiness import render_readiness
 from app.api.btps_page import render_btps
 from app.api.btbs_read import equity as btbs_equity
 from app.api.btbs_read import list_runs as btbs_runs
@@ -648,6 +649,10 @@ def create_app(
     def btes_page(order: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
         status_code, body = render_btes(session, order_key=order or None)
         return HTMLResponse(body, status_code=status_code)
+
+    @app.get("/readiness", response_class=HTMLResponse)
+    def readiness_page(session: Session = Depends(sessions)) -> HTMLResponse:
+        return HTMLResponse(render_readiness(session))
 
     @app.get("/v1/coverage")
     def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:
