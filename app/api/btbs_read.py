@@ -79,6 +79,18 @@ from app.database.models.btbs import (
     RegimeWalk,
     RegimeComparison,
     RegimeModelLifecycle,
+    ResearchCampaign,
+    ResearchHypothesisRegistry,
+    ResearchWorkflow,
+    ResearchBudget,
+    ResearchExperiment,
+    ResearchStatistic,
+    ResearchPriority,
+    ResearchCandidate,
+    ResearchChampion,
+    ResearchReproduction,
+    ResearchPromotion,
+    ResearchRecovery,
 )
 
 
@@ -391,6 +403,36 @@ def regime(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("comparison", row.state, row.evidence))
     for row in session.scalars(select(RegimeModelLifecycle).order_by(RegimeModelLifecycle.id)):
         rows.append(("lifecycle", row.state, row.evidence))
+    return rows
+
+
+def orchestration(session: Session) -> list[tuple[str, str, str]]:
+    """Stored research orchestration rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(ResearchCampaign).order_by(ResearchCampaign.id)):
+        rows.append(("campaign", row.state, row.evidence))
+    for row in session.scalars(select(ResearchHypothesisRegistry).order_by(ResearchHypothesisRegistry.id)):
+        rows.append(("hypotheses", row.state, row.evidence))
+    for row in session.scalars(select(ResearchWorkflow).order_by(ResearchWorkflow.id)):
+        rows.append(("workflow", row.state, row.evidence))
+    for row in session.scalars(select(ResearchBudget).order_by(ResearchBudget.id)):
+        rows.append(("resources", row.state, row.evidence))
+    for row in session.scalars(select(ResearchExperiment).order_by(ResearchExperiment.id)):
+        rows.append(("experiment", row.state, row.evidence))
+    for row in session.scalars(select(ResearchStatistic).order_by(ResearchStatistic.id)):
+        rows.append(("statistics", row.state, row.evidence))
+    for row in session.scalars(select(ResearchPriority).order_by(ResearchPriority.id)):
+        rows.append(("priority", row.state, row.evidence))
+    for row in session.scalars(select(ResearchCandidate).order_by(ResearchCandidate.id)):
+        rows.append(("candidate", row.state, row.evidence))
+    for row in session.scalars(select(ResearchChampion).order_by(ResearchChampion.id)):
+        rows.append(("comparison", row.state, row.evidence))
+    for row in session.scalars(select(ResearchReproduction).order_by(ResearchReproduction.id)):
+        rows.append(("reproduction", row.state, row.evidence))
+    for row in session.scalars(select(ResearchPromotion).order_by(ResearchPromotion.id)):
+        rows.append(("promotion", row.state, row.evidence))
+    for row in session.scalars(select(ResearchRecovery).order_by(ResearchRecovery.id)):
+        rows.append(("recovery", row.state, row.evidence))
     return rows
 
 

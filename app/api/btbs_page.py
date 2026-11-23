@@ -48,6 +48,7 @@ from app.api.btbs_read import (
     portfolio_intelligence,
     stress,
     regime,
+    orchestration,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -159,6 +160,7 @@ def render_btbs(
     parts.append(_intelligence(session))
     parts.append(_stress(session))
     parts.append(_regime(session))
+    parts.append(_orchestration(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -570,6 +572,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _orchestration(session: Session) -> str:
+    rows = orchestration(session)
+    if not rows:
+        return section("Research orchestration", '<p class="muted">No stored research campaign.</p>')
+    return section(
+        "Research orchestration",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored research rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 

@@ -64,6 +64,6 @@ def test_the_stored_buy_stops_at_the_missing_expiry() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0080_regime_certifications"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0092_research_recoveries"
     finally:
         engine.dispose()

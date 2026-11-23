@@ -1,5 +1,110 @@
 # Progress
 
+## Mission 21 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission21/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- Twenty-seven tests passed and rolled their rows back: thirteen Mission 21 tests, eleven Mission 16 certification tests, and the isolation scan. The Mission 16 decision remains FAIL.
+- `btis_test` is revision `0092_research_recoveries`. The gap is still 5,637 blocks after 9,543,713. Job 109 stays paused at cursor 9,543,714. Production was not migrated.
+
+## Mission 21 — Phase 14 — 2026-11-23
+
+Status: the page notes are `docs/mission21/PAGE.md`. `execution_enabled` stays false. The Research orchestration section is read-only.
+
+- An empty store says “No stored research campaign.” POST `/btbs` stays 405. The research server was restarted so the section loads.
+- `tests/test_mission21_page.py` passed and rolled the rows back. `btis_test` is revision `0092_research_recoveries`. Production was not migrated.
+
+## Mission 21 — Phase 13 — 2026-11-23
+
+Status: the recovery notes are `docs/mission21/RECOVERY.md`. `execution_enabled` stays false. No fault was injected.
+
+- Recovery is `NOT_EVALUATED`. Job 109 stays paused at cursor 9,543,714. No worker was stopped and no checkpoint was deleted.
+- `tests/test_mission21_recovery.py` passed and rolled the row back. `btis_test` is revision `0092_research_recoveries`. Production was not migrated.
+
+## Mission 21 — Phase 12 — 2026-11-23
+
+Status: the promotion notes are `docs/mission21/PROMOTION.md`. `execution_enabled` stays false. No strategy was activated.
+
+- The promotion is `refused`. Governance is absent. The Mission 16 decision stays FAIL. Approving risk decisions stay 0.
+- `tests/test_mission21_promotion.py` passed and rolled the rows back. `btis_test` is revision `0091_research_promotions`. Production was not migrated.
+
+## Mission 21 — Phase 11 — 2026-11-23
+
+Status: the reproduction notes are `docs/mission21/REPRODUCTION.md`. `execution_enabled` stays false. No replay was run.
+
+- The reading is `not_reproduced`. Twelve strategy versions have code hash `0`, so the code hash is unverifiable.
+- `tests/test_mission21_reproduction.py` passed and rolled the row back. `btis_test` is revision `0090_research_reproductions`. Production was not migrated.
+
+## Mission 21 — Phase 10 — 2026-11-23
+
+Status: the comparison notes are `docs/mission21/COMPARISON.md`. `execution_enabled` stays false. No paper account was opened.
+
+- The champion comparison is `not_compared`. Paper accounts are 0. No challenger was promoted.
+- `tests/test_mission21_comparison.py` passed and rolled the row back. `btis_test` is revision `0089_research_champions`. Production was not migrated.
+
+## Mission 21 — Phase 09 — 2026-11-23
+
+Status: the candidate notes are `docs/mission21/CANDIDATES.md`. `execution_enabled` stays false. No confidence was stored.
+
+- The candidate is `ineligible`. Out-of-sample P&L, drawdown, costs, liquidity, turnover, and regime robustness stay empty.
+- `tests/test_mission21_candidate.py` passed and rolled the row back. `btis_test` is revision `0088_research_candidates`. Production was not migrated.
+
+## Mission 21 — Phase 08 — 2026-11-23
+
+Status: the priority notes are `docs/mission21/PRIORITY.md`. `execution_enabled` stays false. No information gain was stored.
+
+- The reading is `not_prioritized`. It does not override the empty validation or the empty budget.
+- `tests/test_mission21_priority.py` passed and rolled the row back. `btis_test` is revision `0087_research_priorities`. Production was not migrated.
+
+## Mission 21 — Phase 07 — 2026-11-23
+
+Status: the statistics notes are `docs/mission21/STATISTICS.md`. `execution_enabled` stays false. No significance was stored.
+
+- The reading is `not_evaluated`. Accepted datasets are 0. The holdout was not searched. `cross_subnet` stays false.
+- `tests/test_mission21_statistics.py` passed and rolled the row back. `btis_test` is revision `0086_research_statistics`. Production was not migrated.
+
+## Mission 21 — Phase 06 — 2026-11-23
+
+Status: the experiment notes are `docs/mission21/EXPERIMENTS.md`. `execution_enabled` stays false. No experiment was run.
+
+- The reading is `not_run`. Trials are 0. Search was not invoked. Run 82 stays −19,248,739 rao and is not copied.
+- `tests/test_mission21_experiment.py` passed and rolled the row back. `btis_test` is revision `0085_research_experiments`. Production was not migrated.
+
+## Mission 21 — Phase 05 — 2026-11-23
+
+Status: the resource notes are `docs/mission21/RESOURCES.md`. `execution_enabled` stays false. No budget was stored.
+
+- The reading is `not_budgeted`. Experiment count, concurrency, memory, storage, and timeout stay empty. A retry returns the same row. Job 109 stays paused at cursor 9,543,714.
+- `tests/test_mission21_budget.py` passed and rolled the row back. `btis_test` is revision `0084_research_budgets`. Production was not migrated.
+
+## Mission 21 — Phase 04 — 2026-11-23
+
+Status: the workflow notes are `docs/mission21/WORKFLOW.md`. `execution_enabled` stays false. No dependency job was inserted.
+
+- The workflow is `not_scheduled`. Dataset construction, search, backtest, and walk-forward were not run. Job 109 stays paused at cursor 9,543,714.
+- `tests/test_mission21_workflow.py` passed and rolled the row back. `btis_test` is revision `0083_research_workflows`. Production was not migrated.
+
+## Mission 21 — Phase 03 — 2026-11-23
+
+Status: the hypothesis notes are `docs/mission21/HYPOTHESES.md`. `execution_enabled` stays false. No hypothesis was bound.
+
+- The registry is `not_registered`. The four template names stay unbound. Approvals are 0, so a duplicate count is not a trading approval.
+- `tests/test_mission21_hypothesis.py` passed and rolled the row back. `btis_test` is revision `0082_research_hypotheses`. Production was not migrated.
+
+## Mission 21 — Phase 02 — 2026-11-23
+
+Status: the campaign notes are `docs/mission21/CAMPAIGN.md`. `execution_enabled` stays false. No campaign was started.
+
+- The campaign is `not_authorized`. The window is rejected with a gap of 5,637 blocks. No compute budget is stored. Job 109 stays paused at cursor 9,543,714.
+- `tests/test_mission21_campaign.py` passed and rolled the rows back. `btis_test` is revision `0081_research_campaigns`. Production was not migrated.
+
+## Mission 21 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission21/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` is revision `0080_regime_certifications`. Research datasets, hypotheses, trials, and folds are 0. There is no research campaign table. The gap is 5,637 blocks. Job 109 stays paused.
+- Phase 02 records one unauthorized campaign. It starts when you approve it.
+
 ## Mission 20 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission20/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

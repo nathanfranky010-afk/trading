@@ -119,7 +119,7 @@ def test_the_stored_buy_is_rejected_and_posts_no_fill() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.portfolio_proposals")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_policies")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0080_regime_certifications"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0092_research_recoveries"
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
     finally:
         engine.dispose()
