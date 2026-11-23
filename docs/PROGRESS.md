@@ -1,5 +1,13 @@
 # Progress
 
+## Goal A — Phase 02 — 2026-11-23
+
+Status: the collector can open while Finney's head spec has no profile. `execution_enabled` stays false. Spec 494 is not decoded.
+
+- `SdkChainReader.connect` reports the head spec and no longer closes the session when that spec is outside `{491, 492, 493}`.
+- `assemble` still refuses a block whose own `LastRuntimeUpgrade` has no profile. The spec 494 assemble test still raises.
+- `tests/test_chain_reader.py` and `tests/test_runtime_transitions.py` passed. No block was stored. Job 109 stays paused.
+
 ## Mission 40 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission40/ACCEPTANCE.md`. `execution_enabled` stays false. Project closure is rejected.

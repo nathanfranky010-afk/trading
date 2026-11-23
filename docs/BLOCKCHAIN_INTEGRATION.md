@@ -84,7 +84,7 @@ Nested decoding walks `call_args` for `Utility.batch`, `Utility.batch_all`, `Uti
 
 Committed data is finalized-only. The checkpoint stores the last hash. The next block must have `parentHash` equal to that hash and a number one higher. Otherwise the gap filler requests each missing height. If the hash at an already stored height differs, the maintenance transaction removes rows above the last matching ancestor and resets analytics cursors that have passed it.
 
-`spec_version()` is the head runtime. The SDK caches it for about a block and follows `state_getRuntimeVersion`. `SdkChainReader.connect` calls `require_supported` on that head spec before it opens the database.
+`spec_version()` is the head runtime. The SDK caches it for about a block and follows `state_getRuntimeVersion`. `SdkChainReader.connect` reports that head spec and stays open when it has no profile. `assemble` reads `System.LastRuntimeUpgrade` at the block and refuses that block when its own spec has no profile.
 
 Each block is labeled with the runtime that executed it. `SdkChainReader.executing_spec(height)` reads `System.LastRuntimeUpgrade` at that height through `client.query`. The value at block N names the runtime that executed N. The block that holds `System.CodeUpdated` is still executed by the old runtime. `assemble` checks that spec and spec name against `app/blockchain/runtimes.py` before any other read for the block. Specs 491, 492, and 493 pass. Any other spec, or a missing value, stops the collector before the block is written, and the checkpoint stays on the last stored block. A rejection also writes one `system_health` sample whose `last_error` names the block and spec.
 

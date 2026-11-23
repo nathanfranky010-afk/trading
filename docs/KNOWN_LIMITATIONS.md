@@ -4,7 +4,7 @@ These are facts from the Phase 01 verification. Later phases must not hide them 
 
 ## Collector runtime labels (found 2026-11-20, fixed 2026-11-21)
 
-- Until 2026-11-21 the collector checked the runtime only at connect and labeled each block with the head spec at collection time. It now labels each block from `System.LastRuntimeUpgrade` at that block, and rejects an unsupported runtime before writing it.
+- Until 2026-11-21 the collector checked the runtime only at connect and labeled each block with the head spec at collection time. It now labels each block from `System.LastRuntimeUpgrade` at that block, and rejects an unsupported runtime before writing it. Connect stays open when the chain head is a later spec, so a historical block on 491, 492, or 493 can still be read. Spec 494 has no profile.
 - Rows stored before the fix keep their labels. In `btis_test`, blocks 9,549,410 to 9,549,412 were executed by spec 492 and are still labeled 493, by decision. The stake and flow formulas of 492 and 493 are the same, so only the formula version name of their derived rows differs. No `runtime_upgrades` row exists for the 492 → 493 boundary in `btis_test`, because those blocks were stored before the table existed.
 
 ## Extrinsic signers (found 2026-11-21)

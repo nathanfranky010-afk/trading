@@ -6,7 +6,6 @@ import asyncio
 from typing import Any, Awaitable, Callable
 
 from app.blockchain.parse import RuntimeLabel, parse_last_runtime_upgrade
-from app.blockchain.spec_gate import require_supported
 from app.config.settings import ChainSettings
 from app.core.errors import ChainUnavailable, RuntimeUnsupported
 
@@ -25,7 +24,7 @@ class SdkChainReader:
         try:
             self._client = await self._context.__aenter__()
             spec = int(await self._guard(self._client.spec_version()))
-            require_supported(spec)
+            # The head spec is reported, not enforced. assemble refuses a block whose own runtime has no profile.
             if not self._settings.allow_fast_blocks and await self._guard(self._client.is_fast_blocks()):
                 raise RuntimeUnsupported("fast-block runtime is disabled")
             return spec
@@ -56,7 +55,7 @@ class SdkChainReader:
                 raise
             if _is_missing_storage(exc):
                 raise RuntimeUnsupported(str(exc)) from exc
-            if _is_transport(exc) or _is_chain_stream_error(exc):
+            if _is_transport(exc) or _is_chain_request_error(exc):
                 raise ChainUnavailable(str(exc)) from exc
             raise
 
@@ -104,7 +103,7 @@ class SdkChainReader:
         except Exception as exc:
             if _is_missing_storage(exc):
                 raise RuntimeUnsupported(str(exc)) from exc
-            if _is_transport(exc):
+            if _is_transport(exc) or _is_chain_request_error(exc):
                 raise ChainUnavailable(str(exc)) from exc
             raise
 
@@ -124,8 +123,8 @@ def _is_missing_storage(exc: BaseException) -> bool:
     return type(exc).__name__ == "StorageFunctionNotFound"
 
 
-def _is_chain_stream_error(exc: BaseException) -> bool:
-    """A public chain-client failure while reading the header stream. The name is matched so this module does not import bittensor."""
+def _is_chain_request_error(exc: BaseException) -> bool:
+    """A public chain-client request failure, including an archive timeout. The name is matched so this module does not import bittensor."""
     return type(exc).__name__ == "ChainError" and type(exc).__module__.startswith("bittensor")
 
 

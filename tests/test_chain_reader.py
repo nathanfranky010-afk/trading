@@ -112,27 +112,58 @@ def test_supported_spec_passes_and_a_new_spec_fails_the_health_check() -> None:
         require_supported(494)
 
 
-def test_connect_passes_configured_endpoints_and_rejects_an_unknown_spec() -> None:
+def test_connect_opens_when_the_head_spec_has_no_profile() -> None:
     seen: dict = {}
+    context = _Context(_Client(spec=494))
 
     def opener(settings: ChainSettings) -> _Context:
         seen["endpoint"] = settings.endpoint
         seen["fallback"] = list(settings.fallback_endpoints)
         seen["archive"] = list(settings.archive_endpoints)
         seen["retry_forever"] = settings.retry_forever
-        return _Context(_Client(spec=494))
+        return context
 
     reader = SdkChainReader(_settings(), opener=opener)
 
     async def run() -> None:
-        with pytest.raises(RuntimeUnsupported):
-            await reader.connect()
+        assert await reader.connect() == 494
+        assert context.exited is False
+        await reader.close()
 
     asyncio.run(run())
+    assert context.exited is True
     assert seen["endpoint"] == "wss://entrypoint-finney.opentensor.ai:443"
     assert seen["fallback"][0].startswith("wss://lite.")
     assert seen["archive"]
     assert seen["retry_forever"] is False
+
+
+def test_an_archive_timeout_is_retried_as_chain_unavailable() -> None:
+    class ChainError(Exception):
+        pass
+
+    ChainError.__module__ = "bittensor.result"
+
+    class TimingOut:
+        async def spec_version(self) -> int:
+            return 493
+
+        async def is_fast_blocks(self) -> bool:
+            return False
+
+        async def runtime(self, method, params, *, block):
+            raise ChainError("Internal error: Request timeout")
+
+    context = _Context(TimingOut())
+
+    async def run() -> None:
+        reader = SdkChainReader(_settings(), opener=lambda _settings: context)
+        assert await reader.connect() == 493
+        with pytest.raises(ChainUnavailable, match="Request timeout"):
+            await reader.runtime("SwapRuntimeApi", "current_alpha_price_all", None, 9_544_050)
+        await reader.close()
+
+    asyncio.run(run())
 
 
 def test_fast_blocks_are_rejected_unless_configured() -> None:
