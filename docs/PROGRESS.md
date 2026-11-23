@@ -1,5 +1,110 @@
 # Progress
 
+## Mission 20 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission20/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- Twenty-seven tests passed and rolled their rows back: thirteen Mission 20 tests, eleven Mission 16 certification tests, and the isolation scan. The Mission 16 decision remains FAIL.
+- `btis_test` is revision `0080_regime_certifications`. The gap is still 5,637 blocks after 9,543,713. Job 109 stays paused at cursor 9,543,714. Production was not migrated.
+
+## Mission 20 — Phase 14 — 2026-11-23
+
+Status: the certification notes are `docs/mission20/CERTIFICATION.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- Certification compatibility is `FAIL`. Governance is absent. No stored requirement state was changed to `PASS`.
+- `tests/test_mission20_certification.py` passed and rolled the rows back. `btis_test` is revision `0080_regime_certifications`. Production was not migrated.
+
+## Mission 20 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission20/PAGE.md`. `execution_enabled` stays false. The Regime section is read-only.
+
+- An empty store says “No stored regime.” POST `/btbs` stays 405. The research server was restarted so the section loads.
+- `tests/test_mission20_page.py` passed and rolled the rows back. `btis_test` is revision `0079_regime_model_lifecycles`. Production was not migrated.
+
+## Mission 20 — Phase 12 — 2026-11-23
+
+Status: the lifecycle notes are `docs/mission20/LIFECYCLE.md`. `execution_enabled` stays false. No model was retrained.
+
+- The model lifecycle is `not_registered`. Stored code hashes are `0`, so the code hash is unverifiable. No replacement was activated.
+- `tests/test_mission20_lifecycle.py` passed and rolled the row back. `btis_test` is revision `0079_regime_model_lifecycles`. Production was not migrated.
+
+## Mission 20 — Phase 11 — 2026-11-23
+
+Status: the comparison notes are `docs/mission20/COMPARISON.md`. `execution_enabled` stays false. No paper account was opened.
+
+- The champion comparison is `not_compared`. Paper accounts are 0. No challenger was promoted.
+- `tests/test_mission20_comparison.py` passed and rolled the row back. `btis_test` is revision `0078_regime_comparisons`. Production was not migrated.
+
+## Mission 20 — Phase 10 — 2026-11-23
+
+Status: the walk-forward notes are `docs/mission20/WALK.md`. `execution_enabled` stays false. The holdout was not searched.
+
+- Walk-forward validation is `not_scored`. Accepted datasets and folds are 0. `cross_subnet` stays false.
+- `tests/test_mission20_walk.py` passed and rolled the row back. `btis_test` is revision `0077_regime_walks`. Production was not migrated.
+
+## Mission 20 — Phase 09 — 2026-11-23
+
+Status: the adaptation notes are `docs/mission20/ADAPTATION.md`. `execution_enabled` stays false. Exposure was not increased.
+
+- Adaptation is `refused`. Governance is absent. `reactivate` raises approval. No strategy was activated.
+- `tests/test_mission20_adaptation.py` passed and rolled the row back. `btis_test` is revision `0076_regime_adaptations`. Production was not migrated.
+
+## Mission 20 — Phase 08 — 2026-11-23
+
+Status: the predictive-risk notes are `docs/mission20/PREDICTIVE.md`. `execution_enabled` stays false. BTRS was not bypassed.
+
+- Predictive risk is `NOT_EVALUATED`. Stored VaR rows are 0. Conditional volatility, liquidity probability, and correlation stress stay empty.
+- `tests/test_mission20_predictive.py` passed and rolled the row back. `btis_test` is revision `0075_regime_predictive_risk`. Production was not migrated.
+
+## Mission 20 — Phase 07 — 2026-11-23
+
+Status: the suitability notes are `docs/mission20/SUITABILITY.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- Suitability is `INSUFFICIENT_DATA`. The empty ledger leaves net P&L, drawdown, and volatility empty.
+- `tests/test_mission20_suitability.py` passed and rolled the row back. `btis_test` is revision `0074_regime_suitability`. Production was not migrated.
+
+## Mission 20 — Phase 06 — 2026-11-23
+
+Status: the forecast notes are `docs/mission20/FORECAST.md`. `execution_enabled` stays false. No horizon was stored.
+
+- The forecast is `NOT_EVALUATED`. The probability stays empty. An in-sample label is not forecast skill.
+- `tests/test_mission20_forecast.py` passed and rolled the row back. `btis_test` is revision `0073_regime_forecasts`. Production was not migrated.
+
+## Mission 20 — Phase 05 — 2026-11-23
+
+Status: the transition notes are `docs/mission20/TRANSITIONS.md`. `execution_enabled` stays false. No hysteresis length was stored.
+
+- Transitions are `not_observed`. Regime rows are 0 and stored change points are 0. The transition probability and the false-alarm count stay empty.
+- `tests/test_mission20_transition.py` passed and rolled the row back. `btis_test` is revision `0072_regime_transitions`. Production was not migrated.
+
+## Mission 20 — Phase 04 — 2026-11-23
+
+Status: the classification notes are `docs/mission20/CLASSIFICATION.md`. `execution_enabled` stays false. Confidence stays empty.
+
+- Classification is `not_applied`. The baseline is `btas-regime-v2`, and regime rows are 0. Clustering and a hidden Markov model stay unspecified.
+- `tests/test_mission20_classification.py` passed and rolled the row back. `btis_test` is revision `0071_regime_classifications`. Production was not migrated.
+
+## Mission 20 — Phase 03 — 2026-11-23
+
+Status: the taxonomy notes are `docs/mission20/TAXONOMY.md`. `execution_enabled` stays false. No label was added.
+
+- The taxonomy is `not_applied`. The five stored regime names stay mutually exclusive. `uncertain` is the insufficient-data state.
+- `tests/test_mission20_taxonomy.py` passed and rolled the row back. `btis_test` is revision `0070_regime_taxonomies`. Production was not migrated.
+
+## Mission 20 — Phase 02 — 2026-11-23
+
+Status: the dataset notes are `docs/mission20/DATASET.md`. `execution_enabled` stays false. No label was filled.
+
+- The window 9,541,914 through 9,555,569 is rejected as `range_not_stored`. The gap is 5,637 blocks. Regime rows are 0. The fingerprint records that rejection. A second call returns the same row.
+- `tests/test_mission20_dataset.py` passed and rolled the rows back. `btis_test` is revision `0069_regime_datasets`. Production was not migrated.
+
+## Mission 20 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission20/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` is revision `0068_stress_promotions`. Regime rows and correlation rows are 0. The closed-bucket count is 317 against a required 289, and the regime pass has no checkpoint. The gap is 5,637 blocks. Job 109 stays paused.
+- Phase 02 records one rejected regime dataset. It starts when you approve it.
+
 ## Mission 19 — Phase 14 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission19/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.

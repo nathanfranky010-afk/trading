@@ -61,6 +61,6 @@ def test_the_paused_archive_job_is_recorded_and_not_restarted() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0068_stress_promotions"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0080_regime_certifications"
     finally:
         engine.dispose()

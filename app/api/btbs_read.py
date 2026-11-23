@@ -68,6 +68,17 @@ from app.database.models.btbs import (
     StressLink,
     StressValidation,
     StressRecovery,
+    RegimeDataset,
+    RegimeTaxonomy,
+    RegimeClassification,
+    RegimeTransition,
+    RegimeForecast,
+    RegimeSuitability,
+    RegimePredictiveRisk,
+    RegimeAdaptation,
+    RegimeWalk,
+    RegimeComparison,
+    RegimeModelLifecycle,
 )
 
 
@@ -352,6 +363,34 @@ def stress(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("validation", row.status, row.evidence))
     for row in session.scalars(select(StressRecovery).order_by(StressRecovery.id)):
         rows.append(("recovery", row.recovery_time, row.evidence))
+    return rows
+
+
+def regime(session: Session) -> list[tuple[str, str, str]]:
+    """Stored regime rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(RegimeDataset).order_by(RegimeDataset.id)):
+        rows.append(("dataset", row.status, row.evidence))
+    for row in session.scalars(select(RegimeTaxonomy).order_by(RegimeTaxonomy.id)):
+        rows.append(("taxonomy", row.status, row.evidence))
+    for row in session.scalars(select(RegimeClassification).order_by(RegimeClassification.id)):
+        rows.append(("classification", row.status, row.evidence))
+    for row in session.scalars(select(RegimeTransition).order_by(RegimeTransition.id)):
+        rows.append(("transitions", row.state, row.evidence))
+    for row in session.scalars(select(RegimeForecast).order_by(RegimeForecast.id)):
+        rows.append(("forecast", row.status, row.evidence))
+    for row in session.scalars(select(RegimeSuitability).order_by(RegimeSuitability.id)):
+        rows.append(("suitability", row.status, row.evidence))
+    for row in session.scalars(select(RegimePredictiveRisk).order_by(RegimePredictiveRisk.id)):
+        rows.append(("predictive risk", row.status, row.evidence))
+    for row in session.scalars(select(RegimeAdaptation).order_by(RegimeAdaptation.id)):
+        rows.append(("adaptation", row.state, row.evidence))
+    for row in session.scalars(select(RegimeWalk).order_by(RegimeWalk.id)):
+        rows.append(("walk-forward", row.state, row.evidence))
+    for row in session.scalars(select(RegimeComparison).order_by(RegimeComparison.id)):
+        rows.append(("comparison", row.state, row.evidence))
+    for row in session.scalars(select(RegimeModelLifecycle).order_by(RegimeModelLifecycle.id)):
+        rows.append(("lifecycle", row.state, row.evidence))
     return rows
 
 

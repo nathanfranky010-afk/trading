@@ -58,6 +58,6 @@ def test_rebalance_creates_no_trade() -> None:
                 transaction.rollback()
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.portfolio_rebalances")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0068_stress_promotions"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0080_regime_certifications"
     finally:
         engine.dispose()

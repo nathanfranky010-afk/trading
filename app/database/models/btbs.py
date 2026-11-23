@@ -1843,3 +1843,373 @@ class StressPromotion(ResearchTables):
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeDataset(ResearchTables):
+    """One rejected regime window. A missing label stays empty."""
+
+    __tablename__ = "regime_datasets"
+    __table_args__ = (
+        CheckConstraint("status = 'rejected'", name="regime_dataset_rejected"),
+        CheckConstraint(
+            "filled_labels = 0 AND filled_returns = 0 AND regime_label IS NULL AND return_rao IS NULL",
+            name="no_filled_regime",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_datasets_version"),
+        nonnegative("from_block"),
+        nonnegative("to_block"),
+        nonnegative("gap_blocks"),
+        nonnegative("filled_labels"),
+        nonnegative("filled_returns"),
+        nonnegative("regime_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    research_dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(Text)
+    from_block: Mapped[int] = mapped_column(BigInteger)
+    to_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    regime_rows: Mapped[int] = mapped_column(BigInteger)
+    filled_labels: Mapped[int] = mapped_column(BigInteger)
+    filled_returns: Mapped[int] = mapped_column(BigInteger)
+    regime_label: Mapped[str | None] = mapped_column(Text)
+    return_rao: Mapped[int | None] = mapped_column(BigInteger)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeTaxonomy(ResearchTables):
+    """One unapplied taxonomy. The stored labels stay the five regime names."""
+
+    __tablename__ = "regime_taxonomies"
+    __table_args__ = (
+        CheckConstraint("status = 'not_applied'", name="taxonomy_not_applied"),
+        CheckConstraint(
+            "labels = 'bullish,bearish,sideways,high_volatility,uncertain'",
+            name="stored_labels_only",
+        ),
+        CheckConstraint("mutually_exclusive = true AND added_labels = 0", name="no_added_label"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_taxonomies_version"),
+        nonnegative("regime_rows"),
+        nonnegative("added_labels"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    labels: Mapped[str] = mapped_column(Text)
+    regime_rows: Mapped[int] = mapped_column(BigInteger)
+    mutually_exclusive: Mapped[bool] = mapped_column(Boolean)
+    added_labels: Mapped[int] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeClassification(ResearchTables):
+    """One unapplied classification. Confidence stays empty."""
+
+    __tablename__ = "regime_classifications"
+    __table_args__ = (
+        CheckConstraint("status = 'not_applied'", name="classification_not_applied"),
+        CheckConstraint(
+            "confidence IS NULL AND clustering_specified = false AND hidden_markov_specified = false",
+            name="confidence_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_classifications_version"),
+        nonnegative("regime_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    baseline: Mapped[str] = mapped_column(Text)
+    regime_rows: Mapped[int] = mapped_column(BigInteger)
+    confidence: Mapped[Decimal | None] = mapped_column(RATIO)
+    clustering_specified: Mapped[bool] = mapped_column(Boolean)
+    hidden_markov_specified: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeTransition(ResearchTables):
+    """One unobserved transition reading. No hysteresis length is stored."""
+
+    __tablename__ = "regime_transitions"
+    __table_args__ = (
+        CheckConstraint("state = 'not_observed'", name="transition_not_observed"),
+        CheckConstraint(
+            "transition_probability IS NULL AND false_alarms IS NULL AND hysteresis IS NULL",
+            name="transition_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_transitions_version"),
+        nonnegative("regime_rows"),
+        nonnegative("change_points"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    regime_rows: Mapped[int] = mapped_column(BigInteger)
+    change_points: Mapped[int] = mapped_column(BigInteger)
+    transition_probability: Mapped[Decimal | None] = mapped_column(RATIO)
+    false_alarms: Mapped[int | None] = mapped_column(BigInteger)
+    hysteresis: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeForecast(ResearchTables):
+    """One unevaluated forecast. An in-sample label is not forecast skill."""
+
+    __tablename__ = "regime_forecasts"
+    __table_args__ = (
+        CheckConstraint("status = 'NOT_EVALUATED'", name="forecast_not_evaluated"),
+        CheckConstraint("horizon IS NULL AND probability IS NULL AND in_sample_is_skill = false", name="forecast_empty"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_forecasts_version"),
+        nonnegative("regime_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    regime_rows: Mapped[int] = mapped_column(BigInteger)
+    horizon: Mapped[str | None] = mapped_column(Text)
+    probability: Mapped[Decimal | None] = mapped_column(RATIO)
+    in_sample_is_skill: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeSuitability(ResearchTables):
+    """One insufficient suitability reading. Run 82 is not a return by regime."""
+
+    __tablename__ = "regime_suitability"
+    __table_args__ = (
+        CheckConstraint("status = 'INSUFFICIENT_DATA'", name="suitability_insufficient"),
+        CheckConstraint(
+            "net_pnl_rao IS NULL AND drawdown_rao IS NULL AND volatility IS NULL AND copied_run_id IS NULL",
+            name="suitability_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_suitability_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("journal_entries"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    journal_entries: Mapped[int] = mapped_column(BigInteger)
+    net_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    drawdown_rao: Mapped[int | None] = mapped_column(BigInteger)
+    volatility: Mapped[Decimal | None] = mapped_column(RATIO)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimePredictiveRisk(ResearchTables):
+    """One unevaluated predictive-risk reading. BTRS is not bypassed."""
+
+    __tablename__ = "regime_predictive_risk"
+    __table_args__ = (
+        CheckConstraint("status = 'NOT_EVALUATED'", name="predictive_not_evaluated"),
+        CheckConstraint(
+            "conditional_volatility IS NULL AND liquidity_probability IS NULL AND correlation_stress IS NULL AND btrs_bypass = false",
+            name="predictive_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_predictive_risk_version"),
+        nonnegative("stored_var_rows"),
+        nonnegative("correlation_rows"),
+        nonnegative("approving_decisions"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    stored_var_rows: Mapped[int] = mapped_column(BigInteger)
+    correlation_rows: Mapped[int] = mapped_column(BigInteger)
+    approving_decisions: Mapped[int] = mapped_column(BigInteger)
+    conditional_volatility: Mapped[Decimal | None] = mapped_column(RATIO)
+    liquidity_probability: Mapped[Decimal | None] = mapped_column(RATIO)
+    correlation_stress: Mapped[Decimal | None] = mapped_column(RATIO)
+    btrs_bypass: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeAdaptation(ResearchTables):
+    """One refused adaptation. Exposure is not increased."""
+
+    __tablename__ = "regime_adaptations"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="adaptation_refused"),
+        CheckConstraint("activated = false AND exposure_increased = false AND exposure_rao IS NULL", name="exposure_not_increased"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_adaptations_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    activated: Mapped[bool] = mapped_column(Boolean)
+    exposure_increased: Mapped[bool] = mapped_column(Boolean)
+    exposure_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeWalk(ResearchTables):
+    """One unscored walk-forward reading. The holdout is not searched."""
+
+    __tablename__ = "regime_walks"
+    __table_args__ = (
+        CheckConstraint("state = 'not_scored'", name="walk_not_scored"),
+        CheckConstraint("test_pnl_rao IS NULL AND cross_subnet = false AND holdout_searched = false", name="holdout_untouched"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_walks_version"),
+        nonnegative("accepted_datasets"),
+        nonnegative("folds"),
+        nonnegative("test_pnl_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    accepted_datasets: Mapped[int] = mapped_column(BigInteger)
+    folds: Mapped[int] = mapped_column(BigInteger)
+    test_pnl_rows: Mapped[int] = mapped_column(BigInteger)
+    test_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    cross_subnet: Mapped[bool] = mapped_column(Boolean)
+    holdout_searched: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeComparison(ResearchTables):
+    """One uncompared champion reading. No account is opened."""
+
+    __tablename__ = "regime_comparisons"
+    __table_args__ = (
+        CheckConstraint("state = 'not_compared'", name="comparison_not_compared"),
+        CheckConstraint(
+            "challenger_promoted = false AND paper_account_id IS NULL AND posted_rao IS NULL",
+            name="no_challenger",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_comparisons_version"),
+        nonnegative("paper_accounts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    challenger_promoted: Mapped[bool] = mapped_column(Boolean)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    posted_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeModelLifecycle(ResearchTables):
+    """One unregistered model lifecycle. No replacement is activated."""
+
+    __tablename__ = "regime_model_lifecycles"
+    __table_args__ = (
+        CheckConstraint("state = 'not_registered'", name="lifecycle_not_registered"),
+        CheckConstraint("code_hash_status IN ('unverifiable', 'stored')", name="code_hash_known"),
+        CheckConstraint("retrained = false AND replacement_activated = false", name="no_replacement"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_model_lifecycles_version"),
+        nonnegative("version_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    version_rows: Mapped[int] = mapped_column(BigInteger)
+    code_hash_status: Mapped[str] = mapped_column(Text)
+    retrained: Mapped[bool] = mapped_column(Boolean)
+    replacement_activated: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class RegimeCertification(ResearchTables):
+    """One failed certification reading. Live execution stays unauthorized."""
+
+    __tablename__ = "regime_certifications"
+    __table_args__ = (
+        CheckConstraint("state = 'FAIL'", name="regime_certification_fail"),
+        CheckConstraint("governance_present = false", name="governance_absent"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_regime_certifications_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    decision_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_results.id", ondelete="RESTRICT"))
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
