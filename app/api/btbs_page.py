@@ -42,6 +42,8 @@ from app.api.btbs_read import (
     monitoring_lifecycles,
     monitoring_quality,
     open_incidents,
+    certification_requirements,
+    certification_results,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -148,6 +150,7 @@ def render_btbs(
     parts.append(_experiment(session))
     parts.append(_portfolio(session))
     parts.append(_monitor(session))
+    parts.append(_certification(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -485,6 +488,25 @@ def _monitor(session: Session) -> str:
         else '<p class="muted">No open incident.</p>',
     ]
     return section("Monitor", "".join(parts), "Stored monitoring rows. A missing return stays empty. This page does not change exposure.")
+
+
+def _certification(session: Session) -> str:
+    requirements = {row.id: row for row in certification_requirements(session)}
+    results = certification_results(session)
+    if not results:
+        return section("Certification", '<p class="muted">No stored certification.</p>')
+    return section(
+        "Certification",
+        table(
+            ["Requirement", "State", "Evidence"],
+            [
+                [text(requirements[row.requirement_id].code), text(row.state), text(row.evidence)]
+                for row in results
+                if row.requirement_id in requirements
+            ],
+        ),
+        "Stored certification rows. A missing measurement stays empty. This page does not open an account.",
+    )
 
 
 def _folds(session: Session, run_id: int) -> str:

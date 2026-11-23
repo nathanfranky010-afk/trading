@@ -1,5 +1,89 @@
 # Progress
 
+## Mission 16 — Phase 12 — 2026-11-23
+
+Status: complete. The decision notes are `docs/mission16/DECISION.md`. `execution_enabled` stays false. Controlled paper trading is `FAIL`.
+
+- A missing critical row fails the decision. The stored blockers are chain continuity, runtime compatibility, the signal trace, the governance gate, recovery, freshness, and the unopened paper experiment. Live execution is not authorized.
+- Fourteen Mission 16 tests passed and rolled the rows back. The schema head stays `0037_certification_requirements`. The chain gap remains 5,637 blocks. Production was not migrated.
+
+## Mission 16 — Phase 11 — 2026-11-23
+
+Status: the page notes are `docs/mission16/PAGE.md`. The page does not write a row. `execution_enabled` stays false.
+
+- `/btbs` says `No stored certification.` while the certification tables are empty. A stored unevaluated row does not show `PASS`. A stored fee check shows `PASS`. POST on the page is refused.
+- `tests/test_mission16_page.py` passed and rolled the rows back. Unsigned `/btbs` returns to sign-in. Production was not migrated.
+
+## Mission 16 — Phase 10 — 2026-11-23
+
+Status: the experiment notes are `docs/mission16/EXPERIMENT.md`. `execution_enabled` stays false. No paper account was opened.
+
+- The paper observation is `not_opened`. The reading is `FAIL`: 0 accounts, 0 approved reviews, and a gap of 5,637 blocks.
+- `tests/test_mission16_experiment.py` passed and rolled the row back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 09 — 2026-11-23
+
+Status: the latency notes are `docs/mission16/LATENCY.md`. `execution_enabled` stays false. No throughput target was stored.
+
+- Ingestion, analytics, signal, risk, and paper latency are `NOT_EVALUATED`. The evidence is `not measured`.
+- `tests/test_mission16_latency.py` passed and rolled the rows back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 08 — 2026-11-23
+
+Status: the security notes are `docs/mission16/SECURITY.md`. `execution_enabled` stays false. No account was opened.
+
+- Signing isolation is `PASS`. The Mission 10 scan is clear. The governance gate is `FAIL`: `open_account` does not read an approval, and `reactivate` raises `approval`.
+- `tests/test_mission16_security.py` and `tests/test_mission10_isolation.py` passed. The rows were rolled back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 07 — 2026-11-23
+
+Status: the freshness notes are `docs/mission16/FRESHNESS.md`. `execution_enabled` stays false. No checkpoint was moved.
+
+- Freshness is `FAIL`. Analytics lag is 2,904 blocks, and BTAS is `BLOCKED`. Recovery time stays `NOT_EVALUATED`. One checkpoint warning opens, and a second call adds none.
+- `tests/test_mission16_freshness.py` passed and rolled the incident back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 06 — 2026-11-23
+
+Status: the recovery notes are `docs/mission16/RECOVERY.md`. `execution_enabled` stays false. Job 109 was not restarted.
+
+- Recovery is `CONDITIONAL`. Job 109 stays paused at cursor 9,543,714 on the archive historical budget. An order restart stays `NOT_EVALUATED`. Seven rollback tests passed. No schema was dropped.
+- `tests/test_service_recovery.py` was left out because its range replay deletes stored blocks and commits a backfill job. Production was not migrated.
+
+## Mission 16 — Phase 05 — 2026-11-23
+
+Status: the trace notes are `docs/mission16/TRACE.md`. `execution_enabled` stays false. No paper account was opened.
+
+- The stored buy at block 9,555,569 is rejected with `missing_expiry`. The signal trace is `FAIL`. The governance gate is `FAIL` because `btbs.governance_versions` is absent.
+- `tests/test_mission16_trace.py` passed and rolled the risk decision back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 04 — 2026-11-23
+
+Status: the mathematics notes are `docs/mission16/MATH.md`. `execution_enabled` stays false. The empty ledger is not a trading result.
+
+- Six stored quotes match `size_rao * fee_rate // 65535`. The fee reading is `PASS`. The empty journal leaves net P&L, drawdown, Sharpe, and fees empty, and that reading is `PASS`. Run 82 is not copied.
+- `tests/test_mission16_math.py` passed and rolled the rows back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 03 — 2026-11-23
+
+Status: the chain notes are `docs/mission16/CHAIN.md`. `execution_enabled` stays false. No block was written.
+
+- Continuity is `FAIL` for the gap after block 9,543,713. Job 109 stays paused at cursor 9,543,714. Runtime compatibility is `FAIL`: no upgrade row reaches spec 493, and blocks 9,549,410–9,549,412 stay labeled 493.
+- `tests/test_mission16_chain.py` passed and rolled the reading back. The schema head stays `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 02 — 2026-11-23
+
+Status: the registry notes are `docs/mission16/REGISTRY.md`. `execution_enabled` stays false. No requirement is stored as a pass.
+
+- Sixteen requirements are stored as `NOT_EVALUATED`. Eleven are critical. Five latency readings are noncritical. A second call returns the same rows.
+- `tests/test_mission16_registry.py` passed and rolled the rows back. `btis_test` is revision `0037_certification_requirements`. Production was not migrated.
+
+## Mission 16 — Phase 01 — 2026-11-23
+
+Status: the audit is `docs/mission16/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` has 10,923 blocks and one gap of 5,637 blocks. Job 109 is paused at cursor 9,543,714. Analytics remain at 9,555,569. Research approvals, paper accounts, risk decisions, and dry-run orders are empty. Mission 15 has no implementation.
+- The isolation scan passed. The proposed certification stores that gap and the missing approval as failures. It does not invent a pass. Production was not migrated.
+
 ## Mission 15 — Phase 01 — 2026-11-22
 
 Status: the audit is `docs/mission15/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.

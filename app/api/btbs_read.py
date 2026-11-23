@@ -38,6 +38,8 @@ from app.database.models.btbs import (
     MonitoringEvaluation,
     MonitoringLifecycle,
     MonitoringQuality,
+    CertificationRequirement,
+    CertificationResult,
 )
 
 
@@ -241,6 +243,14 @@ def open_incidents(session: Session) -> list[OperationalIncident]:
             select(OperationalIncident).where(OperationalIncident.state.in_(("open", "acknowledged"))).order_by(OperationalIncident.id)
         ).all()
     )
+
+
+def certification_requirements(session: Session) -> list[CertificationRequirement]:
+    return list(session.scalars(select(CertificationRequirement).order_by(CertificationRequirement.id)).all())
+
+
+def certification_results(session: Session) -> list[CertificationResult]:
+    return list(session.scalars(select(CertificationResult).order_by(CertificationResult.id)).all())
 
 
 def trials(session: Session, run_id: int) -> list[BacktestOptimizationTrial]:

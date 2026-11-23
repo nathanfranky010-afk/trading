@@ -877,3 +877,45 @@ class MonitoringLifecycle(ResearchTables):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class CertificationRequirement(ResearchTables):
+    """One versioned certification requirement. A missing test is not a pass."""
+
+    __tablename__ = "certification_requirements"
+    __table_args__ = (
+        CheckConstraint("critical IN (true, false)", name="critical_known"),
+        UniqueConstraint("code", name="uq_certification_requirements_code"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    code: Mapped[str] = mapped_column(Text)
+    critical: Mapped[bool] = mapped_column(Boolean)
+    owner: Mapped[str] = mapped_column(Text)
+    test_id: Mapped[str] = mapped_column(Text)
+    depends_on: Mapped[str | None] = mapped_column(Text)
+
+
+class CertificationResult(ResearchTables):
+    """One immutable certification reading. The registry does not store a pass."""
+
+    __tablename__ = "certification_results"
+    __table_args__ = (
+        CheckConstraint("state IN ('PASS', 'CONDITIONAL', 'FAIL', 'NOT_EVALUATED')", name="state_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("requirement_id", "rule_version", name="uq_certification_results_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    requirement_id: Mapped[int] = mapped_column(ForeignKey("btbs.certification_requirements.id", ondelete="RESTRICT"))
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    environment: Mapped[str] = mapped_column(Text)
+    invalidation: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
