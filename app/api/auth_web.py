@@ -250,7 +250,7 @@ def _login_document(target: str, message: str = "", username: str = "") -> str:
     notice = state_block(401, "unauthenticated", message) if message else ""
     form = (
         f"{notice}"
-        '<form class="filters" method="post" action="/login" autocomplete="on">'
+        '<form class="auth" method="post" action="/login" autocomplete="on">'
         f'<input type="hidden" name="next" value="{html.escape(target)}">'
         f'<label>Username <input name="username" autocomplete="username" required value="{html.escape(username)}"></label>'
         '<label>Password <input name="password" type="password" autocomplete="current-password" required></label>'

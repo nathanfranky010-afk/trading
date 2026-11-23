@@ -12,7 +12,7 @@ from app.database.models.btrs import RiskDecision
 from app.database.models.btes import ExecutionOrder
 from app.database.models.btps import PaperAccount
 from app.api.btss_read import checkpoint as strategy_checkpoint
-from app.api.layout import number, page, when
+from app.api.layout import number, page, section, when
 from app.database.models import CollectionCheckpoint
 
 
@@ -27,40 +27,55 @@ def render_home(session: Session) -> str:
         collected = "Data not yet collected."
     else:
         collected = f"Collected through block {number(ingestion.last_block)}, {when(ingestion.updated_at)}."
-    cards = [
-        ("/dashboard", "Analytics", f"{collected} {len(analytics)} analytics datasets have a checkpoint."),
+    groups = (
         (
-            "/btss",
-            "Signals",
-            "No strategy checkpoint yet." if strategy is None else f"Strategy watermark block {number(strategy.watermark_block)}.",
-        ),
-        ("/btbs", "Simulations", "Stored backtest runs are available." if runs else "No stored runs."),
-        (
-            "/btrs",
-            "Risk",
-            "Stored risk decisions are available."
-            if session.scalars(select(RiskDecision.id).limit(1)).first() is not None
-            else "No stored decisions.",
-        ),
-        (
-            "/btps",
-            "Paper",
-            "A simulated paper account is stored."
-            if session.scalars(select(PaperAccount.id).limit(1)).first() is not None
-            else "No paper account.",
+            "Markets",
+            (
+                ("/dashboard", "Analytics", f"{collected} {len(analytics)} analytics datasets have a checkpoint."),
+                (
+                    "/btss",
+                    "Signals",
+                    "No strategy checkpoint yet."
+                    if strategy is None
+                    else f"Strategy watermark block {number(strategy.watermark_block)}.",
+                ),
+            ),
         ),
         (
-            "/btes",
-            "Dry run",
-            "A dry-run order is stored."
-            if session.scalars(select(ExecutionOrder.order_key).limit(1)).first() is not None
-            else             "No dry-run order.",
+            "Research",
+            (
+                ("/btbs", "Simulations", "Stored backtest runs are available." if runs else "No stored runs."),
+                (
+                    "/btrs",
+                    "Risk",
+                    "Stored risk decisions are available."
+                    if session.scalars(select(RiskDecision.id).limit(1)).first() is not None
+                    else "No stored decisions.",
+                ),
+                (
+                    "/btps",
+                    "Paper",
+                    "A simulated paper account is stored."
+                    if session.scalars(select(PaperAccount.id).limit(1)).first() is not None
+                    else "No paper account.",
+                ),
+                (
+                    "/btes",
+                    "Dry run",
+                    "A dry-run order is stored."
+                    if session.scalars(select(ExecutionOrder.order_key).limit(1)).first() is not None
+                    else "No dry-run order.",
+                ),
+            ),
         ),
-        ("/readiness", "Readiness", _readiness(session)),
-    ]
-    body = '<div class="cards">' + "".join(
-        f'<a href="{href}"><b>{title}</b><p>{detail}</p></a>' for href, title, detail in cards
-    ) + "</div>"
+        ("Operations", (("/readiness", "Readiness", _readiness(session)),)),
+    )
+    body = "".join(
+        section(label, '<div class="cards">' + "".join(
+            f'<a href="{href}"><b>{title}</b><p>{detail}</p></a>' for href, title, detail in cards
+        ) + "</div>")
+        for label, cards in groups
+    )
     return page("Research", body, active="/")
 
 

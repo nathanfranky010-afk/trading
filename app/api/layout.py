@@ -29,87 +29,133 @@ STATE_LABELS = {
     "completed_no_trades": "Completed with no fills",
 }
 
-NAV = (
-    ("/", "Home"),
-    ("/dashboard", "Analytics"),
-    ("/btss", "Signals"),
-    ("/btbs", "Simulations"),
-    ("/btrs", "Risk"),
-    ("/btps", "Paper"),
-    ("/btes", "Dry run"),
-    ("/readiness", "Readiness"),
+NAV_GROUPS = (
+    ("Overview", (("/", "Home"), ("/readiness", "Readiness"))),
+    ("Markets", (("/dashboard", "Analytics"), ("/btss", "Signals"))),
+    ("Research", (("/btbs", "Simulations"), ("/btrs", "Risk"), ("/btps", "Paper"), ("/btes", "Dry run"))),
 )
 
 STYLE = """
-:root{--fg:#1d2433;--muted:#6b7385;--line:#e3e6ec;--bg:#f6f7f9;--card:#fff;--accent:#2457c5;
---ok:#1f7a4d;--warn:#9a6700;--bad:#b42318;--info:#4b5563}
+:root{
+  --fg:#172033;--muted:#5d6880;--line:#e4e8f0;--bg:#f3f5f8;--card:#fff;--accent:#1d4ed8;
+  --accent-soft:#e8efff;--ink:#10141c;--ink-muted:#b7c0d0;--ok:#157347;--warn:#9a6700;--bad:#b42318;--info:#4b5568;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.04);
+  --radius:14px
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:.4rem 1rem;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
-header .brand{font-weight:700}
-header nav a{color:var(--muted);text-decoration:none;margin-right:.65rem;padding:.15rem 0;font-size:13px}
-header nav a.active{color:var(--fg);border-bottom:2px solid var(--accent)}
-header .label{margin-left:auto;color:var(--muted);font-size:12px}
-header .label+.label{margin-left:1rem}
-header .label a{color:var(--accent)}
-main{width:100%;padding:1rem 1.25rem 2.5rem}
-h1{font-size:20px;margin:0 0 1rem}
-h2{font-size:15px;margin:0 0 .6rem}
-h3{font-size:13px;margin:1rem 0 .4rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
-section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem 1.1rem;margin-bottom:1rem}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",ui-sans-serif,system-ui,-apple-system,sans-serif}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.skip{position:absolute;left:-999px;top:0}
+.skip:focus{left:1rem;top:1rem;z-index:5;background:#fff;padding:.4rem .7rem;border-radius:8px}
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;overflow:auto;background:var(--ink);color:#e8edf5;padding:1.15rem .85rem 1.3rem;display:flex;flex-direction:column;gap:1.25rem}
+.brand{display:flex;gap:.7rem;align-items:center;color:inherit;text-decoration:none;padding:0 .35rem}
+.mark{width:2.1rem;height:2.1rem;border-radius:10px;display:grid;place-items:center;background:#1d4ed8;color:#fff;font-weight:700;letter-spacing:-.04em}
+.brand strong{display:block;font-size:15px;letter-spacing:-.02em}
+.brand small{display:block;color:var(--ink-muted);font-size:12px}
+nav{display:flex;flex-direction:column;gap:.85rem}
+.nav-label{margin:0 0 .3rem;padding:0 .65rem;color:#8b97ab;font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+nav a{display:block;color:#d5dce8;text-decoration:none;border-radius:10px;padding:.42rem .65rem;font-size:14px}
+nav a:hover{background:rgba(255,255,255,.06);color:#fff}
+nav a.active{background:#1d4ed8;color:#fff}
+.aside-foot{margin-top:auto;color:var(--ink-muted);font-size:12px;line-height:1.4;padding:.2rem .4rem}
+.workspace{min-width:0}
+.topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;padding:1.35rem 1.75rem 0}
+.topbar h1{margin:0;font-size:1.7rem;line-height:1.15;letter-spacing:-.035em}
+.account{color:var(--muted);font-size:13px;white-space:nowrap}
+.account a{color:var(--accent);text-decoration:none;font-weight:600}
+main{padding:1.1rem 1.75rem 3rem}
+h2{font-size:1rem;margin:0 0 .7rem;letter-spacing:-.02em}
+h3{font-size:12px;margin:1rem 0 .45rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:1.05rem 1.15rem 1.15rem;margin-bottom:1rem}
+section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(> p.muted){display:flex;align-items:baseline;gap:.8rem;padding:.65rem 1rem;margin-bottom:.4rem;box-shadow:none}
+section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(> p.muted) h2{margin:0;font-size:.95rem}
+section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(> p.muted) p{margin:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:1rem}
 .grid section{margin-bottom:0}
-form.filters{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.75rem 1rem;margin-bottom:1rem}
-form.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:.2rem}
-select,input{font:inherit;padding:.3rem .45rem;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--fg)}
+form.filters{display:flex;flex-wrap:wrap;gap:.85rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:.9rem 1rem;margin-bottom:1rem}
+form.filters label,form.auth label{display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--muted);gap:.3rem}
+select,input{font:inherit;padding:.48rem .6rem;border:1px solid #d5dbe6;border-radius:10px;background:#fff;color:var(--fg)}
 select[name=lifecycle_id]{min-width:16rem}
-.chart{width:100%;height:auto;display:block;margin:0 0 .6rem;background:#fbfcfe;border:1px solid var(--line);border-radius:6px}
-button{font:inherit;padding:.35rem .9rem;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
+form.auth{display:grid;gap:.85rem;width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:1.25rem}
+form.auth button{width:100%}
+.workspace:has(form.auth) .topbar{justify-content:center}
+.workspace:has(form.auth) .topbar h1{width:min(420px,100%)}
+.workspace:has(form.auth) main{display:flex;flex-direction:column;align-items:center;padding-top:6vh}
+.workspace:has(form.auth) .note{width:min(420px,100%)}
+.chart{width:100%;height:auto;display:block;margin:0 0 .7rem;background:#fbfcfe;border:1px solid var(--line);border-radius:12px}
+button{font:inherit;font-weight:650;padding:.5rem 1rem;border:0;border-radius:10px;background:var(--accent);color:#fff;cursor:pointer}
+button:hover{background:#1e40af}
+td form{margin:0}
+td button{background:#fff;color:var(--accent);border:1px solid var(--line);padding:.28rem .6rem}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th{text-align:left;font-weight:600;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);padding:.35rem .5rem;white-space:nowrap}
-td{border-bottom:1px solid var(--line);padding:.35rem .5rem;vertical-align:top}
+th{text-align:left;font-weight:650;font-size:12px;color:var(--muted);letter-spacing:.02em;border-bottom:1px solid var(--line);padding:.55rem .6rem;white-space:nowrap;position:sticky;top:0;background:#fbfcfe}
+td{border-bottom:1px solid var(--line);padding:.55rem .6rem;vertical-align:top}
 td.num,th.num{text-align:right;white-space:nowrap}
 tr:last-child td{border-bottom:0}
-.scroll{max-height:420px;overflow:auto}
+tbody tr:hover td{background:#f7f9fc}
+.scroll{max-height:28rem;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.scroll table{margin:0}
 .muted{color:var(--muted)}
 time,.badge{white-space:nowrap}
-.note{color:var(--muted);font-size:12px;margin:.2rem 0 .6rem}
-.badge{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:12px;font-weight:600;background:#eef1f6;color:var(--info)}
-.badge.ok{background:#e6f4ec;color:var(--ok)}
+.note{color:var(--muted);font-size:13px;margin:.15rem 0 .75rem}
+.badge{display:inline-block;padding:.08rem .5rem;border-radius:999px;font-size:12px;font-weight:650;background:#eef1f6;color:var(--info)}
+.badge.ok{background:#e5f6ec;color:var(--ok)}
 .badge.warn{background:#fdf3d7;color:var(--warn)}
 .badge.bad{background:#fde8e6;color:var(--bad)}
-.state{border-left:3px solid var(--info);background:#f8f9fb;padding:.5rem .75rem;border-radius:4px}
-.state.warn{border-color:var(--warn)}
-.state.bad{border-color:var(--bad)}
+.state{border:1px solid var(--line);border-left:4px solid var(--info);background:#f8fafc;padding:.75rem .9rem;border-radius:12px}
+.state.warn{border-left-color:var(--warn);background:#fffaf0}
+.state.bad{border-left-color:var(--bad);background:#fff6f5}
 .state strong{display:block}
 .state code{font-size:12px;color:var(--muted)}
-.state p{margin:.2rem 0 0}
-.summary{display:flex;flex-wrap:wrap;gap:1.5rem;align-items:center}
-.summary .stat b{display:block;font-size:18px}
+.state p{margin:.25rem 0 0}
+.summary{display:flex;flex-wrap:wrap;gap:1.25rem;align-items:center}
+.summary .stat b{display:block;font-size:1.25rem;letter-spacing:-.03em}
 .summary .stat>span{font-size:12px;color:var(--muted)}
-details summary{cursor:pointer;color:var(--accent);margin-top:.6rem}
+details summary{cursor:pointer;color:var(--accent);margin-top:.7rem;font-weight:650}
 ul.plain{list-style:none;padding:0;margin:0}
-ul.plain li{padding:.35rem 0;border-bottom:1px solid var(--line)}
+ul.plain li{padding:.5rem 0;border-bottom:1px solid var(--line)}
 ul.plain li:last-child{border-bottom:0}
-.chips a{display:inline-block;margin:0 .4rem .4rem 0;padding:.15rem .6rem;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--fg);background:#fff}
-.chips a.active{border-color:var(--accent);color:var(--accent)}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem}
-.cards a{display:block;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem;text-decoration:none;color:var(--fg)}
-.cards a:hover{border-color:var(--accent)}
-.cards p{margin:.3rem 0 0;color:var(--muted)}
+.chips a{display:inline-block;margin:0 .45rem .45rem 0;padding:.28rem .7rem;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--fg);background:#fff}
+.chips a.active,.chips a:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.85rem}
+.cards a{display:flex;flex-direction:column;gap:.35rem;min-height:7.5rem;background:#fbfcfe;border:1px solid var(--line);border-radius:12px;padding:1rem 1.05rem;text-decoration:none;color:var(--fg)}
+.cards a:hover{border-color:#b9c9f5;background:#fff;box-shadow:var(--shadow)}
+.cards b{font-size:1.02rem;letter-spacing:-.02em}
+.cards p{margin:0;color:var(--muted);font-size:13px}
+@media(max-width:960px){
+  .shell{grid-template-columns:1fr}
+  aside{position:sticky;top:0;height:auto;z-index:4;padding:.75rem}
+  .brand small,.aside-foot,.nav-label{display:none}
+  nav{flex-direction:row;flex-wrap:nowrap;gap:.75rem;overflow-x:auto}
+  nav>div{display:flex;gap:.35rem}
+  nav a{display:inline-block;white-space:nowrap}
+  .topbar,main{padding-left:1rem;padding-right:1rem}
+  .topbar{align-items:flex-start;flex-direction:column}
+}
 """
 
 
 def page(title: str, body: str, *, active: str, refresh: int | None = None) -> str:
     principal = CURRENT.get()
     signed_in = principal is not None and principal.via != "disabled"
-    nav = NAV + ((("/admin", "Admin"),) if signed_in and principal.is_admin else ())
+    groups = list(NAV_GROUPS)
+    if signed_in and principal.is_admin:
+        groups.append(("Admin", (("/admin", "Admin"),)))
     links = "".join(
-        f'<a href="{href}"{_cls("active", href == active)}>{html.escape(name)}</a>' for href, name in nav
+        '<div><p class="nav-label">'
+        + html.escape(label)
+        + "</p>"
+        + "".join(
+            f'<a href="{href}"{_cls("active", href == active)}>{html.escape(name)}</a>' for href, name in items
+        )
+        + "</div>"
+        for label, items in groups
     )
     account = (
-        f'<span class="label">{html.escape(principal.username)} · {html.escape(principal.role)} · '
-        '<a href="/logout">Sign out</a></span>'
+        f'<div class="account">{html.escape(principal.username)} · {html.escape(principal.role)} · '
+        '<a href="/logout">Sign out</a></div>'
         if signed_in
         else ""
     )
@@ -119,9 +165,13 @@ def page(title: str, body: str, *, active: str, refresh: int | None = None) -> s
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"{refresh_tag}"
         f"<title>{html.escape(title)}</title><style>{STYLE}</style></head><body>"
-        f'<header><span class="brand">Bittensor research</span><nav>{links}</nav>'
-        f'<span class="label">{html.escape(RESEARCH_LABEL)}</span>{account}</header>'
-        f"<main><h1>{html.escape(title)}</h1>{body}</main></body></html>"
+        '<a class="skip" href="#content">Skip to content</a><div class="shell"><aside>'
+        '<a class="brand" href="/"><span class="mark">BT</span><span><strong>BTIS</strong>'
+        "<small>Research console</small></span></a>"
+        f"<nav>{links}</nav>"
+        f'<p class="aside-foot">{html.escape(RESEARCH_LABEL)}</p></aside><div class="workspace">'
+        f'<header class="topbar"><h1>{html.escape(title)}</h1>{account}</header>'
+        f'<main id="content">{body}</main></div></div></body></html>'
     )
 
 
