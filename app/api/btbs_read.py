@@ -48,6 +48,16 @@ from app.database.models.btbs import (
     PromotionRequest,
     OperationalRollback,
     ReliabilityReading,
+    PortfolioDataset,
+    PortfolioCovariance,
+    CapitalEfficiency,
+    PortfolioOptimization,
+    PortfolioLiquidity,
+    PortfolioRiskBudget,
+    PortfolioRebalance,
+    PortfolioStress,
+    PortfolioValidation,
+    PortfolioExperiment,
 )
 
 
@@ -280,6 +290,32 @@ def operations(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("rollback", row.state, row.evidence))
     for row in session.scalars(select(ReliabilityReading).order_by(ReliabilityReading.id)):
         rows.append(("reliability", row.recovery_time, row.evidence))
+    return rows
+
+
+def portfolio_intelligence(session: Session) -> list[tuple[str, str, str]]:
+    """Stored portfolio-intelligence rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(PortfolioDataset).order_by(PortfolioDataset.id)):
+        rows.append(("dataset", row.status, row.evidence))
+    for row in session.scalars(select(PortfolioCovariance).order_by(PortfolioCovariance.id)):
+        rows.append(("covariance", row.status, row.evidence))
+    for row in session.scalars(select(CapitalEfficiency).order_by(CapitalEfficiency.id)):
+        rows.append(("efficiency", row.status, row.evidence))
+    for row in session.scalars(select(PortfolioOptimization).order_by(PortfolioOptimization.method)):
+        rows.append((row.method, row.status, row.evidence))
+    for row in session.scalars(select(PortfolioLiquidity).order_by(PortfolioLiquidity.id)):
+        rows.append(("liquidity", row.status, row.evidence))
+    for row in session.scalars(select(PortfolioRiskBudget).order_by(PortfolioRiskBudget.id)):
+        rows.append(("risk budget", row.state, row.evidence))
+    for row in session.scalars(select(PortfolioRebalance).order_by(PortfolioRebalance.id)):
+        rows.append(("rebalance", row.state, row.evidence))
+    for row in session.scalars(select(PortfolioStress).order_by(PortfolioStress.id)):
+        rows.append(("stress", row.state, row.evidence))
+    for row in session.scalars(select(PortfolioValidation).order_by(PortfolioValidation.id)):
+        rows.append(("validation", row.state, row.evidence))
+    for row in session.scalars(select(PortfolioExperiment).order_by(PortfolioExperiment.id)):
+        rows.append(("experiment", row.state, row.evidence))
     return rows
 
 

@@ -84,6 +84,6 @@ def test_an_empty_experiment_stores_no_performance() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.experiment_attributions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0046_operational_reports"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0057_portfolio_policy_requests"
     finally:
         engine.dispose()

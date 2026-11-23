@@ -1,5 +1,103 @@
 # Progress
 
+## Mission 18 — Phase 14 — 2026-11-23
+
+Status: acceptance is `docs/mission18/ACCEPTANCE.md`. Mission 18 is complete. `execution_enabled` stays false.
+
+- Twenty-six tests passed and rolled back: the Mission 18 records, the Mission 16 certification tests, and the isolation scan. Head is `0057_portfolio_policy_requests`. Portfolio rows, certification rows, paper accounts, and dry-run orders are 0.
+- The chain gap is still 5,637 blocks after 9,543,713. Job 109 is paused at cursor 9,543,714. The Mission 13 page test still rejects that window. Schema tests that expect revision `0005` were not run. Production was not migrated.
+
+## Mission 18 — Phase 13 — 2026-11-23
+
+Status: the policy notes are `docs/mission18/POLICY.md`. `execution_enabled` stays false. No policy was activated.
+
+- The request is `refused`. `btbs.governance_versions` is absent. Reactivation still raises `approval`. The twelve strategies stay `RESEARCH`.
+- `tests/test_mission18_policy.py` passed and rolled the row back. `btis_test` is revision `0057_portfolio_policy_requests`. Production was not migrated.
+
+## Mission 18 — Phase 12 — 2026-11-23
+
+Status: the page notes are `docs/mission18/PAGE.md`. `execution_enabled` stays false. POST `/btbs` stays 405.
+
+- An empty Portfolio intelligence section says `No stored portfolio intelligence.` A stored section shows the rejected dataset, the unavailable covariance and methods, the insufficient efficiency reading, the unapplied liquidity, the refused budget, the unavailable rebalance, the unobserved stress, the unscored validation, and the unopened experiment.
+- `tests/test_mission18_page.py` passed and rolled the rows back. The research server was restarted. Unsigned `GET /btbs` returns 303 to sign-in. Production was not migrated.
+
+## Mission 18 — Phase 11 — 2026-11-23
+
+Status: the experiment notes are `docs/mission18/EXPERIMENT.md`. `execution_enabled` stays false. No account was opened.
+
+- The paper portfolio is `not_opened`. Paper accounts and journal entries are 0. Cash stays empty.
+- `tests/test_mission18_experiment.py` passed and rolled the row back. `btis_test` is revision `0056_portfolio_experiments`. Production was not migrated.
+
+## Mission 18 — Phase 10 — 2026-11-23
+
+Status: the validation notes are `docs/mission18/VALIDATION.md`. `execution_enabled` stays false. The holdout was not searched.
+
+- Validation is `not_scored`. Folds and test P&L rows are 0. `cross_subnet` stays false.
+- `tests/test_mission18_validation.py` passed and rolled the row back. `btis_test` is revision `0055_portfolio_validations`. Production was not migrated.
+
+## Mission 18 — Phase 09 — 2026-11-23
+
+Status: the stress notes are `docs/mission18/STRESS.md`. `execution_enabled` stays false. No decline was invented.
+
+- Stress is `not_observed`. Historical and synthetic scenario counts are 0. No synthetic path is labeled as a chain event.
+- `tests/test_mission18_stress.py` passed and rolled the row back. `btis_test` is revision `0054_portfolio_stress`. Production was not migrated.
+
+## Mission 18 — Phase 08 — 2026-11-23
+
+Status: the rebalance notes are `docs/mission18/REBALANCE.md`. `execution_enabled` stays false. No trade was created.
+
+- Rebalance is `unavailable`. Prior weights and paper accounts are 0. Turnover stays empty.
+- `tests/test_mission18_rebalance.py` passed and rolled the row back. `btis_test` is revision `0053_portfolio_rebalances`. Production was not migrated.
+
+## Mission 18 — Phase 07 — 2026-11-23
+
+Status: the risk notes are `docs/mission18/RISK.md`. `execution_enabled` stays false. No approving decision was written.
+
+- The risk budget is `refused`. No policy has both `r` and `d`. Approving risk decisions stay 0.
+- `tests/test_mission18_risk.py` passed and rolled the row back. `btis_test` is revision `0052_portfolio_risk_budgets`. Production was not migrated.
+
+## Mission 18 — Phase 06 — 2026-11-23
+
+Status: the liquidity notes are `docs/mission18/LIQUIDITY.md`. `execution_enabled` stays false. A stored impact of 0 was not used as a measurement.
+
+- Liquidity is `not_applied`. Six quote fees match the fee identity. Five stored impacts are 0 and one is empty. Capacity stays empty.
+- `tests/test_mission18_liquidity.py` passed and rolled the row back. `btis_test` is revision `0051_portfolio_liquidity`. Production was not migrated.
+
+## Mission 18 — Phase 05 — 2026-11-23
+
+Status: the optimization notes are `docs/mission18/OPTIMIZATION.md`. `execution_enabled` stays false. No solver was called.
+
+- Six allocation methods are `unavailable`. Portfolio books are 0. The holdout is not scored. Risk aversion stays empty.
+- `tests/test_mission18_optimization.py` passed and rolled the rows back. `btis_test` is revision `0050_portfolio_optimizations`. Production was not migrated.
+
+## Mission 18 — Phase 04 — 2026-11-23
+
+Status: the efficiency notes are `docs/mission18/EFFICIENCY.md`. `execution_enabled` stays false. Run 82 was not copied.
+
+- Capital efficiency is `INSUFFICIENT_DATA`. Paper accounts are 0. Utilization, unallocated capital, turnover, and drawdown contribution stay empty.
+- `tests/test_mission18_efficiency.py` passed and rolled the row back. `btis_test` is revision `0049_capital_efficiency`. Production was not migrated.
+
+## Mission 18 — Phase 03 — 2026-11-23
+
+Status: the covariance notes are `docs/mission18/COVARIANCE.md`. `execution_enabled` stays false. No shrinkage estimate was stored.
+
+- Covariance is `unavailable`. Correlation rows are 0. The closed-bucket count is 317 against a requirement of 289. The condition number stays empty.
+- `tests/test_mission18_covariance.py` passed and rolled the row back. `btis_test` is revision `0048_portfolio_covariances`. Production was not migrated.
+
+## Mission 18 — Phase 02 — 2026-11-23
+
+Status: the dataset notes are `docs/mission18/DATASET.md`. `execution_enabled` stays false. No return was filled.
+
+- The window 9,541,914 through 9,555,569 is rejected as `range_not_stored`. The gap is 5,637 blocks. The fingerprint records that rejection. A second call returns the same row.
+- `tests/test_mission18_dataset.py` passed and rolled the rows back. `btis_test` is revision `0047_portfolio_datasets`. Production was not migrated.
+
+## Mission 18 — Phase 01 — 2026-11-23
+
+Status: the audit is `docs/mission18/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` has 10,923 blocks, one gap of 5,637 blocks, 247 five-minute buckets, and no correlation, portfolio, paper, or risk row. Covariance, the other allocation methods, and liquidity sizing are already constrained to unavailable.
+- The proposed phases record that refusal. They do not fill a return, choose `λ`, open an account, or activate a policy. Production was not migrated.
+
 ## Mission 17 — Phase 12 — 2026-11-23
 
 Status: acceptance is `docs/mission17/ACCEPTANCE.md`. Mission 17 is complete. `execution_enabled` stays false.

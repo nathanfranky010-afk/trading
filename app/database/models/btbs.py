@@ -1185,3 +1185,331 @@ class OperationalReport(ResearchTables):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioDataset(ResearchTables):
+    """One rejected portfolio window. A missing return stays empty."""
+
+    __tablename__ = "portfolio_datasets"
+    __table_args__ = (
+        CheckConstraint("status = 'rejected'", name="dataset_rejected"),
+        CheckConstraint("filled_returns = 0 AND return_rao IS NULL", name="no_filled_return"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_datasets_version"),
+        nonnegative("from_block"),
+        nonnegative("to_block"),
+        nonnegative("gap_blocks"),
+        nonnegative("filled_returns"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    research_dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(Text)
+    from_block: Mapped[int] = mapped_column(BigInteger)
+    to_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    filled_returns: Mapped[int] = mapped_column(BigInteger)
+    return_rao: Mapped[int | None] = mapped_column(BigInteger)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioCovariance(ResearchTables):
+    """One unavailable covariance reading. No shrinkage estimate is stored."""
+
+    __tablename__ = "portfolio_covariances"
+    __table_args__ = (
+        CheckConstraint("status = 'unavailable'", name="covariance_unavailable"),
+        CheckConstraint("shrinkage IS NULL AND condition_number IS NULL", name="no_invented_estimator"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_covariances_version"),
+        nonnegative("correlation_rows"),
+        nonnegative("required_buckets"),
+        nonnegative("stored_buckets"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    correlation_rows: Mapped[int] = mapped_column(BigInteger)
+    required_buckets: Mapped[int] = mapped_column(BigInteger)
+    stored_buckets: Mapped[int] = mapped_column(BigInteger)
+    shrinkage: Mapped[str | None] = mapped_column(Text)
+    condition_number: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class CapitalEfficiency(ResearchTables):
+    """One insufficient capital reading. A stored simulation loss is not a contribution."""
+
+    __tablename__ = "capital_efficiency"
+    __table_args__ = (
+        CheckConstraint("status = 'INSUFFICIENT_DATA'", name="efficiency_insufficient"),
+        CheckConstraint(
+            "utilization IS NULL AND unallocated_rao IS NULL AND turnover IS NULL AND drawdown_contribution_rao IS NULL",
+            name="efficiency_empty",
+        ),
+        CheckConstraint("copied_run_id IS NULL", name="no_copied_run"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_capital_efficiency_version"),
+        nonnegative("paper_accounts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    utilization: Mapped[Decimal | None] = mapped_column(RATIO)
+    unallocated_rao: Mapped[int | None] = mapped_column(BigInteger)
+    turnover: Mapped[Decimal | None] = mapped_column(RATIO)
+    drawdown_contribution_rao: Mapped[int | None] = mapped_column(BigInteger)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioOptimization(ResearchTables):
+    """One unavailable allocation method. No solver weight is stored."""
+
+    __tablename__ = "portfolio_optimizations"
+    __table_args__ = (
+        CheckConstraint(
+            "method IN ('equal_weight', 'risk_budget', 'volatility_adjusted', 'mean_variance', 'robust_covariance', 'liquidity_constrained')",
+            name="method_known",
+        ),
+        CheckConstraint("status = 'unavailable'", name="optimization_unavailable"),
+        CheckConstraint("holdout_scored = false AND risk_aversion IS NULL", name="holdout_unscored"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", "method", name="uq_portfolio_optimizations_method"),
+        nonnegative("portfolio_books"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    method: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    portfolio_books: Mapped[int] = mapped_column(BigInteger)
+    holdout_scored: Mapped[bool] = mapped_column(Boolean)
+    risk_aversion: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioLiquidity(ResearchTables):
+    """One unapplied liquidity reading. A stored impact of zero is not a measurement."""
+
+    __tablename__ = "portfolio_liquidity"
+    __table_args__ = (
+        CheckConstraint("status = 'not_applied'", name="liquidity_not_applied"),
+        CheckConstraint("capacity_rao IS NULL AND impact_measured = false", name="impact_not_measured"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_liquidity_version"),
+        nonnegative("quotes_checked"),
+        nonnegative("quotes_matched"),
+        nonnegative("quotes_unevaluated"),
+        nonnegative("zero_impacts"),
+        nonnegative("null_impacts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    quotes_checked: Mapped[int] = mapped_column(BigInteger)
+    quotes_matched: Mapped[int] = mapped_column(BigInteger)
+    quotes_unevaluated: Mapped[int] = mapped_column(BigInteger)
+    zero_impacts: Mapped[int] = mapped_column(BigInteger)
+    null_impacts: Mapped[int] = mapped_column(BigInteger)
+    capacity_rao: Mapped[int | None] = mapped_column(BigInteger)
+    impact_measured: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioRiskBudget(ResearchTables):
+    """One refused risk budget. No approving decision is written."""
+
+    __tablename__ = "portfolio_risk_budgets"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="budget_refused"),
+        CheckConstraint("risk_budget IS NULL AND stop_distance IS NULL", name="budget_unset"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_risk_budgets_version"),
+        nonnegative("configured_policies"),
+        nonnegative("approving_decisions"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    configured_policies: Mapped[int] = mapped_column(BigInteger)
+    approving_decisions: Mapped[int] = mapped_column(BigInteger)
+    risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
+    stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioRebalance(ResearchTables):
+    """One unavailable rebalance. No trade is created."""
+
+    __tablename__ = "portfolio_rebalances"
+    __table_args__ = (
+        CheckConstraint("state = 'unavailable'", name="rebalance_unavailable"),
+        CheckConstraint("turnover IS NULL AND trade_count = 0", name="no_trade"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_rebalances_version"),
+        nonnegative("prior_weights"),
+        nonnegative("paper_accounts"),
+        nonnegative("trade_count"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    prior_weights: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    trade_count: Mapped[int] = mapped_column(BigInteger)
+    turnover: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioStress(ResearchTables):
+    """One unobserved stress reading. A synthetic path is not a chain event."""
+
+    __tablename__ = "portfolio_stress"
+    __table_args__ = (
+        CheckConstraint("state = 'not_observed'", name="stress_not_observed"),
+        CheckConstraint("observed_decline_rao IS NULL AND synthetic_as_chain = false", name="no_invented_scenario"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_stress_version"),
+        nonnegative("historical_scenarios"),
+        nonnegative("synthetic_scenarios"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    historical_scenarios: Mapped[int] = mapped_column(BigInteger)
+    synthetic_scenarios: Mapped[int] = mapped_column(BigInteger)
+    observed_decline_rao: Mapped[int | None] = mapped_column(BigInteger)
+    synthetic_as_chain: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioValidation(ResearchTables):
+    """One unscored validation. The holdout is not searched."""
+
+    __tablename__ = "portfolio_validations"
+    __table_args__ = (
+        CheckConstraint("state = 'not_scored'", name="validation_not_scored"),
+        CheckConstraint("cross_subnet = false AND holdout_searched = false", name="holdout_not_searched"),
+        CheckConstraint("test_pnl_rao IS NULL", name="no_test_pnl"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_validations_version"),
+        nonnegative("folds"),
+        nonnegative("test_pnl_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    folds: Mapped[int] = mapped_column(BigInteger)
+    test_pnl_rows: Mapped[int] = mapped_column(BigInteger)
+    test_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    cross_subnet: Mapped[bool] = mapped_column(Boolean)
+    holdout_searched: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioExperiment(ResearchTables):
+    """One unopened paper portfolio. No account is created."""
+
+    __tablename__ = "portfolio_experiments"
+    __table_args__ = (
+        CheckConstraint("state = 'not_opened'", name="experiment_not_opened"),
+        CheckConstraint("cash_rao IS NULL AND paper_account_id IS NULL", name="no_balance"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_experiments_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("journal_entries"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    journal_entries: Mapped[int] = mapped_column(BigInteger)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    cash_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class PortfolioPolicyRequest(ResearchTables):
+    """One refused allocation-policy promotion. No policy is activated."""
+
+    __tablename__ = "portfolio_policy_requests"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="policy_refused"),
+        CheckConstraint("activated = false", name="policy_not_activated"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_portfolio_policy_requests_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    activated: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
