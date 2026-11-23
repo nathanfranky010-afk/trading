@@ -64,6 +64,7 @@ from app.api.btbs_read import (
     allocation_monitoring,
     research_lifecycle,
     integration,
+    service_reliability,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -191,6 +192,7 @@ def render_btbs(
     parts.append(_allocation_monitoring(session))
     parts.append(_research_lifecycle(session))
     parts.append(_integration(session))
+    parts.append(_service_reliability(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -602,6 +604,20 @@ def _regime(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored regime rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _service_reliability(session: Session) -> str:
+    rows = service_reliability(session)
+    if not rows:
+        return section("Operational reliability", '<p class="muted">No stored operational reliability.</p>')
+    return section(
+        "Operational reliability",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored operational-reliability rows. A missing objective stays empty. This page does not certify operations.",
     )
 
 

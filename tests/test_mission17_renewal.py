@@ -61,6 +61,6 @@ def test_renewal_stays_a_failure() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_renewals")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
     finally:
         engine.dispose()

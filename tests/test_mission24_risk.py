@@ -55,6 +55,6 @@ def test_the_risk_review_stays_unevaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.agent_risk_reviews")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.subnet_correlations")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
     finally:
         engine.dispose()

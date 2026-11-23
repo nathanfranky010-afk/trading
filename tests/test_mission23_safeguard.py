@@ -57,6 +57,6 @@ def test_safeguards_stay_sealed() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_safeguards")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_datasets")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.backtest_optimization_trials")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
     finally:
         engine.dispose()

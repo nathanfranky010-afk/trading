@@ -73,6 +73,6 @@ def test_the_page_shows_stored_integration_and_writes_nothing() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.integration_contracts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.integration_certifications")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.operational_incidents")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0282_integration_assurance"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0295_reliability_assurance"
     finally:
         engine.dispose()

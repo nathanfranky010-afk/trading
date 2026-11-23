@@ -1,5 +1,116 @@
 # Progress
 
+## Mission 37 — Phase 15 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission37/ACCEPTANCE.md`. The assurance notes are `docs/mission37/ASSURANCE.md`. `execution_enabled` stays false. Operations are not certified.
+
+- Assurance is `not_authorized`. Certified stays false. This reading does not authorize live trading.
+- 28 tests passed and rolled back. Reliability rows, paper accounts, backups, and incidents are 0. No strategy is `VALIDATED`.
+- `btis_test` is revision `0295_reliability_assurance`. The heartbeat constants stay unapproved. Job 109 stays paused. The stored gap is 5,301 blocks after 9,544,049. No worker was started.
+- The recorder is `app/backtesting/service_reliability.py`. The health check was not called.
+- Mission 38 is not started.
+
+## Mission 37 — Phase 14 — 2026-11-23
+
+Status: the stress notes are `docs/mission37/STRESS.md`. `execution_enabled` stays false. A clear scan is not a chaos test.
+
+- Chaos testing is `not_run`. No outage was injected.
+- `tests/test_mission37_stress.py` passed and rolled the row back. `btis_test` reached revision `0294_reliability_stress`.
+
+## Mission 37 — Phase 13 — 2026-11-23
+
+Status: the page notes are `docs/mission37/PAGE.md`. `execution_enabled` stays false.
+
+- `/btbs` has a read-only Operational reliability section. An empty section says `No stored operational reliability.` POST `/btbs` stays 405.
+- The research server was restarted so the section can load. Unsigned `/btbs` returns to sign-in.
+- `tests/test_mission37_page.py` passed and rolled the rows back.
+
+## Mission 37 — Phase 12 — 2026-11-23
+
+Status: the certification notes are `docs/mission37/CERTIFICATION.md`. `execution_enabled` stays false. This reading does not certify operations.
+
+- Reliability certification is `not_authorized`. Reviewer count is 0. Certified stays false.
+- `tests/test_mission37_certification.py` passed and rolled the row back. `btis_test` reached revision `0293_reliability_certs`.
+
+## Mission 37 — Phase 11 — 2026-11-23
+
+Status: the release notes are `docs/mission37/RELEASE.md`. `execution_enabled` stays false. No unit was installed.
+
+- Release reliability is `not_authorized`. Installed units stay 0. Governance stays absent.
+- `tests/test_mission37_release.py` passed and rolled the row back. `btis_test` reached revision `0292_reliability_releases`.
+
+## Mission 37 — Phase 10 — 2026-11-23
+
+Status: the runbook notes are `docs/mission37/RUNBOOKS.md`. `execution_enabled` stays false. Existing documents are not an approval.
+
+- Runbooks are `not_authorized`. Approved runbooks stay 0.
+- `tests/test_mission37_runbooks.py` passed and rolled the row back. `btis_test` reached revision `0291_reliability_runbooks`.
+
+## Mission 37 — Phase 09 — 2026-11-23
+
+Status: the incident notes are `docs/mission37/INCIDENTS.md`. `execution_enabled` stays false. Missing telemetry is not healthy.
+
+- Incidents are `unknown`. Operational incidents stay 0. The health check was not called.
+- `tests/test_mission37_incidents.py` passed and rolled the row back. `btis_test` reached revision `0290_reliability_incidents`.
+
+## Mission 37 — Phase 08 — 2026-11-23
+
+Status: the recovery notes are `docs/mission37/RECOVERY.md`. `execution_enabled` stays false. No restore was run.
+
+- Recovery objectives are `NOT_EVALUATED`. RPO and RTO stay empty. Backups stay 0.
+- `tests/test_mission37_recovery.py` passed and rolled the row back. `btis_test` reached revision `0289_reliability_recovery`.
+
+## Mission 37 — Phase 07 — 2026-11-23
+
+Status: the endurance notes are `docs/mission37/ENDURANCE.md`. `execution_enabled` stays false. No soak was run.
+
+- Endurance is `not_run`. Duration stays empty.
+- `tests/test_mission37_endurance.py` passed and rolled the row back. `btis_test` reached revision `0288_reliability_endurance`.
+
+## Mission 37 — Phase 06 — 2026-11-23
+
+Status: the capacity notes are `docs/mission37/CAPACITY.md`. `execution_enabled` stays false. No percentile was stored.
+
+- Capacity is `NOT_EVALUATED`. Statement statistics stay absent. I/O timing stays off.
+- `tests/test_mission37_capacity.py` passed and rolled the row back. `btis_test` reached revision `0287_reliability_capacity`.
+
+## Mission 37 — Phase 05 — 2026-11-23
+
+Status: the continuity notes are `docs/mission37/CONTINUITY.md`. `execution_enabled` stays false. No action was authorized.
+
+- Paper continuity is `INSUFFICIENT_DATA`. Paper accounts and risk decisions stay 0.
+- `tests/test_mission37_continuity.py` passed and rolled the row back. `btis_test` reached revision `0286_reliability_continuity`.
+
+## Mission 37 — Phase 04 — 2026-11-23
+
+Status: the worker notes are `docs/mission37/WORKERS.md`. `execution_enabled` stays false. No worker was started.
+
+- Worker reliability is `NOT_EVALUATED`. Installed units and running workers stay 0.
+- `tests/test_mission37_workers.py` passed and rolled the row back. `btis_test` reached revision `0285_reliability_workers`.
+
+## Mission 37 — Phase 03 — 2026-11-23
+
+Status: the ingestion notes are `docs/mission37/INGESTION.md`. `execution_enabled` stays false. The hole stays visible.
+
+- Ingestion reliability is `FAIL`. Job 109 stays paused. The live sample stays stale.
+- `tests/test_mission37_ingestion.py` passed and rolled the row back. `btis_test` reached revision `0284_reliability_ingestion`.
+
+## Mission 37 — Phase 02 — 2026-11-23
+
+Status: the contract notes are `docs/mission37/CONTRACT.md`. `execution_enabled` stays false. No service objective was approved.
+
+- The reliability contract is `uncontracted`. Owner, objective, and error budget stay empty.
+- `tests/test_mission37_contract.py` passed and rolled the row back. `btis_test` reached revision `0283_reliability_contracts`.
+
+## Mission 37 — Phase 01 — 2026-11-23
+
+Status: the readiness audit is `docs/mission37/READINESS_AUDIT.md`. `execution_enabled` stays false. No application code was changed. No worker was started and no soak test was run.
+
+- The heartbeat, stall, and lag-alert constants are not an approved service objective. The newest live sample is 2026-11-22 02:17:41 America/New_York. The measured gap is 5,301 blocks after 9,544,049. Job 109 stays paused.
+- Installed units and supervised workers are 0. Features, paper accounts, risk decisions, backups, and incidents stay 0. Archive mode, data checksums, and I/O timing stay off.
+- The proposed recorder is `app/backtesting/service_reliability.py`, revisions `0283_reliability_contracts` through `0295_reliability_assurance`. Implementation waits for approval.
+- Mission 38 is not started.
+
 ## Mission 36 — Phase 15 — 2026-11-23
 
 Status: COMPLETE. The acceptance notes are `docs/mission36/ACCEPTANCE.md`. The assurance notes are `docs/mission36/ASSURANCE.md`. `execution_enabled` stays false. Operations are not certified.

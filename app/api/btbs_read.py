@@ -257,6 +257,17 @@ from app.database.models.btbs import (
     IntegrationRecovery,
     IntegrationRelease,
     IntegrationReplay,
+    ReliabilityCapacity,
+    ReliabilityCertification,
+    ReliabilityContinuity,
+    ReliabilityContract,
+    ReliabilityEndurance,
+    ReliabilityIncident,
+    ReliabilityIngestion,
+    ReliabilityRecovery,
+    ReliabilityRelease,
+    ReliabilityRunbook,
+    ReliabilityWorker,
 )
 
 
@@ -1020,6 +1031,34 @@ def integration(session: Session) -> list[tuple[str, str, str]]:
     for row in session.scalars(select(IntegrationRelease).order_by(IntegrationRelease.id)):
         rows.append(("release", row.state, row.evidence))
     for row in session.scalars(select(IntegrationCertification).order_by(IntegrationCertification.id)):
+        rows.append(("certification", row.state, row.evidence))
+    return rows
+
+
+def service_reliability(session: Session) -> list[tuple[str, str, str]]:
+    """Stored operational-reliability rows through the certification reading."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(ReliabilityContract).order_by(ReliabilityContract.id)):
+        rows.append(("contract", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityIngestion).order_by(ReliabilityIngestion.id)):
+        rows.append(("ingestion", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityWorker).order_by(ReliabilityWorker.id)):
+        rows.append(("workers", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityContinuity).order_by(ReliabilityContinuity.id)):
+        rows.append(("continuity", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityCapacity).order_by(ReliabilityCapacity.id)):
+        rows.append(("capacity", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityEndurance).order_by(ReliabilityEndurance.id)):
+        rows.append(("endurance", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityRecovery).order_by(ReliabilityRecovery.id)):
+        rows.append(("recovery", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityIncident).order_by(ReliabilityIncident.id)):
+        rows.append(("incidents", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityRunbook).order_by(ReliabilityRunbook.id)):
+        rows.append(("runbooks", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityRelease).order_by(ReliabilityRelease.id)):
+        rows.append(("release", row.state, row.evidence))
+    for row in session.scalars(select(ReliabilityCertification).order_by(ReliabilityCertification.id)):
         rows.append(("certification", row.state, row.evidence))
     return rows
 
