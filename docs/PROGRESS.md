@@ -1,5 +1,103 @@
 # Progress
 
+## Mission 19 — Phase 14 — 2026-11-23
+
+Status: COMPLETE. The acceptance notes are `docs/mission19/ACCEPTANCE.md`. `execution_enabled` stays false. Live execution is not authorized.
+
+- Twenty-six tests passed and rolled their rows back: twelve Mission 19 tests, eleven Mission 16 certification tests, and the isolation scan. The Mission 16 decision remains FAIL.
+- `btis_test` is revision `0068_stress_promotions`. The gap is still 5,637 blocks after 9,543,713. Job 109 stays paused at cursor 9,543,714. Production was not migrated.
+
+## Mission 19 — Phase 13 — 2026-11-23
+
+Status: the promotion notes are `docs/mission19/PROMOTION.md`. `execution_enabled` stays false. No strategy was activated.
+
+- Risk-model promotion is `refused`. Governance is absent. A lower estimated loss is not a reason to activate. `reactivate` raises approval.
+- `tests/test_mission19_promotion.py` passed and rolled the row back. `btis_test` is revision `0068_stress_promotions`. Production was not migrated.
+
+## Mission 19 — Phase 12 — 2026-11-23
+
+Status: the page notes are `docs/mission19/PAGE.md`. `execution_enabled` stays false. The Stress section is read-only.
+
+- An empty store says “No stored stress.” POST `/btbs` stays 405. The research server was restarted so the section loads.
+- `tests/test_mission19_page.py` passed and rolled the rows back. `btis_test` is revision `0067_stress_recoveries`. Production was not migrated.
+
+## Mission 19 — Phase 11 — 2026-11-23
+
+Status: the recovery notes are `docs/mission19/RECOVERY.md`. `execution_enabled` stays false. Job 109 was not restarted.
+
+- Recovery time is `NOT_EVALUATED`. Job 109 stays paused at cursor 9,543,714. No checkpoint was deleted.
+- `tests/test_mission19_recovery.py` passed and rolled the row back. `btis_test` is revision `0067_stress_recoveries`. Production was not migrated.
+
+## Mission 19 — Phase 10 — 2026-11-23
+
+Status: the validation notes are `docs/mission19/VALIDATION.md`. `execution_enabled` stays false. No coverage was stored.
+
+- Model validation is `not_validated`. Stored VaR rows are 0. An implementation was not compared with itself.
+- `tests/test_mission19_validation.py` passed and rolled the row back. `btis_test` is revision `0066_stress_validations`. Production was not migrated.
+
+## Mission 19 — Phase 09 — 2026-11-23
+
+Status: the link notes are `docs/mission19/LINK.md`. `execution_enabled` stays false. No paper account was opened.
+
+- The BTRS and BTPS link is `refused`. r and d are unset. No approving decision was written.
+- `tests/test_mission19_link.py` passed and rolled the row back. `btis_test` is revision `0065_stress_links`. Production was not migrated.
+
+## Mission 19 — Phase 08 — 2026-11-23
+
+Status: the protection notes are `docs/mission19/PROTECTION.md`. `execution_enabled` stays false. Exposure was not increased.
+
+- Protection is `not_transitioned`. No WATCH or SUSPENDED row was written. `reactivate` raises approval.
+- `tests/test_mission19_protection.py` passed and rolled the row back. `btis_test` is revision `0064_protection_readings`. Production was not migrated.
+
+## Mission 19 — Phase 07 — 2026-11-23
+
+Status: the drawdown notes are `docs/mission19/DRAWDOWN.md`. `execution_enabled` stays false. No high-water mark was stored.
+
+- Drawdown is `INSUFFICIENT_DATA`. The empty ledger leaves net P&L, drawdown, and volatility empty. Run 82 is not a portfolio drawdown.
+- `tests/test_mission19_drawdown.py` passed and rolled the row back. `btis_test` is revision `0063_stress_drawdowns`. Production was not migrated.
+
+## Mission 19 — Phase 06 — 2026-11-23
+
+Status: the contagion notes are `docs/mission19/CONTAGION.md`. `execution_enabled` stays false. No tail dependence was stored.
+
+- Contagion is `unavailable`. Correlation rows are 0. A correlation is not stored as a cause.
+- `tests/test_mission19_contagion.py` passed and rolled the row back. `btis_test` is revision `0062_contagion_readings`. Production was not migrated.
+
+## Mission 19 — Phase 05 — 2026-11-23
+
+Status: the liquidity notes are `docs/mission19/LIQUIDITY.md`. `execution_enabled` stays false. Capacity stays empty.
+
+- The liquidity-crisis reading is `not_applied`. The fee identity matches on 6 quotes. A stored impact of 0 is not an exit cost.
+- `tests/test_mission19_liquidity.py` passed and rolled the row back. `btis_test` is revision `0061_liquidity_crisis`. Production was not migrated.
+
+## Mission 19 — Phase 04 — 2026-11-23
+
+Status: the scenario notes are `docs/mission19/SCENARIOS.md`. `execution_enabled` stays false. No decline was invented.
+
+- Scenarios are `not_observed`. Historical and hypothetical counts are 0. No hypothetical path is labeled as a chain event.
+- `tests/test_mission19_scenarios.py` passed and rolled the row back. `btis_test` is revision `0060_stress_scenarios`. Production was not migrated.
+
+## Mission 19 — Phase 03 — 2026-11-23
+
+Status: the tail-risk notes are `docs/mission19/TAIL.md`. `execution_enabled` stays false. No confidence level was chosen.
+
+- VaR and Expected Shortfall are `NOT_EVALUATED`. The loss sample has 0 observations. Both estimates stay empty. VaR is not stored as a maximum loss.
+- `tests/test_mission19_tail.py` passed and rolled the row back. `btis_test` is revision `0059_tail_risk_estimates`. Production was not migrated.
+
+## Mission 19 — Phase 02 — 2026-11-23
+
+Status: the dataset notes are `docs/mission19/DATASET.md`. `execution_enabled` stays false. No return was filled.
+
+- The window 9,541,914 through 9,555,569 is rejected as `range_not_stored`. The gap is 5,637 blocks. The fingerprint records that rejection. A second call returns the same row.
+- `tests/test_mission19_dataset.py` passed and rolled the rows back. `btis_test` is revision `0058_stress_datasets`. Production was not migrated.
+
+## Mission 19 — Phase 01 — 2026-11-23
+
+Status: the audit is `docs/mission19/READINESS_AUDIT.md`. No implementation file was changed. `execution_enabled` stays false.
+
+- `btis_test` has 10,923 blocks, one gap of 5,637 blocks, no portfolio, no paper journal, and no stress row. VaR and Expected Shortfall have no loss sample. Governance versions are absent.
+- The proposed phases record that refusal. They do not invent a confidence level, a scenario loss, or a protective transition. Production was not migrated.
+
 ## Mission 18 — Phase 14 — 2026-11-23
 
 Status: acceptance is `docs/mission18/ACCEPTANCE.md`. Mission 18 is complete. `execution_enabled` stays false.

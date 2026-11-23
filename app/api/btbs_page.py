@@ -46,6 +46,7 @@ from app.api.btbs_read import (
     certification_results,
     operations,
     portfolio_intelligence,
+    stress,
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
@@ -155,6 +156,7 @@ def render_btbs(
     parts.append(_certification(session))
     parts.append(_operations(session))
     parts.append(_intelligence(session))
+    parts.append(_stress(session))
     code = 200
     if compare:
         parts.append(_comparison(session, compare))
@@ -538,6 +540,20 @@ def _intelligence(session: Session) -> str:
             [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
         ),
         "Stored portfolio rows. A missing measurement stays empty. This page does not open an account.",
+    )
+
+
+def _stress(session: Session) -> str:
+    rows = stress(session)
+    if not rows:
+        return section("Stress", '<p class="muted">No stored stress.</p>')
+    return section(
+        "Stress",
+        table(
+            ["Record", "State", "Evidence"],
+            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
+        ),
+        "Stored stress rows. A missing measurement stays empty. This page does not open an account.",
     )
 
 

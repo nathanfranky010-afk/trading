@@ -58,6 +58,16 @@ from app.database.models.btbs import (
     PortfolioStress,
     PortfolioValidation,
     PortfolioExperiment,
+    StressDataset,
+    TailRiskEstimate,
+    StressScenario,
+    LiquidityCrisis,
+    ContagionReading,
+    StressDrawdown,
+    ProtectionReading,
+    StressLink,
+    StressValidation,
+    StressRecovery,
 )
 
 
@@ -316,6 +326,32 @@ def portfolio_intelligence(session: Session) -> list[tuple[str, str, str]]:
         rows.append(("validation", row.state, row.evidence))
     for row in session.scalars(select(PortfolioExperiment).order_by(PortfolioExperiment.id)):
         rows.append(("experiment", row.state, row.evidence))
+    return rows
+
+
+def stress(session: Session) -> list[tuple[str, str, str]]:
+    """Stored stress rows. An empty list is an empty section."""
+    rows: list[tuple[str, str, str]] = []
+    for row in session.scalars(select(StressDataset).order_by(StressDataset.id)):
+        rows.append(("dataset", row.status, row.evidence))
+    for row in session.scalars(select(TailRiskEstimate).order_by(TailRiskEstimate.id)):
+        rows.append(("tail risk", row.status, row.evidence))
+    for row in session.scalars(select(StressScenario).order_by(StressScenario.id)):
+        rows.append(("scenarios", row.state, row.evidence))
+    for row in session.scalars(select(LiquidityCrisis).order_by(LiquidityCrisis.id)):
+        rows.append(("liquidity crisis", row.status, row.evidence))
+    for row in session.scalars(select(ContagionReading).order_by(ContagionReading.id)):
+        rows.append(("contagion", row.status, row.evidence))
+    for row in session.scalars(select(StressDrawdown).order_by(StressDrawdown.id)):
+        rows.append(("drawdown", row.status, row.evidence))
+    for row in session.scalars(select(ProtectionReading).order_by(ProtectionReading.id)):
+        rows.append(("protection", row.state, row.evidence))
+    for row in session.scalars(select(StressLink).order_by(StressLink.id)):
+        rows.append(("link", row.state, row.evidence))
+    for row in session.scalars(select(StressValidation).order_by(StressValidation.id)):
+        rows.append(("validation", row.status, row.evidence))
+    for row in session.scalars(select(StressRecovery).order_by(StressRecovery.id)):
+        rows.append(("recovery", row.recovery_time, row.evidence))
     return rows
 
 

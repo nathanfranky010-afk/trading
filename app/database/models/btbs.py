@@ -1513,3 +1513,333 @@ class PortfolioPolicyRequest(ResearchTables):
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressDataset(ResearchTables):
+    """One rejected stress window. A missing return stays empty."""
+
+    __tablename__ = "stress_datasets"
+    __table_args__ = (
+        CheckConstraint("status = 'rejected'", name="stress_dataset_rejected"),
+        CheckConstraint("filled_returns = 0 AND return_rao IS NULL", name="no_filled_return"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_datasets_version"),
+        nonnegative("from_block"),
+        nonnegative("to_block"),
+        nonnegative("gap_blocks"),
+        nonnegative("filled_returns"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    research_dataset_id: Mapped[int] = mapped_column(ForeignKey("btbs.research_datasets.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(Text)
+    from_block: Mapped[int] = mapped_column(BigInteger)
+    to_block: Mapped[int] = mapped_column(BigInteger)
+    gap_blocks: Mapped[int] = mapped_column(BigInteger)
+    filled_returns: Mapped[int] = mapped_column(BigInteger)
+    return_rao: Mapped[int | None] = mapped_column(BigInteger)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class TailRiskEstimate(ResearchTables):
+    """One unevaluated tail-risk reading. VaR is not stored as a maximum loss."""
+
+    __tablename__ = "tail_risk_estimates"
+    __table_args__ = (
+        CheckConstraint("status = 'NOT_EVALUATED'", name="tail_not_evaluated"),
+        CheckConstraint("observations = 0", name="no_loss_sample"),
+        CheckConstraint(
+            "var_rao IS NULL AND expected_shortfall_rao IS NULL AND confidence_level IS NULL AND horizon IS NULL",
+            name="estimates_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_tail_risk_estimates_version"),
+        nonnegative("observations"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    observations: Mapped[int] = mapped_column(BigInteger)
+    var_rao: Mapped[int | None] = mapped_column(BigInteger)
+    expected_shortfall_rao: Mapped[int | None] = mapped_column(BigInteger)
+    confidence_level: Mapped[Decimal | None] = mapped_column(RATIO)
+    horizon: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressScenario(ResearchTables):
+    """One unobserved scenario reading. A hypothetical path is not a chain event."""
+
+    __tablename__ = "stress_scenarios"
+    __table_args__ = (
+        CheckConstraint("state = 'not_observed'", name="scenario_not_observed"),
+        CheckConstraint("observed_decline_rao IS NULL AND hypothetical_as_chain = false", name="no_invented_decline"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_scenarios_version"),
+        nonnegative("historical_scenarios"),
+        nonnegative("hypothetical_scenarios"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    historical_scenarios: Mapped[int] = mapped_column(BigInteger)
+    hypothetical_scenarios: Mapped[int] = mapped_column(BigInteger)
+    observed_decline_rao: Mapped[int | None] = mapped_column(BigInteger)
+    hypothetical_as_chain: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class LiquidityCrisis(ResearchTables):
+    """One unapplied liquidity-crisis reading. A stored impact of zero is not an exit cost."""
+
+    __tablename__ = "liquidity_crisis"
+    __table_args__ = (
+        CheckConstraint("status = 'not_applied'", name="crisis_not_applied"),
+        CheckConstraint("capacity_rao IS NULL AND impact_measured = false", name="capacity_empty"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_liquidity_crisis_version"),
+        nonnegative("quotes_checked"),
+        nonnegative("quotes_matched"),
+        nonnegative("quotes_unevaluated"),
+        nonnegative("zero_impacts"),
+        nonnegative("null_impacts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    quotes_checked: Mapped[int] = mapped_column(BigInteger)
+    quotes_matched: Mapped[int] = mapped_column(BigInteger)
+    quotes_unevaluated: Mapped[int] = mapped_column(BigInteger)
+    zero_impacts: Mapped[int] = mapped_column(BigInteger)
+    null_impacts: Mapped[int] = mapped_column(BigInteger)
+    capacity_rao: Mapped[int | None] = mapped_column(BigInteger)
+    impact_measured: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ContagionReading(ResearchTables):
+    """One unavailable contagion reading. A correlation is not a cause."""
+
+    __tablename__ = "contagion_readings"
+    __table_args__ = (
+        CheckConstraint("status = 'unavailable'", name="contagion_unavailable"),
+        CheckConstraint("tail_dependence IS NULL", name="no_tail_dependence"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_contagion_readings_version"),
+        nonnegative("correlation_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    correlation_rows: Mapped[int] = mapped_column(BigInteger)
+    tail_dependence: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressDrawdown(ResearchTables):
+    """One insufficient drawdown reading. Run 82 is not a portfolio drawdown."""
+
+    __tablename__ = "stress_drawdowns"
+    __table_args__ = (
+        CheckConstraint("status = 'INSUFFICIENT_DATA'", name="drawdown_insufficient"),
+        CheckConstraint(
+            "net_pnl_rao IS NULL AND drawdown_rao IS NULL AND volatility IS NULL "
+            "AND high_water_rao IS NULL AND copied_run_id IS NULL",
+            name="drawdown_empty",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_drawdowns_version"),
+        nonnegative("paper_accounts"),
+        nonnegative("journal_entries"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    journal_entries: Mapped[int] = mapped_column(BigInteger)
+    net_pnl_rao: Mapped[int | None] = mapped_column(BigInteger)
+    drawdown_rao: Mapped[int | None] = mapped_column(BigInteger)
+    volatility: Mapped[Decimal | None] = mapped_column(RATIO)
+    high_water_rao: Mapped[int | None] = mapped_column(BigInteger)
+    copied_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class ProtectionReading(ResearchTables):
+    """One untransitioned protection reading. Exposure is not increased."""
+
+    __tablename__ = "protection_readings"
+    __table_args__ = (
+        CheckConstraint("state = 'not_transitioned'", name="protection_not_transitioned"),
+        CheckConstraint("exposure_increased = false AND exposure_rao IS NULL", name="exposure_unchanged"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_protection_readings_version"),
+        nonnegative("lifecycle_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    lifecycle_rows: Mapped[int] = mapped_column(BigInteger)
+    exposure_increased: Mapped[bool] = mapped_column(Boolean)
+    exposure_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressLink(ResearchTables):
+    """One refused BTRS and BTPS link. No account is opened."""
+
+    __tablename__ = "stress_links"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="link_refused"),
+        CheckConstraint(
+            "risk_budget IS NULL AND stop_distance IS NULL AND paper_account_id IS NULL",
+            name="link_unset",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_links_version"),
+        nonnegative("configured_policies"),
+        nonnegative("approving_decisions"),
+        nonnegative("paper_accounts"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    configured_policies: Mapped[int] = mapped_column(BigInteger)
+    approving_decisions: Mapped[int] = mapped_column(BigInteger)
+    paper_accounts: Mapped[int] = mapped_column(BigInteger)
+    risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
+    stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressValidation(ResearchTables):
+    """One unvalidated model reading. An implementation is not compared with itself."""
+
+    __tablename__ = "stress_validations"
+    __table_args__ = (
+        CheckConstraint("status = 'not_validated'", name="validation_not_validated"),
+        CheckConstraint("compared_to_self = false AND coverage IS NULL", name="no_self_comparison"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_validations_version"),
+        nonnegative("stored_var_rows"),
+        nonnegative("observations"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    stored_var_rows: Mapped[int] = mapped_column(BigInteger)
+    observations: Mapped[int] = mapped_column(BigInteger)
+    compared_to_self: Mapped[bool] = mapped_column(Boolean)
+    coverage: Mapped[Decimal | None] = mapped_column(RATIO)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressRecovery(ResearchTables):
+    """One unevaluated recovery reading. The archive job is not restarted."""
+
+    __tablename__ = "stress_recoveries"
+    __table_args__ = (
+        CheckConstraint("recovery_time = 'NOT_EVALUATED'", name="recovery_not_evaluated"),
+        CheckConstraint("fault_injected = false", name="no_fault_injection"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_recoveries_version"),
+        nonnegative("job_id"),
+        nonnegative("job_cursor"),
+        nonnegative("checkpoint_rows"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    job_id: Mapped[int] = mapped_column(BigInteger)
+    job_cursor: Mapped[int] = mapped_column(BigInteger)
+    job_status: Mapped[str] = mapped_column(Text)
+    checkpoint_rows: Mapped[int] = mapped_column(BigInteger)
+    recovery_time: Mapped[str] = mapped_column(Text)
+    fault_injected: Mapped[bool] = mapped_column(Boolean)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
+
+
+class StressPromotion(ResearchTables):
+    """One refused risk-model promotion. A lower estimated loss does not activate a policy."""
+
+    __tablename__ = "stress_promotions"
+    __table_args__ = (
+        CheckConstraint("state = 'refused'", name="promotion_refused"),
+        CheckConstraint("activated = false AND estimated_loss_rao IS NULL", name="not_activated"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
+        UniqueConstraint("rule_version", name="uq_stress_promotions_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    rule_version: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    governance_present: Mapped[bool] = mapped_column(Boolean)
+    activated: Mapped[bool] = mapped_column(Boolean)
+    estimated_loss_rao: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    operator: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    result_is_performance: Mapped[bool] = mapped_column(Boolean)
