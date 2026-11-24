@@ -1,5 +1,21 @@
 # Progress
 
+## Goal A — one-month load — 2026-11-23
+
+Status: `btis_test` chain, analytics, signal, and simulation rows were cleared. A backfill of the supported part of the last 216,000 blocks is running. `execution_enabled` stays false. The sign-in account and schema revision were kept.
+
+- Finalized head 9,573,396. A 30-day span at the 12-second block time starts at 9,357,397, which is spec 484.
+- Spec 491 begins at block 9,520,961. Specs 484 through 490 have no parser, so those 163,564 blocks were not requested.
+- Job 1 reads 9,520,961 through 9,573,396 one height at a time. The first stored blocks are spec 491.
+
+## Goal A — analysis follow — 2026-11-23
+
+Status: analytics and strategy passes can repeat. `execution_enabled` stays false. Job 109 was not restarted.
+
+- `btas.schedule_seconds` is 300, the interval already set on `btis-analytics.timer`. The timer unit is not installed.
+- `--run` still commits one pass. `--follow` waits that interval and runs again. An unset interval still refuses to sleep.
+- The follow processes read the test database. They do not open the chain.
+
 ## Goal A — current collector held — 2026-11-23
 
 Status: the current collector was not started. `execution_enabled` stays false. Job 109 was not restarted and its cursor was not changed.

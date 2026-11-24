@@ -1,58 +1,85 @@
-"""Analytics command. `--run` publishes stored pools and runs the ordered pass. The default command does not open the database."""
+"""Analytics command. `--run` publishes one pass. `--follow` repeats it. The default command does not open the database."""
 
 from __future__ import annotations
 
 import logging
+import signal
+import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.config.loader import load_config
+from app.core.errors import ConfigError
 from app.core.logging import configure_logging
 from app.workers.cli import build_parser
+from app.workers.schedule import run_scheduled
+
+_stop = False
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser("btis-analytics")
-    parser.add_argument("--run", action="store_true", help="Publish stored pools and their checkpoints")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--run", action="store_true", help="Publish stored pools and their checkpoints once")
+    mode.add_argument("--follow", action="store_true", help="Repeat the pass after btas.schedule_seconds")
     args = parser.parse_args(argv)
     settings = load_config(args.config, require_database=True)
     configure_logging(settings.log.level, "analytics")
-    if not args.run:
-        logging.getLogger("btis.workers").info(
-            "configuration accepted; pass --run to open the database"
-        )
+    log = logging.getLogger("btis.workers")
+    if not args.run and not args.follow:
+        log.info("configuration accepted; pass --run to open the database")
         return 0
+    if args.follow and settings.btas.schedule_seconds is None:
+        raise ConfigError("btas.schedule_seconds is not set")
     from app.analytics.pipeline import run_pipeline
     from app.analytics.publish import publish
     from app.core.errors import LockHeld
     from app.database.locks import role_lock
     from app.workers.service import is_service, preflight
 
-    log = logging.getLogger("btis.workers")
     preflight(settings, service=is_service(), urls=(settings.database_url,))
+    _install_stop_handlers()
     engine = create_engine(settings.database_url)
+
+    def once() -> None:
+        try:
+            with role_lock(engine, LOCK):
+                with Session(engine) as session:
+                    publish(session)
+                    for result in run_pipeline(session, settings):
+                        log.info(
+                            "%s %s last_block=%s rows=%s %s",
+                            result.stream,
+                            result.status,
+                            result.last_block,
+                            result.rows,
+                            result.detail or "",
+                            extra={"stream": result.stream, "status": result.status, "height": result.last_block, "rows": result.rows},
+                        )
+                    session.commit()
+        except LockHeld as exc:
+            log.info("%s; this pass is skipped", exc)
+
     try:
-        with role_lock(engine, LOCK):
-            with Session(engine) as session:
-                publish(session)
-                for result in run_pipeline(session, settings):
-                    log.info(
-                        "%s %s last_block=%s rows=%s %s",
-                        result.stream,
-                        result.status,
-                        result.last_block,
-                        result.rows,
-                        result.detail or "",
-                        extra={"stream": result.stream, "status": result.status, "height": result.last_block, "rows": result.rows},
-                    )
-                session.commit()
-    except LockHeld as exc:
-        log.info("%s; this pass is skipped", exc)
-        return 0
+        return run_scheduled(
+            once,
+            settings.btas.schedule_seconds if args.follow else None,
+            sleep=time.sleep,
+            stop=lambda: _stop,
+        )
     finally:
         engine.dispose()
-    return 0
+
+
+def _install_stop_handlers() -> None:
+    def request(signum, _frame) -> None:
+        del signum
+        global _stop
+        _stop = True
+
+    signal.signal(signal.SIGTERM, request)
+    signal.signal(signal.SIGINT, request)
 
 
 LOCK = "analytics"

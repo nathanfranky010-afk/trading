@@ -75,7 +75,7 @@ btas:
     vol_high_ratio: "2.0"
     global_min_reserve_share: "0.9"
   alert_cooldown_seconds: null
-  schedule_seconds: null
+  schedule_seconds: 300
 btbs:
   bar_interval: 5m
   history_bars: 64

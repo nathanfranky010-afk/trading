@@ -8,6 +8,7 @@ from app.core.errors import ConfigError
 from app.workers.analytics import main as analytics_main
 from app.workers.backfill import main as backfill_main
 from app.workers.live import main as live_main
+from app.workers.schedule import run_scheduled
 from app.workers.strategies import main as strategies_main
 
 BASE = project_root() / "config" / "base.yaml"
@@ -28,6 +29,35 @@ def test_missing_database_url_fails(entry, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("BTIS_ENV_FILE", str(MISSING_ENV))
     with pytest.raises(ConfigError, match="BTIS_DATABASE_URL"):
         entry(["--config", str(BASE)])
+
+
+def test_an_unset_interval_runs_one_pass_and_does_not_sleep() -> None:
+    calls = []
+
+    def once() -> None:
+        calls.append(1)
+
+    def sleep(_seconds: float) -> None:
+        raise AssertionError("slept")
+
+    assert run_scheduled(once, None, sleep=sleep, stop=lambda: False) == 0
+    assert calls == [1]
+
+
+def test_a_set_interval_runs_again_after_the_wait_and_stops() -> None:
+    state = {"passes": 0, "slept": 0.0}
+
+    def once() -> None:
+        state["passes"] += 1
+
+    def sleep(seconds: float) -> None:
+        state["slept"] += seconds
+
+    def stop() -> bool:
+        return state["passes"] >= 2 and state["slept"] >= 5
+
+    assert run_scheduled(once, 5, sleep=sleep, stop=stop) == 0
+    assert state == {"passes": 2, "slept": 5.0}
 
 
 def test_live_accepts_config_without_importing_the_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
