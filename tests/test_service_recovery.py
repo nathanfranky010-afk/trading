@@ -344,6 +344,33 @@ def test_a_run_that_advances_the_checkpoint_resets_the_retry_delay() -> None:
     assert slept == [15, 30, 15, 30]
 
 
+def test_an_archive_budget_error_keeps_waiting_after_the_cursor_advances() -> None:
+    from app.workers.live import serve_with_retry
+
+    height = [9_544_553]
+    steps = [0, 1, 1, 0]
+    slept: list[float] = []
+
+    async def start():
+        height[0] += steps.pop(0)
+        if steps:
+            raise ChainUnavailable(
+                "RPC endpoint refused the request under its traffic policy: "
+                "Historical work rate limit exceeded: {'budget': 'historical_references', "
+                "'policy': 'historical_work', 'reason': 'budget_exhausted'}"
+            )
+        return "done"
+
+    async def sleep(seconds):
+        slept.append(seconds)
+
+    result = asyncio.run(
+        serve_with_retry(start, sleep=sleep, clock=lambda: 0.0, progress=lambda: height[0], first=15, cap=600)
+    )
+    assert result == "done"
+    assert slept == [15, 30, 60]
+
+
 def test_a_dropped_finalized_subscription_is_chain_unavailable() -> None:
     from app.blockchain.sdk import SdkChainReader
 
@@ -541,7 +568,7 @@ def test_a_range_backfill_blocks_on_an_unsupported_runtime_or_a_hash_conflict() 
             connection.begin_nested()
             _clear_heights(connection, FIRST - 1, LAST + 1)
             job_id = _job(connection)
-            unsupported = Replay(runtime={9_542_321: {"spec_version": 494, "spec_name": SPEC_NAME}})
+            unsupported = Replay(runtime={9_542_321: {"spec_version": 495, "spec_name": SPEC_NAME}})
             blocked = _backfill(connection, unsupported, job_id)
             assert (blocked.status, blocked.cursor) == ("blocked", str(9_542_321))
             assert blocked.last_error.startswith("RuntimeUnsupported")

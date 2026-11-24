@@ -672,7 +672,7 @@ EXPLANATIONS = {
     "no_ingestion_checkpoint": "no live_blocks checkpoint is stored",
     "range_not_stored": "the first or last block of the range is not stored",
     "missing_block": "the range has a gap in stored blocks",
-    "unsupported_spec": "a block in the range has a spec outside 491, 492, and 493",
+    "unsupported_spec": "a block in the range has a spec outside 491, 492, 493, and 494",
     "missing_spot": "a pool row in the range has no spot price",
     "missing_fee": "a pool row in the range has no fee rate",
     "missing_reserve": "a pool row in the range has no reserve",

@@ -306,7 +306,7 @@ def test_rows_after_the_range_do_not_change_the_result() -> None:
         (None, {"to_block": BASE + STORED + 4}, "beyond_ingestion"),
         (None, {"to_block": BASE + STORED + 4}, "range_not_stored"),
         ("drop_block", {}, "missing_block"),
-        ("spec_494", {}, "unsupported_spec"),
+        ("spec_495", {}, "unsupported_spec"),
         ("drop_spot", {}, "missing_spot"),
         (None, {"netuids": (NETUID + 1,)}, f"no_lifecycle:{NETUID + 1}"),
         (None, {"from_block": BASE + 10, "to_block": BASE + 2}, "reversed_range"),
@@ -319,8 +319,8 @@ def test_missing_or_unsupported_history_fails_with_a_reason(change, spec, code) 
         if change == "drop_block":
             connection.exec_driver_sql(f"DELETE FROM btis.subnet_pool_snapshots WHERE block_number = {BASE + 12}")
             connection.exec_driver_sql(f"DELETE FROM btis.blocks WHERE block_number = {BASE + 12}")
-        elif change == "spec_494":
-            session.get(Block, BASE + 3).spec_version = 494
+        elif change == "spec_495":
+            session.get(Block, BASE + 3).spec_version = 495
         elif change == "drop_spot":
             row = session.scalars(select(SubnetPoolSnapshot).where(SubnetPoolSnapshot.lifecycle_id == lifecycle.id, SubnetPoolSnapshot.block_number == BASE + 7)).one()
             row.spot_price_rao = None

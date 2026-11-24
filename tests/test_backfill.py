@@ -38,6 +38,13 @@ CHART = project_root() / "tests" / "fixtures" / "coingecko" / "market_chart.json
 WHEN = datetime(2026, 11, 19, 14, 40, tzinfo=timezone.utc)
 
 
+def test_a_historical_range_fetches_one_height_unless_asked() -> None:
+    from app.workers.backfill import _parser
+
+    args = _parser().parse_args(["range", "--from", "9544050", "--to", "9549350"])
+    assert args.batch == 1
+
+
 def test_backoff_grows_and_keeps_a_fixed_jitter() -> None:
     assert backoff_seconds(1, 0) == 1
     assert backoff_seconds(3, 0) == 4

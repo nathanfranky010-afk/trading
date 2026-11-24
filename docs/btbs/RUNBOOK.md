@@ -23,7 +23,7 @@ Run the suite from the repository root. Export `BTIS_TEST_DATABASE_URL` from `.e
 
 Leave production `btis` on its current revision. The suite upgrades and downgrades `btis_test`. Do not point the suite at the production URL.
 
-`SUPPORTED_SPECS` is `{491, 492, 493}` for the collection parser. Any later spec fails `SdkChainReader.connect`. Do not start `btis-live --collect` against production until that run is approved. Warehouse runs use `runtime-quote-v1` for specs 491 to 493. The fixture path keeps the spec 491 model. A live read requires `BTIS_LIVE_TESTS=1` and is not part of the default suite.
+`SUPPORTED_SPECS` is `{491, 492, 493, 494}` for the collection parser. A later spec is refused by `assemble` before the block is written. Do not start `btis-live --collect` against production until that run is approved. Warehouse runs use `runtime-quote-v1` for specs 491 to 493. The fixture path keeps the spec 491 model. A live read requires `BTIS_LIVE_TESTS=1` and is not part of the default suite.
 
 The research API is `app.api.app.create_app`. Serve it against the test database when you want to read stored runs. POST `/v1/backtests` and POST `/btbs` are not routes. The page labels rows as simulations.
 

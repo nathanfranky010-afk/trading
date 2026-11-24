@@ -57,6 +57,18 @@ def live_checkpoint(engine) -> int | None:
 
 RETRY_FIRST_SECONDS = 15
 RETRY_CAP_SECONDS = 600
+_LIMIT_MARKERS = (
+    "budget_exhausted",
+    "load_shed",
+    "historical_references",
+    "historical_work",
+    "eligible_backends_exhausted",
+)
+
+
+def _provider_limited(exc: BaseException) -> bool:
+    text = str(exc)
+    return any(marker in text for marker in _LIMIT_MARKERS)
 
 
 async def serve_with_retry(
@@ -84,7 +96,9 @@ async def serve_with_retry(
             return await start()
         except ChainUnavailable as exc:
             advanced = progress is not None and progress() != marker
-            if advanced or clock() - started >= cap:
+            # A provider budget error is not cured by a new socket. Keep waiting
+            # even when the cursor moved or the attempt ran long.
+            if not _provider_limited(exc) and (advanced or clock() - started >= cap):
                 delay = first
             log.warning(
                 "chain unavailable; reconnecting in %.0f s: %s",

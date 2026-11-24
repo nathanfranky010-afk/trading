@@ -27,7 +27,7 @@ def _parser():
     span.add_argument("span", nargs="?", help="START-END, as used by btis-backfill@START-END.service")
     span.add_argument("--from", dest="start", type=int)
     span.add_argument("--to", dest="end", type=int)
-    span.add_argument("--batch", type=int, default=24)
+    span.add_argument("--batch", type=int, default=1, help="Heights fetched together. One avoids a 24-way archive fan-out.")
     commands.add_parser("status", help="List block backfill jobs")
     return parser
 

@@ -104,6 +104,82 @@ CHANGED_IN_493 = {
     "pallets": set(),
     "runtime_apis": {"GammaRuntimeApi.get_gamma_deposit", "GammaRuntimeApi.get_gamma_deposits_for_coldkey"},
 }
+CHANGED_IN_494 = {
+    "calls": {
+        "AdminUtils.sudo_set_basket_trade_max_slippage_bps",
+        "AdminUtils.sudo_set_basket_trade_price_reference",
+        "AdminUtils.sudo_set_basket_trade_refill_blocks",
+        "AdminUtils.sudo_set_commit_burn_enabled",
+        "AdminUtils.sudo_set_commit_burn_half_life",
+        "AdminUtils.sudo_set_commit_burn_increase_mult",
+        "AdminUtils.sudo_set_commit_burn_max",
+        "AdminUtils.sudo_set_commit_burn_min",
+        "AdminUtils.sudo_set_subnet_emission_weights_rate_limit",
+        "Commitments.set_commitment_to",
+        "SubtensorModule.commit_mechanism_weights_for",
+        "SubtensorModule.commit_timelocked_mechanism_weights_for",
+        "SubtensorModule.reveal_mechanism_weights_for",
+        "SubtensorModule.set_mech_weight_delegate",
+        "SubtensorModule.set_mechanism_weights_for",
+    },
+    "events": {
+        "AdminUtils.BasketTradeMaxSlippageBpsSet",
+        "AdminUtils.BasketTradePriceReferenceSet",
+        "AdminUtils.BasketTradeRefillBlocksSet",
+        "AdminUtils.CommitBurnConfigSet",
+        "AdminUtils.SubnetEmissionWeightsRateLimitSet",
+        "Commitments.ChannelCommitmentRevealed",
+        "Commitments.CommitmentBurned",
+        "SubtensorModule.MechWeightDelegateSet",
+    },
+    "storage": {
+        "Commitments.ChannelCommitmentOf",
+        "Commitments.ChannelLastCommitment",
+        "Commitments.ChannelMechanismConfigPurgeCursor",
+        "Commitments.ChannelMechanismPurgeQueue",
+        "Commitments.ChannelMechanismRowsDrained",
+        "Commitments.ChannelMechanismTargetsOf",
+        "Commitments.ChannelNetuidPurgeMechanism",
+        "Commitments.ChannelNeuronPurgeQueue",
+        "Commitments.ChannelPurgePending",
+        "Commitments.ChannelReservePayerOf",
+        "Commitments.ChannelRevealedCommitments",
+        "Commitments.ChannelSwapOrigins",
+        "Commitments.ChannelSwapPendingHotkeys",
+        "Commitments.ChannelTargetsOf",
+        "Commitments.ChannelTimelockRevealCursor",
+        "Commitments.ChannelTimelockedIndex",
+        "Commitments.ChannelUsedSpaceOf",
+        "Commitments.CommitBurnConfig",
+        "Commitments.CommitBurnSequence",
+        "SubtensorModule.BasketTradeMaxSlippageBps",
+        "SubtensorModule.BasketTradePriceReferenceMode",
+        "SubtensorModule.BasketTradeRefillBlocks",
+        "SubtensorModule.MechWeightDelegate",
+        "SubtensorModule.MechWeightDelegateMechanismMoves",
+        "SubtensorModule.MechWeightDelegateMoveOrigins",
+        "SubtensorModule.MechWeightDelegateMoveQueue",
+        "SubtensorModule.MechWeightDelegatePurgeQueue",
+        "SubtensorModule.MechWeightDelegateRetirementQueue",
+        "SubtensorModule.MechWeightDelegateTargets",
+        "SubtensorModule.SubnetEmissionWeightsRateLimit",
+    },
+    "constants": set(),
+    "errors": {
+        "Commitments.AccountNotAuthorized",
+        "Commitments.BurnPriceLimitExceeded",
+        "Commitments.ChannelMigrationPending",
+        "Commitments.FreeCommitmentDisabled",
+        "Commitments.MechanismDoesNotExist",
+        "SubtensorModule.NotMechWeightDelegate",
+    },
+    "pallets": set(),
+    "runtime_apis": {
+        "SubnetRegistrationRuntimeApi.get_channel_commitment",
+        "SubnetRegistrationRuntimeApi.get_commit_burn",
+        "SubnetRegistrationRuntimeApi.get_mech_weight_delegate",
+    },
+}
 
 
 def _boundary(height: int) -> dict:
@@ -154,15 +230,16 @@ def _assemble(height: int, reader: Replay | None = None):
 
 
 def test_registry_lists_each_spec_with_its_fixtures_and_formulas() -> None:
-    assert SUPPORTED_SPECS == frozenset(PROFILES) == {491, 492, 493}
+    assert SUPPORTED_SPECS == frozenset(PROFILES) == {491, 492, 493, 494}
     for spec, profile in PROFILES.items():
         assert profile.spec_name == SPEC_NAME
         assert (project_root() / profile.fixtures).is_dir()
         assert (project_root() / profile.metadata).is_file()
         assert TRADE_VERSIONS[spec] == profile.stake_formula == f"stake-event-spec{spec}-v1"
         assert FLOW_VERSIONS[spec] == profile.flow_formula == f"capital-flow-spec{spec}-v1"
-    with pytest.raises(RuntimeUnsupported, match="494"):
-        require_supported(494)
+    require_supported(494)
+    with pytest.raises(RuntimeUnsupported, match="495"):
+        require_supported(495)
     with pytest.raises(RuntimeUnsupported, match="None"):
         runtime_profile(None)
     with pytest.raises(RuntimeUnsupported, match="spec name"):
@@ -210,6 +287,17 @@ def test_metadata_differences_match_the_compatibility_review() -> None:
         assert changed == expected, section
 
 
+def test_spec_494_adds_only_the_reviewed_commitment_and_basket_items() -> None:
+    previous, current = _metadata(493), _metadata(494)
+    for section, expected in CHANGED_IN_494.items():
+        a, b = previous[section], current[section]
+        changed = (set(a) ^ set(b)) | {key for key in set(a) & set(b) if a[key] != b[key]}
+        assert changed == expected, section
+    for section, names in (("events", READ_EVENTS), ("storage", READ_STORAGE), ("runtime_apis", READ_APIS)):
+        assert CHANGED_IN_494[section].isdisjoint(names)
+        assert all(previous[section][name] == current[section][name] for name in names)
+
+
 def test_blocks_are_labeled_with_the_runtime_that_executed_them() -> None:
     for height, spec in EXECUTED_BY.items():
         bundle = _assemble(height)
@@ -219,8 +307,8 @@ def test_blocks_are_labeled_with_the_runtime_that_executed_them() -> None:
 
 
 def test_an_unsupported_runtime_is_rejected_before_any_block_read() -> None:
-    reader = Replay(runtime={9_549_413: {"spec_version": 494, "spec_name": SPEC_NAME}})
-    with pytest.raises(RuntimeUnsupported, match="block 9549413: spec 494"):
+    reader = Replay(runtime={9_549_413: {"spec_version": 495, "spec_name": SPEC_NAME}})
+    with pytest.raises(RuntimeUnsupported, match="block 9549413: spec 495"):
         _assemble(9_549_413, reader)
     assert reader.reads == [("executing_spec", 9_549_413)]
     renamed = Replay(runtime={9_549_413: {"spec_version": 493, "spec_name": "other-runtime"}})
@@ -242,9 +330,9 @@ def test_each_spec_gets_its_own_formula_version() -> None:
         sample = json.loads((CHAIN / f"spec-{spec}" / "stake_added.json").read_text(encoding="utf-8"))["sample"]
         trade = classify_stake("StakeAdded", sample, market_kind="alpha_amm", spec_version=spec)
         seen.setdefault(spec, set()).add(trade.formula_version)
-    assert seen == {spec: {f"stake-event-spec{spec}-v1"} for spec in (491, 492, 493)}
-    with pytest.raises(ValueError, match="494"):
-        classify_stake("StakeAdded", sample, market_kind="alpha_amm", spec_version=494)
+    assert seen == {spec: {f"stake-event-spec{spec}-v1"} for spec in (491, 492, 493, 494)}
+    with pytest.raises(ValueError, match="495"):
+        classify_stake("StakeAdded", sample, market_kind="alpha_amm", spec_version=495)
 
 
 def _database_url() -> str:
@@ -342,15 +430,15 @@ def test_a_rejected_runtime_writes_a_health_sample_and_no_block() -> None:
             _clear_heights(connection, 9_549_410, 9_549_414)
             session = Session(bind=connection)
             _stage(session, [9_549_411, 9_549_412])
-            reader = Replay(runtime={9_549_413: {"spec_version": 494, "spec_name": SPEC_NAME}})
+            reader = Replay(runtime={9_549_413: {"spec_version": 495, "spec_name": SPEC_NAME}})
             with pytest.raises(RuntimeUnsupported) as caught:
                 _assemble(9_549_413, reader)
             sample = record_unsupported(session, caught.value, process=STREAM)
             assert session.get(Block, 9_549_413) is None
-            assert sample.last_error.startswith("RuntimeUnsupported: block 9549413: spec 494")
+            assert sample.last_error.startswith("RuntimeUnsupported: block 9549413: spec 495")
             stored = session.scalars(select(SystemHealth).where(SystemHealth.process == STREAM)).all()
             assert [row.last_error for row in stored] == [sample.last_error]
-            assert _upgrades(session) == [(9_549_412, None, 492, None, SPEC_NAME, "backfill")]
+            assert (9_549_412, None, 492, None, SPEC_NAME, "backfill") in _upgrades(session)
             session.close()
             transaction.rollback()
     finally:

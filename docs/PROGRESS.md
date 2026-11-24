@@ -1,5 +1,29 @@
 # Progress
 
+## Goal A — current collector held — 2026-11-23
+
+Status: the current collector was not started. `execution_enabled` stays false. Job 109 was not restarted and its cursor was not changed.
+
+- The stored live checkpoint is 9,558,473. The next block, 9,558,474, is discarded by the entrypoint. The entrypoint still serves block 9,572,768 onward. Finalized head 9,573,020 is spec 494.
+- Filling the live stream would read 14,294 blocks from the archive before the 253 blocks the entrypoint still holds. The historical backfill process is still running, so that read was not started.
+- No spec 494 block was stored.
+
+## Goal A — spec 494 profile — 2026-11-23
+
+Status: spec 494 uses the same decoder as 493. `execution_enabled` stays false. Job 109 was not restarted and its cursor was not changed. No block was stored.
+
+- Live head 9,572,949 is spec 494, `node-subtensor`. Its metadata digests for the events, storage, and runtime APIs BTIS reads match `spec-493.json`. The new items are commitment and basket-trade records BTIS does not read.
+- `PROFILES` now includes 494, with formula versions `stake-event-spec494-v1` and `capital-flow-spec494-v1`. Spec 495 still has no profile. `assemble` still refuses a block whose own runtime has no profile.
+- Risk, paper, and unsigned execution still accept only 491, 492, and 493. `btbs.backtest_runs` still rejects `supported_parser` with spec 494. The current collector was not started.
+
+## Goal A — archive rate limit — 2026-11-23
+
+Status: a provider budget error no longer resets the wait after the cursor moves. `execution_enabled` stays false. Job 109 was not restarted and its cursor was not changed.
+
+- `serve_with_retry` keeps doubling, up to 600 seconds, when the error names `budget_exhausted`, `load_shed`, `historical_references`, `historical_work`, or `eligible_backends_exhausted`.
+- A historical range now defaults to one height at a time. The module constant used by the Mission 29 reading stays 24. The running job still has the batch it was started with.
+- Spec 494 still has no profile. No metadata fixture was captured and no decoder was added.
+
 ## Goal A — Phase 02 — 2026-11-23
 
 Status: the collector can open while Finney's head spec has no profile. `execution_enabled` stays false. Spec 494 is not decoded.

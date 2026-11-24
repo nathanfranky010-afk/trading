@@ -52,7 +52,7 @@ Chain errors (closed socket, timeout, endpoint rate limits) do not exit. The liv
 
 ## Startup checks
 
-Before any work, each service checks the environment file and mode, then pings each database with `SELECT 1` (5-second connect timeout) and compares `alembic_version` with the repository head. Nothing is written. The collectors then connect to the chain, and the connection refuses an unsupported head spec. The web apps run the same checks at import when `BTIS_SERVICE=1`.
+Before any work, each service checks the environment file and mode, then pings each database with `SELECT 1` (5-second connect timeout) and compares `alembic_version` with the repository head. Nothing is written. The collectors then connect to the chain. The connection reports the head spec and stays open when that spec has no profile. `assemble` refuses a block whose own runtime has no profile. The web apps run the same checks at import when `BTIS_SERVICE=1`.
 
 ## Single instance
 

@@ -36,7 +36,7 @@ def _tuple_profile(spec: int, stake_formula: str, flow_formula: str) -> RuntimeP
     )
 
 
-# The metadata of specs 491, 492, and 493 is identical for every record BTIS decodes,
+# The metadata of specs 491, 492, 493, and 494 is identical for every record BTIS decodes,
 # so they share the 6-field stake tuple decoder (docs/RUNTIME_COMPATIBILITY.md).
 PROFILES: dict[int, RuntimeProfile] = {
     profile.spec_version: profile
@@ -44,6 +44,7 @@ PROFILES: dict[int, RuntimeProfile] = {
         _tuple_profile(491, "stake-event-spec491-v1", "capital-flow-spec491-v1"),
         _tuple_profile(492, "stake-event-spec492-v1", "capital-flow-spec492-v1"),
         _tuple_profile(493, "stake-event-spec493-v1", "capital-flow-spec493-v1"),
+        _tuple_profile(494, "stake-event-spec494-v1", "capital-flow-spec494-v1"),
     )
 }
 
