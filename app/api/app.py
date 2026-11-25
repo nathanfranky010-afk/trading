@@ -14,6 +14,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, select
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from app.api.btbs_page import render_btbs
@@ -30,6 +31,16 @@ from app.api.btbs_read import run_row as btbs_run
 from app.api.btbs_read import trades as btbs_trades
 from app.api.btbs_read import warnings as btbs_warnings
 from app.api.btss_page import render_btss
+from app.api.btss_settings import (
+    compare_settings,
+    evaluation_readiness,
+    list_settings,
+    parameters_of,
+    read_settings,
+    select_settings,
+    validate_settings,
+    write_settings,
+)
 from app.api.btss_read import dump_row
 from app.api.btss_read import (
     ACTIONS,
@@ -724,6 +735,95 @@ def create_app(
     def readiness_page(session: Session = Depends(sessions)) -> HTMLResponse:
         return HTMLResponse(render_readiness(session))
 
+    @app.get("/v1/strategy-settings")
+    def strategy_settings(session: Session = Depends(sessions)) -> JSONResponse:
+        return JSONResponse(list_settings(session))
+
+    @app.get("/v1/strategy-settings/{name}")
+    def strategy_setting(name: str, session: Session = Depends(sessions)) -> JSONResponse:
+        try:
+            return JSONResponse(read_settings(session, name))
+        except ConfigError as exc:
+            return error(404, "not_found", str(exc))
+
+    @app.post("/v1/strategy-settings/{name}/validate")
+    async def strategy_setting_validate(name: str, request: Request) -> JSONResponse:
+        body = await _json_object(request)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            parameters = parameters_of(body)
+            return JSONResponse(validate_settings(name, parameters))
+        except ValueError:
+            return error(400, "invalid_argument", "parameters must be an object and cannot set validation or execution")
+        except ConfigError as exc:
+            return error(400, "invalid_argument", str(exc))
+
+    @app.post("/v1/strategy-settings/{name}")
+    async def strategy_setting_save(name: str, request: Request, session: Session = Depends(sessions)) -> JSONResponse:
+        try:
+            bind = session.get_bind()
+            target = bind.engine if isinstance(bind, Connection) else bind
+            require_test_database(str(target.url))
+        except ConfigError as exc:
+            return error(400, "invalid_argument", str(exc))
+        body = await _json_object(request)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            parameters = parameters_of(body)
+            hypothesis = body.get("hypothesis")
+            origin = body.get("origin")
+            if not isinstance(hypothesis, str) or not isinstance(origin, str):
+                raise ConfigError("hypothesis and origin are required")
+            document = write_settings(
+                session,
+                name,
+                parameters,
+                hypothesis=hypothesis,
+                origin=origin,
+                saved_at=datetime.now(timezone.utc),
+            )
+            session.commit()
+        except ValueError:
+            session.rollback()
+            return error(400, "invalid_argument", "parameters must be an object and cannot set validation or execution")
+        except ConfigError as exc:
+            session.rollback()
+            code = "signals_stored" if str(exc) == "signals_stored" else "invalid_argument"
+            status = 409 if code == "signals_stored" else 400
+            return error(status, code, str(exc))
+        return JSONResponse(document)
+
+    @app.post("/v1/strategy-settings/{name}/compare")
+    async def strategy_setting_compare(name: str, request: Request, session: Session = Depends(sessions)) -> JSONResponse:
+        body = await _json_object(request)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            return JSONResponse(compare_settings(session, name, parameters_of(body)))
+        except ValueError:
+            return error(400, "invalid_argument", "parameters must be an object and cannot set validation or execution")
+        except ConfigError as exc:
+            return error(400, "invalid_argument", str(exc))
+
+    @app.post("/v1/strategy-settings/{name}/select")
+    def strategy_setting_select(name: str, session: Session = Depends(sessions)) -> JSONResponse:
+        try:
+            selected = select_settings(session, name)
+        except ConfigError as exc:
+            return error(404, "not_found", str(exc))
+        if selected is None:
+            return error(404, "not_found", "No saved configuration")
+        return JSONResponse(selected)
+
+    @app.post("/v1/strategy-settings/{name}/evaluate")
+    def strategy_setting_evaluate(name: str, session: Session = Depends(sessions)) -> JSONResponse:
+        try:
+            return JSONResponse(evaluation_readiness(session, name))
+        except ConfigError as exc:
+            return error(404, "not_found", str(exc))
+
     @app.get("/v1/coverage")
     def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:
         if consistent and session.scalars(
@@ -806,6 +906,16 @@ def _time(value: str | None, field: str = "as_of_from") -> datetime | None | JSO
 
 def _btss_error(status: int, code: str, message: str) -> str:
     return layout.page("Signals", layout.state_block(status, code, message), active="/btss")
+
+
+async def _json_object(request: Request) -> dict[str, Any] | JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:
+        return error(400, "invalid_argument", "Request body must be a JSON object")
+    if not isinstance(body, dict):
+        return error(400, "invalid_argument", "Request body must be a JSON object")
+    return body
 
 
 def error(status: int, code: str, message: str, details: dict[str, Any] | None = None) -> JSONResponse:

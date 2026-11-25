@@ -52,7 +52,17 @@ class Strategy(BtssBase):
 
 class StrategyVersion(BtssBase):
     __tablename__ = "strategy_versions"
-    __table_args__ = (UniqueConstraint("strategy_id", "version", name="uq_strategy_versions_version"),)
+    __table_args__ = (
+        UniqueConstraint("strategy_id", "version", name="uq_strategy_versions_version"),
+        CheckConstraint(
+            "origin IS NULL OR origin IN ('HUMAN', 'AI_ASSISTED', 'OPTIMIZER')",
+            name="origin_known",
+        ),
+        CheckConstraint(
+            "hypothesis IS NULL OR (length(btrim(hypothesis)) > 0 AND position('://' in hypothesis) = 0)",
+            name="hypothesis_plain",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     strategy_id: Mapped[str] = mapped_column(ForeignKey("btss.strategies.id", ondelete="RESTRICT"))
@@ -60,6 +70,9 @@ class StrategyVersion(BtssBase):
     code_hash: Mapped[str] = mapped_column(Text)
     config_hash: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    hypothesis: Mapped[str | None] = mapped_column(Text)
+    origin: Mapped[str | None] = mapped_column(Text)
+    parent_version_id: Mapped[int | None] = mapped_column(ForeignKey("btss.strategy_versions.id", ondelete="RESTRICT"))
 
 
 class StrategyParameter(BtssBase):

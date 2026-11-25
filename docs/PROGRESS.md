@@ -1,5 +1,33 @@
 # Progress
 
+## Goal A — BTSS settings API — 2026-11-25
+
+Status: Phase 04 exposes the version `0` configuration over the research API. `execution_enabled` stays false. No signal was validated. Job 1 was not restarted.
+
+- A signed-in caller can read the field schema, validate a map, and save it onto version `0`. The same map returns the same row. A stored signal blocks a different map.
+- The evaluate route reports that the strategy pass still reads an empty map. It does not start that pass. The paper review path is unchanged.
+
+## Goal A — BTSS configuration store — 2026-11-25
+
+Status: Phase 03 rewrites strategy version `0` with a saved configuration. `execution_enabled` stays false. No signal was validated. Job 1 was not restarted.
+
+- `btss.strategy_versions` stores the hypothesis, origin, and parent on the same version row. A repeat keeps that row. A different map replaces its parameters until a signal points at it.
+- The canonical JSON from `validate_config` is the stored identity. The strategy pass still evaluates an empty map. The paper review path is unchanged.
+
+## Goal A — BTSS parameter schema — 2026-11-25
+
+Status: Phase 02 describes the research fields. `execution_enabled` stays false. No configuration was stored. Job 1 was not restarted.
+
+- An empty map matches the class default for every rule except liquidity. Liquidity sizes and the minimum reserve stay missing. Windows outside 15m and 1h are refused.
+- The canonical JSON from `validate_config` is the configuration identity. Version `0` is the stored research row and will be rewritten when a configuration is saved. The paper review path is unchanged.
+
+## Goal A — chart layout — 2026-11-25
+
+Status: the live charts sit in cards. `execution_enabled` stays false. Job 1 was not restarted. The live collector was not restarted.
+
+- Spot prices lead. The eight largest changes from the first stored spot on the window to the last are shown. A missing spot still breaks the line.
+- Buys and sells sit side by side. Event, extrinsic, and stake counts share one row of smaller cards.
+
 ## Goal A — research shell — 2026-11-25
 
 Status: the research pages use a light top bar and teal accents. `execution_enabled` stays false. Job 1 was not restarted. The live collector was not restarted.

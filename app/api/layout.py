@@ -119,6 +119,16 @@ time,.badge{white-space:nowrap}
 .summary .stat{border:1px solid var(--line);border-radius:10px;padding:.7rem .85rem}
 .summary .stat b{display:block;font-size:1.35rem;font-weight:650;letter-spacing:-.03em}
 .summary .stat>span{font-size:11px;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
+.board{margin:1.15rem 0 .2rem}
+.board>h3{margin:0 0 .45rem}
+.sparks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.65rem}
+.spark{border:1px solid var(--line);border-radius:12px;padding:.7rem .85rem .2rem;min-width:0;background:#fff}
+.spark header{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem}
+.spark header b{font-size:.92rem;font-weight:650;letter-spacing:-.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spark header span{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+.spark .meta{margin:.1rem 0 .45rem;color:var(--muted);font-size:12px}
+.spark .chart{height:64px;margin:0}
+.spark>.muted{margin:.15rem 0 .55rem}
 details summary{cursor:pointer;color:var(--accent);margin-top:.7rem;font-weight:650}
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{padding:.5rem 0;border-bottom:1px solid var(--line)}

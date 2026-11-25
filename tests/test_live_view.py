@@ -14,8 +14,20 @@ from sqlalchemy.pool import NullPool
 
 from app.analytics.pipeline import INGESTION
 from app.api.app import create_app
-from app.api.live_view import observed_series
+from app.api.live_view import observed_series, spot_order
 from app.database.models import CollectionCheckpoint
+
+
+def test_largest_spot_change_leads_and_a_tie_keeps_the_lower_netuid() -> None:
+    ordered = spot_order(
+        [
+            (1, 7, Decimal(0)),
+            (2, 35, Decimal("0.02")),
+            (3, 113, Decimal("0.07")),
+            (4, 26, Decimal("0.02")),
+        ]
+    )
+    assert ordered == [3, 4, 2, 1]
 
 
 def test_gap_breaks_the_line_and_a_missing_value_stays_missing() -> None:

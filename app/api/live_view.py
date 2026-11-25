@@ -92,31 +92,46 @@ def _status(ingestion: CollectionCheckpoint, head: Block | None, stored: int, ea
     )
 
 
+def spot_order(rows: list[tuple[int, int, Decimal]]) -> list[int]:
+    """Lifecycle ids, largest absolute spot change first. A tie keeps the lower netuid, then the lower id."""
+    ordered = sorted(rows, key=lambda row: (-row[2], row[1], row[0]))
+    return [row[0] for row in ordered]
+
+
 def _charts(session: Session, blocks: list[Block]) -> str:
     if len(blocks) < 2:
         return '<p class="muted">Fewer than two stored live blocks, so there is no line yet.</p>'
     heights = [block.block_number for block in blocks]
-    events = {block.block_number: block.event_count for block in blocks}
-    extrinsics = {block.block_number: block.extrinsic_count for block in blocks}
-    body = _count_chart("Events stored", observed_series(heights, events), "events")
-    body += _count_chart("Extrinsics stored", observed_series(heights, extrinsics), "extrinsics")
-    body += _stake_charts(session, blocks, heights)
-    body += _spot_charts(session, heights)
-    body += _classified(session, blocks, heights)
-    return body
+    return _spot_charts(session, heights) + _classified(session, blocks, heights) + _collector(session, blocks, heights)
 
 
-def _count_chart(title: str, points: list[Decimal | None], unit: str) -> str:
-    return f"<h3>{html.escape(title)}</h3>" + series_svg(points) + _count_caption(points, unit)
+def _board(title: str, body: str, note: str = "") -> str:
+    hint = f'<p class="note">{html.escape(note)}</p>' if note else ""
+    return f'<div class="board"><h3>{html.escape(title)}</h3>{hint}{body}</div>'
 
 
-def _count_caption(points: list[Decimal | None], unit: str) -> str:
+def _spark(title: str, points: list[Decimal | None], value: str, meta: str) -> str:
+    chart = series_svg(points)
+    if not chart:
+        return (
+            f'<article class="spark"><header><b>{html.escape(title)}</b></header>'
+            '<p class="muted">Fewer than two stored values.</p></article>'
+        )
+    return (
+        f'<article class="spark"><header><b>{html.escape(title)}</b><span>{value}</span></header>'
+        f'{chart}<p class="meta">{meta}</p></article>'
+    )
+
+
+def _count_card(title: str, points: list[Decimal | None]) -> str:
     observed = [point for point in points if point is not None]
     if len(observed) < 2:
-        return '<p class="muted">Fewer than two stored values.</p>'
-    return (
-        f'<p class="note">Low {number(int(min(observed)))} · high {number(int(max(observed)))} · '
-        f"latest {number(int(observed[-1]))} {html.escape(unit)}.</p>"
+        return _spark(title, points, "", "")
+    return _spark(
+        title,
+        points,
+        number(int(observed[-1])),
+        f"Low {number(int(min(observed)))} · high {number(int(max(observed)))}",
     )
 
 
@@ -132,12 +147,7 @@ def _stake_charts(session: Session, blocks: list[Block], heights: list[int]) -> 
     for event in rows:
         key = (event.block_number, event.event_name)
         counts[key] = counts.get(key, 0) + 1
-    parts = ["<h3>Stake events stored</h3>"]
-    colors = {
-        "AutoStakeAdded": "var(--accent)",
-        "StakeAdded": "var(--ok)",
-        "StakeRemoved": "var(--warn)",
-    }
+    cards = []
     for name in STAKE_EVENTS:
         values: dict[int, int | None] = {}
         for block in blocks:
@@ -145,9 +155,19 @@ def _stake_charts(session: Session, blocks: list[Block], heights: list[int]) -> 
                 values[block.block_number] = None
             else:
                 values[block.block_number] = counts.get((block.block_number, name), 0)
-        points = observed_series(heights, values)
-        parts.append(f"<h3>{html.escape(name)}</h3>" + series_svg(points, color=colors[name]) + _count_caption(points, name))
-    return "".join(parts)
+        cards.append(_count_card(name, observed_series(heights, values)))
+    return "".join(cards)
+
+
+def _collector(session: Session, blocks: list[Block], heights: list[int]) -> str:
+    events = {block.block_number: block.event_count for block in blocks}
+    extrinsics = {block.block_number: block.extrinsic_count for block in blocks}
+    cards = (
+        _count_card("Events stored", observed_series(heights, events))
+        + _count_card("Extrinsics stored", observed_series(heights, extrinsics))
+        + _stake_charts(session, blocks, heights)
+    )
+    return _board("Collector", f'<div class="sparks">{cards}</div>')
 
 
 def _spot_charts(session: Session, heights: list[int]) -> str:
@@ -156,7 +176,7 @@ def _spot_charts(session: Session, heights: list[int]) -> str:
             select(SubnetPoolSnapshot).where(SubnetPoolSnapshot.block_number.in_(heights))
         )
     )
-    heading = "<h3>Spot price (TAO per alpha)</h3>"
+    title = "Spot price (TAO per alpha)"
     if not rows:
         open_lifecycles = session.scalar(
             select(func.count()).select_from(SubnetLifecycle).where(SubnetLifecycle.ended_block.is_(None))
@@ -165,7 +185,7 @@ def _spot_charts(session: Session, heights: list[int]) -> str:
             detail = "No subnet lifecycle is open, so pool spot prices were not stored with these blocks."
         else:
             detail = "No spot price is stored on these blocks."
-        return heading + f'<p class="muted">{html.escape(detail)}</p>'
+        return _board(title, f'<p class="muted">{html.escape(detail)}</p>')
     lifecycles = {
         row.id: row
         for row in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.id.in_({row.lifecycle_id for row in rows})))
@@ -174,21 +194,29 @@ def _spot_charts(session: Session, heights: list[int]) -> str:
     by_lifecycle: dict[int, dict[int, Decimal | None]] = {}
     for row in rows:
         by_lifecycle.setdefault(row.lifecycle_id, {})[row.block_number] = row.spot_price_rao
-    ready = []
+    ranked: list[tuple[int, int, Decimal]] = []
+    series: dict[int, tuple[list[Decimal | None], list[Decimal]]] = {}
     for lifecycle_id, values in by_lifecycle.items():
-        observed = [value for value in values.values() if value is not None]
-        if len(observed) >= 2:
-            ready.append(lifecycle_id)
-    ready.sort(key=lambda lifecycle_id: (lifecycles[lifecycle_id].netuid if lifecycle_id in lifecycles else lifecycle_id, lifecycle_id))
-    if not ready:
-        return heading + '<p class="muted">Fewer than two stored spots for every subnet on these blocks.</p>'
-    shown = ready[:SPOT_CHARTS]
-    parts = [heading]
-    if len(ready) > len(shown):
-        parts.append(
-            f'<p class="note">Showing {number(len(shown))} netuids with at least two stored spots. '
-            f"{number(len(ready) - len(shown))} others also have spots.</p>"
+        points = observed_series(heights, {height: values.get(height) for height in heights})
+        observed = [point for point in points if point is not None]
+        if len(observed) < 2:
+            continue
+        lifecycle = lifecycles.get(lifecycle_id)
+        netuid = lifecycle.netuid if lifecycle is not None else lifecycle_id
+        ranked.append((lifecycle_id, netuid, abs(observed[-1] - observed[0])))
+        series[lifecycle_id] = (points, observed)
+    ordered = spot_order(ranked)
+    if not ordered:
+        return _board(title, '<p class="muted">Fewer than two stored spots for every subnet on these blocks.</p>')
+    shown = ordered[:SPOT_CHARTS]
+    note = "Largest change from the first stored spot on this window to the last. The reserve ratio is not this price."
+    if len(ordered) > len(shown):
+        note = (
+            f"Largest change from the first stored spot on this window to the last. "
+            f"{number(len(ordered) - len(shown))} other netuids also have two stored spots. "
+            "The reserve ratio is not this price."
         )
+    cards = []
     for lifecycle_id in shown:
         lifecycle = lifecycles.get(lifecycle_id)
         label = f"lifecycle {lifecycle_id}" if lifecycle is None else f"netuid {lifecycle.netuid}"
@@ -196,18 +224,16 @@ def _spot_charts(session: Session, heights: list[int]) -> str:
             label += " · root"
         elif lifecycle is not None and names.get(lifecycle.netuid):
             label += f" · {names[lifecycle.netuid]}"
-        values = by_lifecycle[lifecycle_id]
-        points = observed_series(heights, {height: values.get(height) for height in heights})
-        observed = [point for point in points if point is not None]
-        parts.append(
-            f"<h3>{html.escape(label)}</h3>"
-            + series_svg(points, color="var(--accent)")
-            + (
-                f'<p class="note">Low {tao(min(observed))} · high {tao(max(observed))} · '
-                f"latest {tao(observed[-1])} TAO per alpha. The reserve ratio is not this price.</p>"
+        points, observed = series[lifecycle_id]
+        cards.append(
+            _spark(
+                label,
+                points,
+                tao(observed[-1]),
+                f"Low {tao(min(observed))} · high {tao(max(observed))} · {_move(observed[0], observed[-1])}",
             )
         )
-    return "".join(parts)
+    return _board(title, f'<div class="sparks">{"".join(cards)}</div>', note)
 
 
 def _classified(session: Session, blocks: list[Block], heights: list[int]) -> str:
@@ -219,12 +245,12 @@ def _classified(session: Session, blocks: list[Block], heights: list[int]) -> st
             .order_by(MarketTransaction.block_number, MarketTransaction.event_index)
         )
     )
-    heading = "<h3>Classified trades</h3>"
+    title = "Classified trades"
     if not trades:
-        return (
-            heading
-            + '<p class="muted">No classified trade is stored on these blocks. '
-            "Regime, correlation, and score passes stay unread: their lookback is longer than this contiguous live range.</p>"
+        return _board(
+            title,
+            '<p class="muted">No classified trade is stored on these blocks. '
+            "Regime, correlation, and score passes stay unread: their lookback is longer than this contiguous live range.</p>",
         )
     lifecycles = {
         row.id: row.netuid
@@ -253,16 +279,19 @@ def _classified(session: Session, blocks: list[Block], heights: list[int]) -> st
     )
     flows = session.scalar(select(func.count()).select_from(CapitalFlow))
     summary = " ".join(f"{html.escape(name)} {number(count)}" for name, count in sorted(counts.items()))
+    buy_points = observed_series(heights, buys)
+    sell_points = observed_series(heights, sells)
+    cards = (
+        '<div class="sparks">'
+        + _tao_card("Alpha buy", buy_points, list(buys.values()))
+        + _tao_card("Alpha sell", sell_points, list(sells.values()))
+        + "</div>"
+    )
     body = (
         f"<p>{summary}. 5-minute spot candles with a close: {number(int(candles or 0))}. "
         f"Capital-flow rows: {number(int(flows or 0))}. "
         "Regime, correlation, and score passes stay unread: their lookback is longer than this contiguous live range.</p>"
-        "<h3>Alpha buy TAO</h3>"
-        + series_svg(observed_series(heights, buys), color="var(--ok)")
-        + _tao_caption(list(buys.values()))
-        + "<h3>Alpha sell TAO</h3>"
-        + series_svg(observed_series(heights, sells), color="var(--warn)")
-        + _tao_caption(list(sells.values()))
+        + cards
     )
     recent = [
         [
@@ -275,20 +304,34 @@ def _classified(session: Session, blocks: list[Block], heights: list[int]) -> st
         ]
         for trade in trades[-8:]
     ]
-    return heading + body + table(
-        ["Block", "Netuid", "Type", "TAO", "Alpha", "Spot"],
-        recent,
-        numeric={0, 1, 3, 4, 5},
+    return _board(
+        title,
+        body
+        + table(
+            ["Block", "Netuid", "Type", "TAO", "Alpha", "Spot"],
+            recent,
+            numeric={0, 1, 3, 4, 5},
+        ),
     )
 
 
-def _tao_caption(amounts: list[Decimal]) -> str:
+def _tao_card(title: str, points: list[Decimal | None], amounts: list[Decimal]) -> str:
     if len(amounts) < 2:
-        return '<p class="muted">Fewer than two stored blocks.</p>'
-    return (
-        f'<p class="note">Low {tao(min(amounts))} · high {tao(max(amounts))} · '
-        f"latest {tao(amounts[-1])} TAO on that block.</p>"
+        return _spark(title, points, "", "")
+    return _spark(
+        title,
+        points,
+        tao(amounts[-1]),
+        f"Low {tao(min(amounts))} · high {tao(max(amounts))} TAO on a block",
     )
+
+
+def _move(first: Decimal, last: Decimal) -> str:
+    change = last - first
+    if change == 0:
+        return "unchanged from the first spot"
+    direction = "higher" if change > 0 else "lower"
+    return f"{tao(abs(change))} {direction} than the first spot"
 
 
 def _recent(blocks: list[Block]) -> str:
@@ -304,8 +347,11 @@ def _recent(blocks: list[Block]) -> str:
     ]
     if not rows:
         return ""
-    return "<h3>Latest stored blocks</h3>" + table(
-        ["Block", "Chain time", "Spec", "Events", "Extrinsics"],
-        rows,
-        numeric={0, 2, 3, 4},
+    return _board(
+        "Latest stored blocks",
+        table(
+            ["Block", "Chain time", "Spec", "Events", "Extrinsics"],
+            rows,
+            numeric={0, 2, 3, 4},
+        ),
     )
