@@ -1,30 +1,57 @@
-"""Read-only paper accounts. Figures come from stored rows. The page does not submit a transaction."""
+"""Paper accounts and the settings form. Figures come from stored rows. The page does not submit a chain transaction."""
 
 from __future__ import annotations
+
+import html
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import layout
+from app.config.loader import load_config
 from app.database.models.btps import (
     PaperAccount,
     PaperAlert,
     PaperFill,
     PaperOrder,
+    PaperReplayRun,
     PaperSnapshot,
     PaperWorker,
 )
+from app.paper.acceptance import operational_status
 from app.paper.account import snapshot
+from app.paper.readiness import survey
+from app.paper.settings import RAO_PER_TAO
 
 
-def render_btps(session: Session, *, account_id: int | None) -> tuple[int, str]:
+def render_btps(
+    session: Session,
+    *,
+    account_id: int | None,
+    error: str | None = None,
+    form: dict[str, str] | None = None,
+) -> tuple[int, str]:
     accounts = session.scalars(select(PaperAccount).order_by(PaperAccount.id).limit(50)).all()
+    notice = layout.state_block(400, "invalid_argument", error) if error else ""
     parts = [
+        notice,
         layout.section(
             "Accounts",
             _accounts(accounts),
             "Simulated paper account. Not a blockchain transaction. execution_enabled stays false.",
-        )
+        ),
+        layout.section(
+            "Operations",
+            _operations(session),
+            "Real historical and real-time paper stay blocked until ingestion, warm-up, a human strategy approval, and an armed account are all present. This page cannot turn on live execution.",
+        ),
+        layout.section("Settings", _settings_form(session, account_id, form)),
+        layout.section(
+            "Readiness",
+            _readiness(session),
+            "Stored heights and configured windows. A missing checkpoint stays empty. This section does not write live_blocks.",
+        ),
     ]
     if account_id is None and not accounts:
         parts.insert(0, layout.state_block(200, "no_accounts", "No paper account."))
@@ -72,6 +99,8 @@ def _detail(session: Session, account: PaperAccount) -> str:
             ["Realized", layout.tao(view.realized_tao_rao)],
             ["Unrealized", layout.tao(None)],
             ["Checkpoint", layout.text(None if worker is None else worker.last_signal_id)],
+            ["Mode", layout.text(account.mode)],
+            ["Run", layout.text(account.run_id)],
             ["execution_enabled", layout.text(False)],
         ],
     )
@@ -97,9 +126,199 @@ def _detail(session: Session, account: PaperAccount) -> str:
             layout.section("Equity", curve, "Stored snapshot equity. A missing equity point is not drawn as zero."),
             layout.section("Orders", layout.table(["Status", "Action", "Reason", "Requested", "Output", "Fee"], order_rows, numeric={3, 4, 5})),
             layout.section("Alerts", layout.table(["Code", "Message"], [[layout.text(row.code), layout.text(row.message)] for row in alerts])),
+            layout.section(
+                "Historical replay",
+                _replay_table(session, account.id),
+                "A historical run uses the signal's own block. A later quote is not applied back to it. execution_enabled stays false.",
+            ),
         ]
     )
     return body
+
+
+def _settings_form(session: Session, account_id: int | None, form: dict[str, str] | None) -> str:
+    sizes = [int(size) for size in load_config(require_database=False).quotes.sizes_tao]
+    values = dict(form) if form is not None else _stored_fields(session, account_id)
+    size_value = values.get("order_size_tao", "")
+    options = ['<option value="">Select a quote size</option>']
+    for size in sizes:
+        selected = " selected" if str(size) == size_value else ""
+        options.append(f'<option value="{size}"{selected}>{size} TAO</option>')
+    armed = " checked" if values.get("arm") == "on" else ""
+    listed = ", ".join(str(size) for size in sizes)
+    return (
+        '<form class="settings" method="post" action="/paper/settings">'
+        "<fieldset><legend>Virtual account</legend>"
+        "<label>Simulation mode"
+        '<select name="mode" required><option value="">Select a mode</option>'
+        f'<option value="HISTORICAL_REPLAY"{_selected(values.get("mode"), "HISTORICAL_REPLAY")}>HISTORICAL_REPLAY</option>'
+        f'<option value="REALTIME_PAPER"{_selected(values.get("mode"), "REALTIME_PAPER")}>REALTIME_PAPER</option>'
+        "</select>"
+        '<span class="field-help">HISTORICAL_REPLAY reads a stored block range and does not write live_blocks. '
+        "REALTIME_PAPER is for fresh finalized data. Choosing a mode does not arm the worker, set a risk budget, "
+        "or approve a strategy. Nothing is selected until you choose one.</span></label>"
+        "<label>Run identity"
+        f'<input name="run_id" required maxlength="100" autocomplete="off" value="{html.escape(values.get("run_id", ""))}">'
+        '<span class="field-help">Name of this simulation. It is stored on the account and copied onto later paper orders '
+        "with the account id and the mode. A chain address, a secret, or a URL is refused. "
+        "The box stays empty until you type one.</span></label>"
+        "<label>Account name"
+        f'<input name="name" required maxlength="100" autocomplete="off" value="{html.escape(values.get("name", ""))}">'
+        '<span class="field-help">Name of this virtual account. It is not a chain address. '
+        "The same name with the same opening amount returns the stored account.</span></label>"
+        "<label>Opening TAO"
+        f'<input name="opening_tao" required inputmode="decimal" autocomplete="off" value="{html.escape(values.get("opening_tao", ""))}">'
+        '<span class="field-help">Virtual TAO credited once. 1 TAO is 1,000,000,000 rao, and more than 9 decimal places is refused. '
+        "A second amount for the same name is refused, so saving again cannot mint capital. "
+        "This is not a wallet deposit, and the field stays empty until you type an amount.</span></label>"
+        "<label>Order size"
+        f'<select name="order_size_tao">{"".join(options)}</select>'
+        f'<span class="field-help">TAO quantity the paper worker asks to trade. Quotes are stored only for {html.escape(listed)} TAO, '
+        "so another size cannot fill. Nothing is selected until you choose one.</span></label>"
+        "</fieldset>"
+        "<fieldset><legend>Risk</legend>"
+        "<label>Risk budget"
+        f'<input name="risk_budget" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("risk_budget", ""))}">'
+        '<span class="field-help">Fraction r in the existing rule floor(equity × r / d) rao. '
+        "Leave this and stop distance blank and every buy is refused with risk_budget_not_configured. "
+        "This page does not fill in a budget for you.</span></label>"
+        "<label>Stop distance"
+        f'<input name="stop_distance" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("stop_distance", ""))}">'
+        '<span class="field-help">Fraction d in that same rule. Set both fractions, or leave both blank. '
+        "One without the other is refused. Zero and negative values are refused.</span></label>"
+        "<label>Arm the paper worker"
+        f'<span><input type="checkbox" name="arm" value="on"{armed}> Store the worker as running</span>'
+        '<span class="field-help">Unchecked saves the settings and leaves the worker paused, so a paper pass posts nothing. '
+        "Checked sets the worker to running. Arming does not validate a signal, approve a strategy, or set execution_enabled. "
+        "A stopped worker cannot be changed here.</span></label>"
+        "</fieldset>"
+        "<fieldset><legend>Fixed</legend>"
+        '<ul class="plain">'
+        "<li><strong>Mode.</strong> Paper simulation only. Saving this form does not start a historical replay or a real-time paper run.</li>"
+        "<li><strong>execution_enabled.</strong> Stays false on the account, the worker, and every order. A posted value is ignored.</li>"
+        "<li><strong>Signing and broadcasting.</strong> Stay off. This form does not ask for a key.</li>"
+        "<li><strong>Strategy validation.</strong> Stays required. The publisher writes UNVALIDATED. One reviewed signal can be marked VALIDATED separately.</li>"
+        "<li><strong>Risk authorization.</strong> Stays required. btrs-policy-v2 default-denies when a required input is missing.</li>"
+        "<li><strong>Quotes.</strong> A fill uses a stored quote at the signal block, direction, and size. Chain state is not changed.</li>"
+        "</ul></fieldset>"
+        '<p><button type="submit">Save paper settings</button></p>'
+        "</form>"
+    )
+
+
+def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
+    if account_id is None:
+        return {}
+    account = session.get(PaperAccount, account_id)
+    if account is None:
+        return {}
+    worker = session.get(PaperWorker, account.id)
+    fields = {
+        "name": account.name,
+        "opening_tao": format(Decimal(account.initial_tao_rao) / RAO_PER_TAO, "f"),
+        "mode": account.mode or "",
+        "run_id": account.run_id or "",
+    }
+    if worker is None:
+        return fields
+    requested = Decimal(worker.requested_rao) / RAO_PER_TAO
+    if requested == requested.to_integral_value():
+        fields["order_size_tao"] = str(int(requested))
+    if worker.risk_budget is not None:
+        fields["risk_budget"] = format(Decimal(worker.risk_budget), "f")
+    if worker.stop_distance is not None:
+        fields["stop_distance"] = format(Decimal(worker.stop_distance), "f")
+    if worker.status == "running":
+        fields["arm"] = "on"
+    return fields
+
+
+def _replay_table(session: Session, account_id: int) -> str:
+    rows = session.scalars(
+        select(PaperReplayRun).where(PaperReplayRun.account_id == account_id).order_by(PaperReplayRun.updated_at.desc()).limit(20)
+    ).all()
+    body = [
+        [
+            layout.text(row.run_id),
+            layout.text(row.status),
+            layout.text(f"{row.range_start}–{row.range_end}"),
+            layout.text(row.last_block),
+            layout.text(row.decoder_id),
+            layout.text(row.simulator_version),
+            layout.text(False),
+        ]
+        for row in rows
+    ]
+    return layout.table(
+        ["Run", "Status", "Range", "Clock", "Decoder", "Simulator", "execution_enabled"],
+        body,
+        numeric={3},
+    ) or '<p class="muted">No historical replay.</p>'
+
+
+def _operations(session: Session) -> str:
+    status, reasons = operational_status(session)
+    listed = ", ".join(reasons) if reasons else "none"
+    body = f"<p>Status {html.escape(status)}. Blockers: {html.escape(listed)}.</p>"
+    return body + (
+        '<form class="settings" method="post" action="/paper/review">'
+        "<fieldset><legend>Strategy version</legend>"
+        '<label>Version id <input name="version_id" inputmode="numeric" autocomplete="off">'
+        '<span class="field-help">The stored strategy version to review. Blank evidence is refused. '
+        "Approving records a human review and leaves the strategy row UNVALIDATED.</span></label>"
+        '<label>Reviewer <input name="operator" maxlength="100" autocomplete="off">'
+        '<span class="field-help">The person making this decision. A blank name is refused.</span></label>'
+        '<label>Evidence <input name="evidence" maxlength="500" autocomplete="off">'
+        '<span class="field-help">What was reviewed. A URL is refused. This form does not invent a backtest result.</span></label>'
+        '<p><button name="action" value="approve">Approve version</button> '
+        '<button name="action" value="revoke_strategy">Revoke version</button></p>'
+        "</fieldset>"
+        "<fieldset><legend>Signal</legend>"
+        '<label>Signal id <input name="signal_id" maxlength="200" autocomplete="off">'
+        '<span class="field-help">One signal. There is no approve-all action.</span></label>'
+        '<label>Expiry <input name="expires_at" type="datetime-local">'
+        '<span class="field-help">Required to validate. It must be later than the review time.</span></label>'
+        '<p><button name="action" value="request">Request review</button> '
+        '<button name="action" value="validate">Validate</button> '
+        '<button name="action" value="reject">Reject</button> '
+        '<button name="action" value="revoke_signal">Revoke signal</button></p>'
+        "</fieldset></form>"
+    )
+
+
+def _readiness(session: Session) -> str:
+    report = survey(session)
+    marks = layout.table(
+        ["Checkpoint", "Block"],
+        [
+            ["Highest stored", layout.number(report.highest_stored)],
+            ["Verified prefix", layout.number(report.verified_prefix_end)],
+            ["Ingestion", layout.number(report.ingestion_block)],
+            ["Paper replay", layout.number(report.replay_block)],
+            ["Analytics", layout.number(report.analytics_block)],
+            ["Strategy", layout.number(report.strategy_block)],
+        ],
+        numeric={1},
+    )
+    features = layout.table(
+        ["Window", "Required", "Stored", "Result"],
+        [
+            [
+                layout.text(feature.name),
+                layout.text(feature.required if feature.required is not None else feature.unit),
+                layout.text(feature.stored),
+                layout.text(feature.reason),
+            ]
+            for feature in report.features
+        ],
+        numeric={1, 2},
+    )
+    spans = ", ".join(f"{start}–{end}" for start, end in report.ranges) or "none"
+    return marks + features + f'<p class="field-help">Contiguous stored ranges: {html.escape(spans)}. Regime counts its lookback once for the current window and again for each volatility baseline window, then adds the base bucket. Scoring uses that same depth because it reads the regime. Correlation windows stay separate. Indicators have no configured lookback. A return is the stored spot change against the previous adjacent block. Fewer than 2 returns leaves volatility missing. The reserve is not used as the price.</p>'
+
+
+def _selected(current: str | None, choice: str) -> str:
+    return " selected" if current == choice else ""
 
 
 def _curve(points: list[PaperSnapshot]) -> str:

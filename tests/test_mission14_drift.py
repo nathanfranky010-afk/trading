@@ -73,6 +73,6 @@ def test_drift_is_insufficient_and_opens_no_risk_decision() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.monitoring_drift")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
     finally:
         engine.dispose()

@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -45,8 +45,21 @@ from app.api.btss_read import (
     versions as strategy_versions,
 )
 from app.api import layout
-from app.api.auth_web import install_auth
+from app.api.auth_web import _form, _same_origin, install_auth
 from app.auth.service import Authenticator
+from app.config.loader import load_config
+from app.core.errors import ConfigError
+from app.paper.settings import apply_settings_form
+from app.paper.worker import require_test_database
+from app.strategy.validation import (
+    approve_strategy,
+    expire_signal,
+    reject_signal,
+    request_review,
+    revoke_signal,
+    revoke_strategy,
+    validate_signal,
+)
 from app.api.dashboard import render_dashboard
 from app.api.home import render_home
 from app.database.models import (
@@ -645,6 +658,63 @@ def create_app(
         status_code, body = render_btps(session, account_id=account_id)
         return HTMLResponse(body, status_code=status_code)
 
+    @app.post("/paper/settings", response_class=HTMLResponse)
+    async def paper_settings(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        if not _same_origin(request):
+            return HTMLResponse(
+                layout.page("Paper", layout.state_block(403, "invalid_argument", "Settings request came from another site."), active="/btps"),
+                status_code=403,
+            )
+        try:
+            require_test_database(str(session.get_bind().url))
+        except ConfigError as exc:
+            return HTMLResponse(
+                layout.page("Paper", layout.state_block(400, "invalid_argument", str(exc)), active="/btps"),
+                status_code=400,
+            )
+        form = await _form(request)
+        if not form and await request.body():
+            status_code, body = render_btps(session, account_id=None, error="The settings form was too large.")
+            return HTMLResponse(body, status_code=400)
+        try:
+            account = apply_settings_form(
+                session,
+                form,
+                load_config(require_database=False).quotes.sizes_tao,
+                datetime.now(timezone.utc),
+            )
+            session.commit()
+        except ConfigError as exc:
+            session.rollback()
+            status_code, body = render_btps(session, account_id=None, error=str(exc), form=form)
+            return HTMLResponse(body, status_code=400)
+        return RedirectResponse(f"/btps?account={account.account_id}", status_code=303)
+
+    @app.post("/paper/review", response_class=HTMLResponse)
+    async def paper_review(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        if not _same_origin(request):
+            return HTMLResponse(
+                layout.page("Paper", layout.state_block(403, "invalid_argument", "Review request came from another site."), active="/btps"),
+                status_code=403,
+            )
+        try:
+            require_test_database(str(session.get_bind().url))
+        except ConfigError as exc:
+            return HTMLResponse(
+                layout.page("Paper", layout.state_block(400, "invalid_argument", str(exc)), active="/btps"),
+                status_code=400,
+            )
+        form = await _form(request)
+        reviewed_at = datetime.now(timezone.utc)
+        try:
+            _apply_review(session, form, reviewed_at)
+            session.commit()
+        except ConfigError as exc:
+            session.rollback()
+            status_code, body = render_btps(session, account_id=None, error=str(exc), form=form)
+            return HTMLResponse(body, status_code=400)
+        return RedirectResponse("/btps", status_code=303)
+
     @app.get("/btes", response_class=HTMLResponse)
     def btes_page(order: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
         status_code, body = render_btes(session, order_key=order or None)
@@ -666,6 +736,39 @@ def create_app(
         return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None})
 
     return app
+
+
+def _apply_review(session: Session, form: dict[str, str], reviewed_at: datetime) -> None:
+    action = form.get("action", "")
+    operator = form.get("operator", "")
+    evidence = form.get("evidence", "")
+    if action in {"approve", "revoke_strategy"}:
+        try:
+            version_id = int(form.get("version_id", ""))
+        except ValueError:
+            raise ConfigError("version_id") from None
+        if action == "approve":
+            approve_strategy(session, version_id, operator, evidence, reviewed_at)
+        else:
+            revoke_strategy(session, version_id, operator, evidence, reviewed_at)
+        return
+    signal_id = form.get("signal_id", "")
+    if action == "request":
+        request_review(session, signal_id, operator, reviewed_at)
+        return
+    if action == "reject":
+        reject_signal(session, signal_id, operator, reviewed_at)
+        return
+    if action == "revoke_signal":
+        revoke_signal(session, signal_id, operator, reviewed_at)
+        return
+    if action == "validate":
+        expiry = _time(form.get("expires_at") or None, "expires_at")
+        if not isinstance(expiry, datetime):
+            raise ConfigError("expiry")
+        validate_signal(session, signal_id, operator, expiry, reviewed_at)
+        return
+    raise ConfigError("action")
 
 
 def _signal_children(session: Session, signal_id: str, loader: Callable[..., Any]) -> JSONResponse:

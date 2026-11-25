@@ -1,5 +1,63 @@
 # Progress
 
+## Goal A — paper acceptance — 2026-11-25
+
+Status: a human can approve one strategy version and review one signal. `execution_enabled` stays false. Real historical replay and real-time paper are BLOCKED. Job 1 was not restarted.
+
+- Approving a version records the reviewer and the evidence. The strategy row stays UNVALIDATED. Blank evidence is refused. A revoked version cannot validate a new signal.
+- A signal moves UNVALIDATED, VALIDATION_PENDING, VALIDATED, REJECTED, EXPIRED, or REVOKED. Repeating a validation with the same expiry returns the same row. A revoked signal is refused.
+- Risk accepts a spec only when a runtime profile is registered. Spec 494 can pass that check. Spec 496 is refused. The decision still cannot sign.
+- An account is CONFIGURED until its worker is armed. An unarmed account posts nothing. The live report is BLOCKED: there is no ingestion checkpoint, the stored warm-up is short, and no operational account is armed.
+
+## Goal A — paper features — 2026-11-25
+
+Status: a paper decision can read stored spot, reserve, return, volatility, drawdown, and regime at one block. `execution_enabled` stays false. A missing observation stays missing. Job 1 was not restarted.
+
+- Return is the stored spot change against the previous adjacent block. Volatility is the sample standard deviation of those returns, divisor n − 1, and it is not annualized. Fewer than 2 returns leaves both missing.
+- The policy drawdown is peak equity minus equity, in rao. The reserve is stored beside the spot and is not used as the price.
+- A regime label is the stored `btas-regime-v2` row at or before the block. Pearson on a short window or a zero-variance series stays missing. A historical replay with no pinned return series uses these spot returns.
+
+## Goal A — historical replay — 2026-11-25
+
+Status: a paused historical run can be resumed on one verified range. `execution_enabled` stays false. The fill uses the quote on the signal's own block. A later quote is not applied back to it. Job 1 was not restarted.
+
+- The run is separate from the real-time worker. Opening it does not arm that worker. Pause and stop post nothing.
+- Repeating the walk does not post a second buy. A second account with the same range ends at the same cash and alpha.
+- Revision `0339_paper_replay` stores the run and the signals it has already visited. The paper replay readiness checkpoint is not moved by this walk.
+
+## Goal A — paper readiness — 2026-11-25
+
+Status: a stored range can be judged without writing `live_blocks`. `execution_enabled` stays false. A short range does not advance the paper replay checkpoint. Job 1 was not restarted.
+
+- Highest stored height, the contiguous prefix, ingestion, paper replay, analytics, and strategy watermarks are read separately. A missing one stays empty.
+- Regime depth is its lookback repeated for the current window and each volatility baseline window, plus the base bucket. The 24h lookback plus that base bucket stays 289. Scoring uses the regime depth because it reads the regime. Correlation windows stay separate. Indicators have no configured lookback.
+- The paper replay watermark moves only across stored, supported blocks whose windows are complete. A gap, an unsupported spec, or a short window leaves the stored watermark where it was.
+
+## Goal A — paper simulation boundary — 2026-11-25
+
+Status: a paper account can carry `HISTORICAL_REPLAY` or `REALTIME_PAPER` and a run identity. `execution_enabled` stays false. Choosing a mode does not arm the worker or set a risk budget. Job 1 was not restarted.
+
+- The paper package does not import the execution adapter. A posted execution flag is ignored. A chain address, a secret, or a URL is refused as an account name or a run identity.
+- An order written with that authorization stores the mode, the account, and the run identity.
+- Revision `0338_paper_simulation` adds the columns. Downgrade refuses while a mode or run identity is stored.
+
+## Goal A — paper settings form — 2026-11-25
+
+Status: the paper page can store a virtual account from the form. `execution_enabled` stays false. No risk budget is filled in unless the form sends both fractions. Job 1 was not restarted.
+
+- Account name, opening TAO, and order size are typed or chosen. Quote sizes stay the configured list. Opening TAO is credited once.
+- Risk budget and stop distance are saved only when both are sent. Blank leaves every buy refused with `risk_budget_not_configured`.
+- An unchecked arm box stores the worker paused. A checked box sets it running. Neither box turns on signing or broadcasting.
+- The form explains each field. A posted execution flag is ignored.
+
+## Goal A — paper fixture path — 2026-11-25
+
+Status: one audited validation can reach a virtual buy and sell. `execution_enabled` stays false. Job 1 was not restarted. No operational account was armed.
+
+- `validate_signal` sets one `BUY`, `SELL`, or `REDUCE` signal to `VALIDATED` and records who did it. A blank operator is refused. The publisher still writes `UNVALIDATED`.
+- `historical_ready` requires every block in the range and the requested lookback. It does not write `live_blocks`.
+- A rolled-back fixture buys 10 TAO for 1,000 alpha and sells that alpha for 9 TAO. Cash ends at 99 TAO. The chain rows are not kept.
+
 ## Goal A — runtime adaptation acceptance — 2026-11-24
 
 Status: a compatible upgrade is registered from metadata and runtime probes. `execution_enabled` stays false. Job 1 was not restarted.

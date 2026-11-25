@@ -54,6 +54,6 @@ def test_release_migration_stays_unauthorized() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.release_migrations")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.recovery_backups")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
     finally:
         engine.dispose()

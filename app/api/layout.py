@@ -75,7 +75,13 @@ section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(>
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:1rem}
 .grid section{margin-bottom:0}
 form.filters{display:flex;flex-wrap:wrap;gap:.85rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:.9rem 1rem;margin-bottom:1rem}
-form.filters label,form.auth label{display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--muted);gap:.3rem}
+form.filters label,form.auth label,form.settings label{display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--muted);gap:.3rem}
+form.settings{display:grid;gap:1rem;max-width:42rem}
+form.settings fieldset{border:1px solid var(--line);border-radius:12px;margin:0;padding:.9rem 1rem 1rem}
+form.settings legend{font-weight:700;padding:0 .25rem}
+.field-help{font-weight:400;color:var(--muted);font-size:13px;line-height:1.45}
+form.settings ul{margin:.2rem 0 0;padding-left:1.1rem}
+form.settings li{margin:.45rem 0}
 select,input{font:inherit;padding:.48rem .6rem;border:1px solid #d5dbe6;border-radius:10px;background:#fff;color:var(--fg)}
 select[name=lifecycle_id]{min-width:16rem}
 form.auth{display:grid;gap:.85rem;width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:1.25rem}

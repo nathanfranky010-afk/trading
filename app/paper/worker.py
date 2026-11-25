@@ -115,22 +115,28 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
             select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
         )
         if attempt is None:
-            proposal = propose(
-                session,
-                policy,
-                account_id,
-                signal.signal_id,
-                signal.as_of,
-                int(row.requested_rao),
-                None,
-            )
+            try:
+                proposal = propose(
+                    session,
+                    policy,
+                    account_id,
+                    signal.signal_id,
+                    signal.as_of,
+                    int(row.requested_rao),
+                    None,
+                )
+                reason = proposal.reason
+                decision_id = None if proposal.decision is None else proposal.decision.decision_id
+            except ConfigError as exc:
+                reason = str(exc)
+                decision_id = None
             session.add(
                 PaperAttempt(
                     account_id=account_id,
                     signal_id=signal.signal_id,
                     block_number=signal.as_of_block,
-                    reason=proposal.reason,
-                    decision_id=None if proposal.decision is None else proposal.decision.decision_id,
+                    reason=reason,
+                    decision_id=decision_id,
                 )
             )
             processed += 1

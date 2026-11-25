@@ -120,7 +120,7 @@ class StrategySignal(BtssBase):
             name="action_known",
         ),
         CheckConstraint(
-            "validation_status IN ('UNVALIDATED', 'VALIDATED')",
+            "validation_status IN ('UNVALIDATED', 'VALIDATION_PENDING', 'VALIDATED', 'REJECTED', 'EXPIRED', 'REVOKED')",
             name="validation_known",
         ),
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
@@ -176,6 +176,26 @@ class SignalHistory(BtssBase):
     state: Mapped[str] = mapped_column(Text)
     reason: Mapped[str] = mapped_column(Text)
     effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StrategyReview(BtssBase):
+    """A human decision on one strategy version. It does not mark the strategy VALIDATED."""
+
+    __tablename__ = "strategy_reviews"
+    __table_args__ = (
+        CheckConstraint("status IN ('APPROVED', 'REVOKED')", name="status_known"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("length(btrim(reviewer)) > 0", name="reviewer_present"),
+        CheckConstraint("length(btrim(evidence)) > 0 AND position('://' in evidence) = 0", name="evidence_plain"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("btss.strategy_versions.id", ondelete="RESTRICT"))
+    reviewer: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class SignalOutcome(BtssBase):

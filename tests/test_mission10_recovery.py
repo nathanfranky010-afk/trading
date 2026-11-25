@@ -25,6 +25,7 @@ from app.paper.account import open_account
 from app.paper.signal import propose
 from app.risk.decision import Policy
 from app.strategy.registry import CONSUMER
+from app.strategy.validation import approve_strategy
 from tests.test_btes_policy import SIZE, WHEN, _request
 
 OBSERVED = ObservedCall(hotkey="5ObservedHotkey", limit_price_rao=5_000_000, allow_partial=False)
@@ -91,7 +92,7 @@ def _paper_spec(session: Session) -> None:
     minimum = session.scalar(select(func.min(Block.block_number)))
     assert minimum is not None and minimum > 1
     block_number = minimum - 1
-    session.add(Block(block_number=block_number, block_hash="m10-spec-494", block_time=WHEN, spec_version=494, source="backfill"))
+    session.add(Block(block_number=block_number, block_hash="m10-spec-496", block_time=WHEN, spec_version=496, source="backfill"))
     lifecycle = session.scalars(select(SubnetLifecycle).order_by(SubnetLifecycle.id).limit(1)).first()
     assert lifecycle is not None
     session.add(Strategy(id="m10_recovery", name="probe", status="RESEARCH", validation_status="UNVALIDATED"))
@@ -99,6 +100,7 @@ def _paper_spec(session: Session) -> None:
     version = StrategyVersion(strategy_id="m10_recovery", version="0", code_hash="probe", config_hash="probe", created_at=WHEN)
     session.add(version)
     session.flush()
+    approve_strategy(session, version.id, "research-operator", "fixture coverage", WHEN)
     run = StrategyRun(version_id=version.id, evaluated_at=WHEN, status="completed")
     session.add(run)
     session.flush()

@@ -10,6 +10,8 @@ from decimal import Decimal, ROUND_DOWN
 from typing import Literal
 
 from app.backtesting.metrics import _volatility
+from app.blockchain.runtimes import runtime_profile
+from app.core.errors import RuntimeUnsupported
 
 POLICY_VERSION = "btrs-policy-v2"
 SPECS = frozenset({491, 492, 493})
@@ -114,7 +116,7 @@ def _reason(policy: Policy, request: RiskRequest) -> str | None:
         return "unsupported_action"
     if not request.signal_id:
         return "missing_signal"
-    if request.spec_version not in SPECS:
+    if not _runtime_known(request.spec_version):
         return "unsupported_spec"
     if request.signal_block is None:
         return "missing_signal_block"
@@ -213,6 +215,17 @@ def _market_reason(policy: Policy, request: RiskRequest) -> str | None:
         if _volatility(request.returns) is None:
             return "missing_volatility"
     return None
+
+
+def _runtime_known(spec_version: int | None) -> bool:
+    """A spec is usable when a profile was registered. A higher number alone is not enough."""
+    if spec_version is None:
+        return False
+    try:
+        runtime_profile(spec_version)
+    except RuntimeUnsupported:
+        return False
+    return True
 
 
 def _budget_rao(equity_rao: int | None, policy: Policy) -> int | None:

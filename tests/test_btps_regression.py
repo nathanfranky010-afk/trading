@@ -23,6 +23,7 @@ from app.paper.signal import propose
 from app.paper.worker import arm, emergency_stop, run_once
 from app.risk.decision import Policy
 from app.strategy.registry import CONSUMER
+from app.strategy.validation import approve_strategy
 
 WHEN = datetime(2026, 11, 22, 18, 30, tzinfo=timezone.utc)
 TAO = 1_000_000_000
@@ -122,6 +123,7 @@ def _quote(session: Session, lifecycle: SubnetLifecycle, block_number: int) -> N
     version = StrategyVersion(strategy_id="btps_reg", version="0", code_hash="probe", config_hash="probe", created_at=WHEN)
     session.add(version)
     session.flush()
+    approve_strategy(session, version.id, "research-operator", "fixture coverage", WHEN)
     run = StrategyRun(version_id=version.id, evaluated_at=WHEN, status="completed")
     session.add(run)
     session.flush()
@@ -133,7 +135,7 @@ def _quote(session: Session, lifecycle: SubnetLifecycle, block_number: int) -> N
             block_number=unsupported_block,
             block_hash="btps-spec-494",
             block_time=WHEN,
-            spec_version=494,
+            spec_version=496,
             source="backfill",
         )
     )

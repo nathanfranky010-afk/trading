@@ -28,6 +28,7 @@ from app.paper.signal import propose
 from app.risk.decision import Policy
 from app.risk.paper import PaperBook, paper
 from app.strategy.registry import CONSUMER
+from app.strategy.validation import approve_strategy
 
 WHEN_OFFSET = timedelta(minutes=5)
 TAO = 1_000_000_000
@@ -143,6 +144,7 @@ def _fixture(session: Session, lifecycle: SubnetLifecycle, block_number: int, as
     version = StrategyVersion(strategy_id="m10_probe", version="0", code_hash="probe", config_hash="probe", created_at=as_of)
     session.add(version)
     session.flush()
+    approve_strategy(session, version.id, "research-operator", "fixture coverage", as_of)
     run = StrategyRun(version_id=version.id, evaluated_at=as_of, watermark_block=block_number, status="completed")
     session.add(run)
     session.flush()

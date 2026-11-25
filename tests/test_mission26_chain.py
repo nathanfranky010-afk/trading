@@ -56,6 +56,6 @@ def test_chain_health_stays_failed() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.telemetry_chain")).scalar_one() == 0
             job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
             assert job.cursor == "9544050" and job.status == "paused"
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
     finally:
         engine.dispose()

@@ -22,6 +22,7 @@ from app.paper.account import open_account, snapshot
 from app.paper.signal import propose
 from app.risk.decision import SPECS, Policy
 from app.strategy.registry import CONSUMER
+from app.strategy.validation import approve_strategy
 
 WHEN = datetime(2026, 11, 22, 17, 0, tzinfo=timezone.utc)
 TAO = 1_000_000_000
@@ -56,7 +57,9 @@ def test_an_unvalidated_signal_does_not_post_and_an_approval_only_reserves() -> 
             session = Session(bind=connection)
             account = open_account(session, "probe", 100 * TAO, WHEN)
             stored = session.scalars(select(StrategySignal).where(StrategySignal.action == "BUY").limit(1)).first()
-            assert stored is not None
+            if stored is None:
+                transaction.rollback()
+                pytest.skip("no stored BUY signal")
             blocked = propose(session, policy, account.account_id, stored.signal_id, WHEN, SIZE, returns)
             assert blocked.reason == "unvalidated"
             assert blocked.decision is None
@@ -135,6 +138,7 @@ def _signal_rows(session: Session, lifecycle: SubnetLifecycle, block_number: int
     version = StrategyVersion(strategy_id="btps_probe", version="0", code_hash="probe", config_hash="probe", created_at=WHEN)
     session.add(version)
     session.flush()
+    approve_strategy(session, version.id, "research-operator", "fixture coverage", WHEN)
     run = StrategyRun(version_id=version.id, evaluated_at=WHEN, watermark_block=block_number, status="completed")
     session.add(run)
     session.flush()

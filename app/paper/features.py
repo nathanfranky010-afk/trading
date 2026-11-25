@@ -1,0 +1,116 @@
+"""Paper inputs from stored rows at one block. A missing observation stays missing.
+
+Return is `(P_t - P_{t-1}) / P_{t-1}` for adjacent stored blocks. Volatility is the
+sample standard deviation of those returns, divisor `n - 1`. It is not annualized.
+The policy drawdown is peak equity minus equity, in rao. A reserve is not a price.
+Regime labels are the stored `btas-regime-v2` rows. This module does not write them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.analytics.correlation import REGIME_VERSION, ReturnPoint, aligned, pearson
+from app.backtesting.metrics import _volatility
+from app.database.models import MarketRegime, SubnetPoolSnapshot
+from app.processing.anomalies import percent_change
+
+
+@dataclass(frozen=True)
+class SpotFeatures:
+    spot_rao: int | None
+    reserve_tao_rao: int | None
+    returns: tuple[Decimal, ...] | None
+    volatility: Decimal | None
+    drawdown_rao: int | None
+
+
+def spot_features(
+    session: Session,
+    lifecycle_id: int,
+    as_of_block: int,
+    *,
+    equity_rao: int | None = None,
+    peak_equity_rao: int | None = None,
+) -> SpotFeatures:
+    """Read spots at or before `as_of_block`. A later row is not visible."""
+    rows = session.scalars(
+        select(SubnetPoolSnapshot)
+        .where(
+            SubnetPoolSnapshot.lifecycle_id == lifecycle_id,
+            SubnetPoolSnapshot.block_number <= as_of_block,
+        )
+        .order_by(SubnetPoolSnapshot.block_number)
+    ).all()
+    spot = _latest_spot(rows)
+    reserve = _reserve_at(rows, as_of_block)
+    returns = _returns(rows)
+    return SpotFeatures(spot, reserve, returns, _volatility(returns), observed_drawdown(equity_rao, peak_equity_rao))
+
+
+def observed_drawdown(equity_rao: int | None, peak_equity_rao: int | None) -> int | None:
+    """Peak minus equity, in rao. A missing side stays missing."""
+    if equity_rao is None or peak_equity_rao is None or equity_rao > peak_equity_rao:
+        return None
+    return peak_equity_rao - equity_rao
+
+
+def paired_pearson(
+    left: list[ReturnPoint],
+    right: list[ReturnPoint],
+    as_of_block: int,
+    min_observations: int,
+) -> Decimal | None:
+    """Pearson on pairs at or before `as_of_block`. A short or zero-variance window is missing."""
+    return pearson(aligned(left, right, as_of_block), min_observations)
+
+
+def regime_label(session: Session, lifecycle_id: int, as_of_block: int) -> str | None:
+    """The latest stored regime at or before the block. A later label is not used."""
+    row = session.scalars(
+        select(MarketRegime)
+        .where(
+            MarketRegime.scope == "subnet",
+            MarketRegime.lifecycle_id == lifecycle_id,
+            MarketRegime.model_version == REGIME_VERSION,
+            MarketRegime.as_of_block <= as_of_block,
+        )
+        .order_by(MarketRegime.as_of_block.desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    return row.label
+
+
+def _latest_spot(rows: list[SubnetPoolSnapshot]) -> int | None:
+    for row in reversed(rows):
+        if row.spot_price_rao is not None:
+            return int(row.spot_price_rao)
+    return None
+
+
+def _reserve_at(rows: list[SubnetPoolSnapshot], block_number: int) -> int | None:
+    for row in reversed(rows):
+        if row.block_number == block_number and row.tao_reserve_rao is not None:
+            return int(row.tao_reserve_rao)
+    return None
+
+
+def _returns(rows: list[SubnetPoolSnapshot]) -> tuple[Decimal, ...] | None:
+    observed = [(int(row.block_number), int(row.spot_price_rao)) for row in rows if row.spot_price_rao is not None]
+    values: list[Decimal] = []
+    for (previous_block, previous), (block, current) in zip(observed, observed[1:]):
+        if block != previous_block + 1:
+            continue
+        change = percent_change(Decimal(current), Decimal(previous))
+        if change is None:
+            continue
+        values.append(change)
+    if len(values) < 2:
+        return None
+    return tuple(values)

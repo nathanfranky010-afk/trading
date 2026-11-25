@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.backtesting.accounting.ledger import Ledger
 from app.core.errors import ConfigError
-from app.database.models.btps import PaperAccount, PaperEntry, PaperLeg, PaperReservation
+from app.database.models import WalletAddress
+from app.database.models.btps import PaperAccount, PaperEntry, PaperLeg, PaperReservation, PaperWorker
+from app.paper.boundary import rejected_identifier
 
 STATEMENT = "Simulated paper account. Not a blockchain transaction."
 OPENING = "opening"
@@ -34,6 +36,8 @@ def open_account(session: Session, name: str, initial_tao_rao: int, opened_at: d
     """Open an account with one TAO deposit. The same name and amount returns the stored account."""
     if not name or initial_tao_rao <= 0:
         raise ConfigError("amount must be positive")
+    if rejected_identifier(name) or session.get(WalletAddress, name) is not None:
+        raise ConfigError("wallet")
     existing = session.scalar(select(PaperAccount).where(PaperAccount.name == name))
     if existing is not None:
         if int(existing.initial_tao_rao) != initial_tao_rao:
@@ -74,6 +78,18 @@ def post_buy(session: Session, account_id: int, ref: str, lifecycle_id: int, gro
 def post_sell(session: Session, account_id: int, ref: str, lifecycle_id: int, gross_alpha_rao: int, tao_out_rao: int) -> AccountSnapshot:
     """Gross alpha includes the fee. Proceeds are the supplied TAO output only."""
     return _append(session, account_id, ref, "sell", lifecycle_id, tao_out_rao, gross_alpha_rao)
+
+
+def account_state(session: Session, account_id: int) -> str:
+    """CONFIGURED until the worker is armed. Pause and stop refuse new fills."""
+    row = session.get(PaperWorker, account_id)
+    if row is None:
+        return "CONFIGURED"
+    if row.status == "running":
+        return "ARMED"
+    if row.status == "paused":
+        return "PAUSED"
+    return "STOPPED"
 
 
 def snapshot(session: Session, account_id: int, spots_rao: dict[int, int | None] | None = None) -> AccountSnapshot:

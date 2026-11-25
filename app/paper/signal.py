@@ -10,12 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.models import LiquidityEstimate, SubnetLifecycle
-from app.database.models.btps import PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
+from app.database.models.btps import PaperAccount, PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
 from app.paper.account import post_buy, post_sell, snapshot
+from app.paper.boundary import PaperAuthorization
 from app.risk.decision import Decision, Policy
 from app.risk.paper import PaperBook, paper
 from app.strategy.registry import CONSUMER
+from app.strategy.validation import strategy_allows
 
 
 @dataclass(frozen=True)
@@ -35,13 +37,29 @@ def propose(
     evaluated_at: datetime,
     requested_rao: int | None,
     returns: tuple[Decimal, ...] | None = None,
+    *,
+    authorization: PaperAuthorization | None = None,
 ) -> Proposal:
     """Record a risk decision. An approval fills from the stored quote and posts no second leg."""
+    if authorization is not None and authorization.account_id != account_id:
+        return Proposal("account_mismatch", None, 0, None, False)
+    if authorization is not None:
+        account = session.get(PaperAccount, account_id)
+        if account is None or account.mode != authorization.mode or account.run_id != authorization.run_id:
+            return Proposal("run_mismatch", None, 0, None, False)
     current = snapshot(session, account_id)
     signal = session.get(StrategySignal, signal_id) if signal_id else None
     blocked = _blocked(session, signal)
     if blocked is not None or signal is None:
-        return _persist(session, account_id, signal, requested_rao, evaluated_at, Proposal(blocked or "missing_signal", None, 0, None, False))
+        return _persist(
+            session,
+            account_id,
+            signal,
+            requested_rao,
+            evaluated_at,
+            Proposal(blocked or "missing_signal", None, 0, None, False),
+            authorization,
+        )
     book = _book(session, current, signal, evaluated_at, requested_rao, returns)
     decision = paper(session, policy, signal.signal_id, book, adjust_cash=False)
     if _filled(session, current.account_id, decision.decision_id):
@@ -58,17 +76,25 @@ def propose(
             proposal = Proposal("no_quote", decision, reserved, decision.policy_version, False)
         else:
             proposal = Proposal(decision.reason, decision, reserved or 0, decision.policy_version, False)
-    return _persist(session, account_id, signal, requested_rao, evaluated_at, proposal)
+    return _persist(session, account_id, signal, requested_rao, evaluated_at, proposal, authorization)
 
 
 def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
     if signal is None:
         return "missing_signal"
+    if signal.validation_status == "REVOKED":
+        return "revoked"
+    if signal.validation_status == "REJECTED":
+        return "rejected"
+    if signal.validation_status == "EXPIRED":
+        return "expired"
     if signal.validation_status != "VALIDATED":
         return "unvalidated"
     version = session.get(StrategyVersion, signal.version_id)
     if version is None:
         return "missing_strategy"
+    if strategy_allows(session, version.id) is not None:
+        return "unapproved_strategy"
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
     if checkpoint is None or checkpoint.watermark_block is None:
         return "no_strategy_checkpoint"
@@ -177,6 +203,7 @@ def _persist(
     requested_rao: int | None,
     evaluated_at: datetime,
     proposal: Proposal,
+    authorization: PaperAuthorization | None,
 ) -> Proposal:
     """Store one order. A repeated decision id does not add a second fill or snapshot."""
     if signal is None:
@@ -202,6 +229,8 @@ def _persist(
         reason=proposal.reason,
         requested_rao=requested_rao,
         permitted_rao=permitted,
+        mode=None if authorization is None else authorization.mode,
+        run_id=None if authorization is None else authorization.run_id,
         execution_enabled=False,
     )
     session.add(order)

@@ -23,6 +23,18 @@ class PaperAccount(BtpsBase):
         UniqueConstraint("name", name="uq_paper_accounts_name"),
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
         CheckConstraint("initial_tao_rao > 0", name="opening_positive"),
+        CheckConstraint(
+            "mode IS NULL OR mode IN ('HISTORICAL_REPLAY', 'REALTIME_PAPER')",
+            name="mode_known",
+        ),
+        CheckConstraint(
+            "run_id IS NULL OR (length(btrim(run_id)) > 0 AND position('://' in run_id) = 0)",
+            name="run_id_plain",
+        ),
+        CheckConstraint(
+            "(mode IS NULL AND run_id IS NULL) OR (mode IS NOT NULL AND run_id IS NOT NULL)",
+            name="mode_has_run",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -30,6 +42,8 @@ class PaperAccount(BtpsBase):
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     initial_tao_rao: Mapped[Decimal] = mapped_column(RAO)
     statement: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str | None] = mapped_column(Text)
+    run_id: Mapped[str | None] = mapped_column(Text)
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -118,6 +132,18 @@ class PaperOrder(BtpsBase):
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
         nonnegative("requested_rao"),
         nonnegative("permitted_rao"),
+        CheckConstraint(
+            "mode IS NULL OR mode IN ('HISTORICAL_REPLAY', 'REALTIME_PAPER')",
+            name="mode_known",
+        ),
+        CheckConstraint(
+            "run_id IS NULL OR (length(btrim(run_id)) > 0 AND position('://' in run_id) = 0)",
+            name="run_id_plain",
+        ),
+        CheckConstraint(
+            "(mode IS NULL AND run_id IS NULL) OR (mode IS NOT NULL AND run_id IS NOT NULL)",
+            name="mode_has_run",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -131,6 +157,8 @@ class PaperOrder(BtpsBase):
     reason: Mapped[str] = mapped_column(Text)
     requested_rao: Mapped[Decimal | None] = mapped_column(RAO)
     permitted_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    mode: Mapped[str | None] = mapped_column(Text)
+    run_id: Mapped[str | None] = mapped_column(Text)
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -203,3 +231,58 @@ class PaperLeg(BtpsBase):
     lifecycle_id: Mapped[int | None] = mapped_column(ForeignKey(SubnetLifecycle.id, ondelete="RESTRICT"))
     debit_rao: Mapped[Decimal | None] = mapped_column(RAO)
     credit_rao: Mapped[Decimal | None] = mapped_column(RAO)
+
+
+class PaperReplayRun(BtpsBase):
+    """One historical replay. It is not the real-time worker and it cannot sign."""
+
+    __tablename__ = "paper_replay_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'paused', 'stopped')", name="status_known"),
+        CheckConstraint("mode = 'HISTORICAL_REPLAY'", name="mode_historical"),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("range_end >= range_start", name="range_ordered"),
+        CheckConstraint("requested_rao > 0", name="size_positive"),
+        CheckConstraint(
+            "(risk_budget IS NULL AND stop_distance IS NULL) OR (risk_budget > 0 AND stop_distance > 0)",
+            name="budget_pair",
+        ),
+        CheckConstraint(
+            "returns_text IS NULL OR position('://' in returns_text) = 0",
+            name="returns_plain",
+        ),
+    )
+
+    run_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(Text)
+    range_start: Mapped[int] = mapped_column(BigInteger)
+    range_end: Mapped[int] = mapped_column(BigInteger)
+    requested_rao: Mapped[Decimal] = mapped_column(RAO)
+    risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
+    stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    dataset_version: Mapped[str | None] = mapped_column(Text)
+    policy_version: Mapped[str] = mapped_column(Text)
+    decoder_id: Mapped[str] = mapped_column(Text)
+    simulator_version: Mapped[str | None] = mapped_column(Text)
+    returns_text: Mapped[str | None] = mapped_column(Text)
+    last_block: Mapped[int | None] = mapped_column(BigInteger)
+    last_signal_id: Mapped[str | None] = mapped_column(Text)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PaperReplayAttempt(BtpsBase):
+    """One signal visited by a historical replay. A repeat does not post again."""
+
+    __tablename__ = "paper_replay_attempts"
+    __table_args__ = (UniqueConstraint("run_id", "signal_id", name="uq_paper_replay_attempts_signal"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("btps.paper_replay_runs.run_id", ondelete="RESTRICT"))
+    signal_id: Mapped[str] = mapped_column(Text)
+    block_number: Mapped[int] = mapped_column(BigInteger)
+    version_id: Mapped[int | None] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
