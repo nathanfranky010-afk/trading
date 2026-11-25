@@ -57,6 +57,6 @@ def test_market_integrity_stays_unevaluated() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.data_market_checks")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.data_quality_issues WHERE status = 'quarantined'")).scalar_one() == 2459
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
     finally:
         engine.dispose()

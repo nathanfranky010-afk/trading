@@ -49,6 +49,12 @@ def main(argv: list[str] | None = None) -> int:
 
     preflight(settings, service=is_service(), urls=(settings.database_url,))
     engine = create_engine(settings.database_url, poolclass=NullPool)
+    from sqlalchemy.orm import Session
+
+    from app.blockchain.adaptation import load_compatible
+
+    with Session(engine) as session:
+        load_compatible(session)
     try:
         if args.command == "status":
             print(json.dumps(job_rows(engine), indent=2, default=str))

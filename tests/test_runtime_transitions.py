@@ -180,6 +180,15 @@ CHANGED_IN_494 = {
         "SubnetRegistrationRuntimeApi.get_mech_weight_delegate",
     },
 }
+CHANGED_IN_495 = {
+    "calls": set(),
+    "events": set(),
+    "storage": {"SubtensorModule.BasketRowsCountedAt", "SubtensorModule.BasketRowsOpenedAt"},
+    "constants": set(),
+    "errors": {"SubtensorModule.TooManyWeightsForNullMechanism"},
+    "pallets": set(),
+    "runtime_apis": set(),
+}
 
 
 def _boundary(height: int) -> dict:
@@ -230,7 +239,7 @@ def _assemble(height: int, reader: Replay | None = None):
 
 
 def test_registry_lists_each_spec_with_its_fixtures_and_formulas() -> None:
-    assert SUPPORTED_SPECS == frozenset(PROFILES) == {491, 492, 493, 494}
+    assert SUPPORTED_SPECS == frozenset(PROFILES) == {491, 492, 493, 494, 495}
     for spec, profile in PROFILES.items():
         assert profile.spec_name == SPEC_NAME
         assert (project_root() / profile.fixtures).is_dir()
@@ -238,8 +247,9 @@ def test_registry_lists_each_spec_with_its_fixtures_and_formulas() -> None:
         assert TRADE_VERSIONS[spec] == profile.stake_formula == f"stake-event-spec{spec}-v1"
         assert FLOW_VERSIONS[spec] == profile.flow_formula == f"capital-flow-spec{spec}-v1"
     require_supported(494)
-    with pytest.raises(RuntimeUnsupported, match="495"):
-        require_supported(495)
+    require_supported(495)
+    with pytest.raises(RuntimeUnsupported, match="496"):
+        require_supported(496)
     with pytest.raises(RuntimeUnsupported, match="None"):
         runtime_profile(None)
     with pytest.raises(RuntimeUnsupported, match="spec name"):
@@ -298,6 +308,17 @@ def test_spec_494_adds_only_the_reviewed_commitment_and_basket_items() -> None:
         assert all(previous[section][name] == current[section][name] for name in names)
 
 
+def test_spec_495_adds_only_the_reviewed_basket_row_items() -> None:
+    previous, current = _metadata(494), _metadata(495)
+    for section, expected in CHANGED_IN_495.items():
+        a, b = previous[section], current[section]
+        changed = (set(a) ^ set(b)) | {key for key in set(a) & set(b) if a[key] != b[key]}
+        assert changed == expected, section
+    for section, names in (("events", READ_EVENTS), ("storage", READ_STORAGE), ("runtime_apis", READ_APIS)):
+        assert CHANGED_IN_495[section].isdisjoint(names)
+        assert all(previous[section][name] == current[section][name] for name in names)
+
+
 def test_blocks_are_labeled_with_the_runtime_that_executed_them() -> None:
     for height, spec in EXECUTED_BY.items():
         bundle = _assemble(height)
@@ -307,8 +328,8 @@ def test_blocks_are_labeled_with_the_runtime_that_executed_them() -> None:
 
 
 def test_an_unsupported_runtime_is_rejected_before_any_block_read() -> None:
-    reader = Replay(runtime={9_549_413: {"spec_version": 495, "spec_name": SPEC_NAME}})
-    with pytest.raises(RuntimeUnsupported, match="block 9549413: spec 495"):
+    reader = Replay(runtime={9_549_413: {"spec_version": 496, "spec_name": SPEC_NAME}})
+    with pytest.raises(RuntimeUnsupported, match="block 9549413: spec 496"):
         _assemble(9_549_413, reader)
     assert reader.reads == [("executing_spec", 9_549_413)]
     renamed = Replay(runtime={9_549_413: {"spec_version": 493, "spec_name": "other-runtime"}})
@@ -330,9 +351,9 @@ def test_each_spec_gets_its_own_formula_version() -> None:
         sample = json.loads((CHAIN / f"spec-{spec}" / "stake_added.json").read_text(encoding="utf-8"))["sample"]
         trade = classify_stake("StakeAdded", sample, market_kind="alpha_amm", spec_version=spec)
         seen.setdefault(spec, set()).add(trade.formula_version)
-    assert seen == {spec: {f"stake-event-spec{spec}-v1"} for spec in (491, 492, 493, 494)}
-    with pytest.raises(ValueError, match="495"):
-        classify_stake("StakeAdded", sample, market_kind="alpha_amm", spec_version=495)
+    assert seen == {spec: {f"stake-event-spec{spec}-v1"} for spec in (491, 492, 493, 494, 495)}
+    with pytest.raises(ValueError, match="496"):
+        classify_stake("StakeAdded", sample, market_kind="alpha_amm", spec_version=496)
 
 
 def _database_url() -> str:
@@ -430,12 +451,12 @@ def test_a_rejected_runtime_writes_a_health_sample_and_no_block() -> None:
             _clear_heights(connection, 9_549_410, 9_549_414)
             session = Session(bind=connection)
             _stage(session, [9_549_411, 9_549_412])
-            reader = Replay(runtime={9_549_413: {"spec_version": 495, "spec_name": SPEC_NAME}})
+            reader = Replay(runtime={9_549_413: {"spec_version": 496, "spec_name": SPEC_NAME}})
             with pytest.raises(RuntimeUnsupported) as caught:
                 _assemble(9_549_413, reader)
             sample = record_unsupported(session, caught.value, process=STREAM)
             assert session.get(Block, 9_549_413) is None
-            assert sample.last_error.startswith("RuntimeUnsupported: block 9549413: spec 495")
+            assert sample.last_error.startswith("RuntimeUnsupported: block 9549413: spec 496")
             stored = session.scalars(select(SystemHealth).where(SystemHealth.process == STREAM)).all()
             assert [row.last_error for row in stored] == [sample.last_error]
             assert (9_549_412, None, 492, None, SPEC_NAME, "backfill") in _upgrades(session)

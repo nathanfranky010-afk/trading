@@ -55,6 +55,6 @@ def test_portfolio_impact_stays_unauthorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.research_cycle_portfolio")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_policies")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
     finally:
         engine.dispose()

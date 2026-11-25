@@ -54,6 +54,6 @@ def test_runbooks_stay_unauthorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.reliability_runbooks")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
 
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
     finally:
         engine.dispose()

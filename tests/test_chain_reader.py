@@ -108,15 +108,17 @@ def test_supported_spec_passes_and_a_new_spec_fails_the_health_check() -> None:
     require_supported(492)
     require_supported(493)
     require_supported(494)
+    require_supported(495)
     assert spec_status(494).supported is True
-    assert spec_status(495).supported is False
-    with pytest.raises(RuntimeUnsupported, match="495"):
-        require_supported(495)
+    assert spec_status(495).supported is True
+    assert spec_status(496).supported is False
+    with pytest.raises(RuntimeUnsupported, match="496"):
+        require_supported(496)
 
 
 def test_connect_opens_when_the_head_spec_has_no_profile() -> None:
     seen: dict = {}
-    context = _Context(_Client(spec=495))
+    context = _Context(_Client(spec=496))
 
     def opener(settings: ChainSettings) -> _Context:
         seen["endpoint"] = settings.endpoint
@@ -128,7 +130,7 @@ def test_connect_opens_when_the_head_spec_has_no_profile() -> None:
     reader = SdkChainReader(_settings(), opener=opener)
 
     async def run() -> None:
-        assert await reader.connect() == 495
+        assert await reader.connect() == 496
         assert context.exited is False
         await reader.close()
 

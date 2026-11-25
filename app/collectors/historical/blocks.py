@@ -86,6 +86,14 @@ async def run_range(reader, engine, job_id: int, *, batch: int = BATCH, now=None
         try:
             bundles = await asyncio.gather(*(reader_bundle(reader, h, market) for h in heights))
         except RuntimeUnsupported as exc:
+            from app.blockchain.adaptation import maybe_accept_runtime
+
+            try:
+                accepted = await maybe_accept_runtime(reader, engine, exc)
+            except ChainUnavailable as unavailable:
+                return _finish(engine, job_id, retry=unavailable, now=now)
+            if accepted:
+                continue
             return _finish(engine, job_id, blocked=f"RuntimeUnsupported: {exc}")
         except ChainUnavailable as exc:
             return _finish(engine, job_id, retry=exc, now=now)

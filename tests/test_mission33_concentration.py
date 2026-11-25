@@ -55,6 +55,6 @@ def test_concentration_stays_unauthorized() -> None:
             assert connection.execute(text("SELECT count(*) FROM btbs.construction_concentration")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btps.paper_accounts")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btrs.risk_decisions")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
     finally:
         engine.dispose()

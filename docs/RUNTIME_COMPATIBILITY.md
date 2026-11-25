@@ -26,11 +26,17 @@ V15 metadata at 9,542,121 (491), 9,542,322 (492), and 9,549,413 (493) was compar
 
 The live head at block 9,572,949 is spec 494, spec name `node-subtensor`. The digest file is `tests/fixtures/chain/metadata/spec-494.json`, from the entrypoint with SDK 11.3.0. The upgrade block that introduced 494 was not located.
 
-The events, storage, and runtime APIs BTIS reads have the same digest as spec 493. StakeAdded at block 9,572,955 is still a 6-field tuple, so 494 uses the same decoder. The new metadata is commitment and basket-trade calls, events, storage, errors, and three `SubnetRegistrationRuntimeApi` methods. BTIS does not read those items. Spec 495 has no profile.
+The events, storage, and runtime APIs BTIS reads have the same digest as spec 493. StakeAdded at block 9,572,955 is still a 6-field tuple, so 494 uses the same decoder. The new metadata is commitment and basket-trade calls, events, storage, errors, and three `SubnetRegistrationRuntimeApi` methods. BTIS does not read those items.
+
+## Spec 495 — 2026-11-24
+
+The live head at block 9,580,481 is spec 495, spec name `node-subtensor`. The digest file is `tests/fixtures/chain/metadata/spec-495.json`, from the entrypoint with SDK 11.3.0. The upgrade block that introduced 495 was not located.
+
+The events, storage, and runtime APIs BTIS reads have the same digest as spec 494. StakeAdded at block 9,580,476 is still a 6-field tuple. The new metadata is `SubtensorModule.BasketRowsCountedAt`, `SubtensorModule.BasketRowsOpenedAt`, and the error `SubtensorModule.TooManyWeightsForNullMechanism`. BTIS does not read those items. Spec 496 has no profile.
 
 ### Implementation
 
-- `app/blockchain/runtimes.py` is the registry. Each spec has a `RuntimeProfile` with its stake decoders, formula versions, fixture directory, and metadata digest. `SUPPORTED_SPECS` and the trade and flow formula maps derive from it. Specs 491, 492, 493, and 494 share the 6-field tuple decoder, because the metadata is the same for every record BTIS decodes.
+- `app/blockchain/runtimes.py` is the registry. Each spec has a `RuntimeProfile` with its stake decoders, formula versions, fixture directory, and metadata digest. `SUPPORTED_SPECS` and the trade and flow formula maps derive from it. Specs 491 through 495 share the 6-field tuple decoder, because the metadata is the same for every record BTIS decodes.
 - Each block is labeled from `System.LastRuntimeUpgrade` at that block (`SdkChainReader.executing_spec`). An unknown spec or spec name stops the block before any other read.
 - `btis.runtime_upgrades` (migration `0010_runtime_upgrades`) records each `CodeUpdated` block and the first block of the next runtime. `/collection/status` lists the rows.
 - Fixtures for the six boundary blocks are in `tests/fixtures/chain/transitions/`, captured through `SdkChainReader`. In the two `CodeUpdated` blocks, the runtime WASM argument (about 2.9 MB) is replaced by `{"elided_hex": {"bytes", "sha256"}}`. Everything else is as decoded.

@@ -1,5 +1,30 @@
 # Progress
 
+## Goal A — runtime adaptation acceptance — 2026-11-24
+
+Status: a compatible upgrade is registered from metadata and runtime probes. `execution_enabled` stays false. Job 1 was not restarted.
+
+- A read-set mismatch is `INCOMPATIBLE`. A matching read set whose price, fee, or emission keys fail the probe is `QUARANTINED`. Neither is bound.
+- A metadata fetch failure stays `ChainUnavailable` and the historical job pauses for retry. A stored `INCOMPATIBLE` or `QUARANTINED` spec is not retried.
+- Historical and live pool reads stay on `get_all_dynamic_info`, `current_alpha_price_all`, and `Swap.FeeRate`. The reserve maps are not a price and do not carry emissions.
+- Risk, paper, unsigned execution, and the backtest spec check stay on their existing lists. The running Job 1 process still has the previous code until it is started again.
+
+## Goal A — runtime adaptation — 2026-11-24
+
+Status: a new spec is accepted when its read set matches spec 495. `execution_enabled` stays false. Job 1 was not restarted.
+
+- `btis.runtime_decoders` stores the decision. A match binds `stake-tuple-v1`, which is the seeded 6-field decoder. A differing read set is stored as `INCOMPATIBLE` and the block is not written.
+- Risk, paper, unsigned execution, and the backtest spec check stay on their existing lists.
+- The spot price call and `get_all_dynamic_info` stay. The reserve ratio is not used as a price.
+
+## Goal A — spec 495 profile — 2026-11-24
+
+Status: spec 495 uses the same decoder as 494. `execution_enabled` stays false. Job 1 was not restarted and its cursor was not changed.
+
+- Live head 9,580,481 is spec 495, `node-subtensor`. The events, storage, and runtime APIs BTIS reads have the same digests as spec 494. The new items are `BasketRowsCountedAt`, `BasketRowsOpenedAt`, and one error, none of which BTIS reads.
+- `SubnetTAO` matches `tao_in` and `SubnetAlphaIn` matches `alpha_in` on the head and on block 9,520,961. The reserve ratio does not match the runtime spot price on every subnet, so the price call stays.
+- On the archive those two reserve maps took about 1.8 seconds each. `get_all_dynamic_info` took 11.8 seconds and still supplies the emission fields.
+
 ## Goal A — one-month load — 2026-11-23
 
 Status: `btis_test` chain, analytics, signal, and simulation rows were cleared. A backfill of the supported part of the last 216,000 blocks is running. `execution_enabled` stays false. The sign-in account and schema revision were kept.

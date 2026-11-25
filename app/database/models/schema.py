@@ -902,6 +902,32 @@ class RuntimeUpgrade(Base):
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
 
 
+class RuntimeDecoder(Base):
+    """One automatic compatibility decision. A row does not authorize trading."""
+
+    __tablename__ = "runtime_decoders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DISCOVERED', 'METADATA_FETCHED', 'VALIDATING', 'COMPATIBLE', 'INCOMPATIBLE', 'QUARANTINED')",
+            name="status_known",
+        ),
+        CheckConstraint("execution_enabled = false", name="execution_disabled"),
+        CheckConstraint("spec_name = 'node-subtensor'", name="spec_name_known"),
+        CheckConstraint("position('://' in evidence) = 0", name="evidence_has_no_url"),
+    )
+
+    spec_version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    spec_name: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    decoder_id: Mapped[str] = mapped_column(Text)
+    readset_hash: Mapped[str] = mapped_column(Text)
+    metadata_sha256: Mapped[str | None] = mapped_column(Text)
+    first_block: Mapped[int | None] = mapped_column(BigInteger)
+    evidence: Mapped[str] = mapped_column(Text)
+    execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CollectionJob(Base):
     __tablename__ = "collection_jobs"
     __table_args__ = (

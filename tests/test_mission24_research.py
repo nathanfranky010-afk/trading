@@ -56,6 +56,6 @@ def test_the_research_agent_is_not_authorized() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.agent_research")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_hypotheses")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0335_closure_decision"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0337_runtime_decoder_status"
     finally:
         engine.dispose()

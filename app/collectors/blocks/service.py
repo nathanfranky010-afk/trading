@@ -61,7 +61,7 @@ async def serve(
 
     try:
         if catch_up_first:
-            await _guarded(engine, catch_up(reader, engine, market, progress=beat))
+            await _guarded(engine, catch_up(reader, engine, market, progress=beat), reader)
         block_time = await reader.block_time()
         subscription = _headers(reader)
         while deadline is None or time.monotonic() < deadline:
@@ -77,9 +77,9 @@ async def serve(
             if header is None:
                 continue
             if _missing(engine, header.number) > MAX_GAP:
-                await _guarded(engine, catch_up(reader, engine, market, progress=beat))
+                await _guarded(engine, catch_up(reader, engine, market, progress=beat), reader)
                 continue
-            bundle, bundles = await _guarded(engine, _bundles(reader, engine, header, market))
+            bundle, bundles = await _guarded(engine, _bundles(reader, engine, header, market), reader)
             with Session(engine) as session:
                 heights = [bundle.number]
                 if bundles:
@@ -117,11 +117,22 @@ async def _bundles(reader, engine, header: Header, market: MarketStateReader):
     return bundle, await _gap_bundles(reader, engine, bundle, market)
 
 
-async def _guarded(engine, awaitable):
-    """Record a runtime rejection before it stops the process."""
+async def _guarded(engine, awaitable, reader=None):
+    """Record a runtime rejection before it stops the process.
+
+    A spec whose read set matches the seeded decoder is bound once and the attempt is repeated.
+    """
+    from app.blockchain.adaptation import maybe_accept_runtime
+
     try:
         return await awaitable
     except RuntimeUnsupported as exc:
+        if reader is not None:
+            try:
+                if await maybe_accept_runtime(reader, engine, exc):
+                    return await awaitable
+            except ChainUnavailable:
+                raise
         with Session(engine) as session:
             record_unsupported(session, exc)
             session.commit()

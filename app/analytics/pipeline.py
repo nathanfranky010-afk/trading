@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics import derived
 from app.analytics.market import WINDOW_SECONDS
-from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.blockchain.spec_gate import supported_versions
 from app.config.settings import Settings
 from app.database.models import (
     Block,
@@ -164,13 +164,13 @@ def _run(
         select(Block)
         .where(
             Block.block_number.between(start, limit),
-            or_(Block.spec_version.is_(None), Block.spec_version.not_in(sorted(SUPPORTED_SPECS))),
+            or_(Block.spec_version.is_(None), Block.spec_version.not_in(supported_versions())),
         )
         .order_by(Block.block_number)
         .limit(1)
     ).first()
     end = limit if blocked is None else blocked.block_number - 1
-    unsupported = None if blocked is None else f"block {blocked.block_number} spec {blocked.spec_version} is not in {sorted(SUPPORTED_SPECS)}"
+    unsupported = None if blocked is None else f"block {blocked.block_number} spec {blocked.spec_version} is not in {list(supported_versions())}"
     if end < start:
         _health(session, stream, UNSUPPORTED, previous, unsupported, moment)
         return ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported)

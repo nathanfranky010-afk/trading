@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from typing import Any, Awaitable, Callable
 
 from app.blockchain.parse import RuntimeLabel, parse_last_runtime_upgrade
@@ -94,6 +96,25 @@ class SdkChainReader:
     async def map(self, pallet: str, item: str, height: int) -> list:
         value = await self._guard(self._client.query_map((pallet, item), None, block=height))
         return list(value or [])
+
+    async def metadata_digests(self, height: int) -> dict:
+        """Digests of the runtime at `height`. Used only to decide whether the seeded decoder still fits."""
+        import json
+
+        from app.blockchain.adaptation import digests_from_capture
+
+        raw = self._client._substrate.raw
+        block_hash = await self._guard(raw.get_block_hash(height))
+        codec = await self._guard(raw._runtimes.codec_at(block_hash))
+        capture = {
+            "ir": codec.metadata_ir().to_dict(),
+            "registry": json.loads(codec._rt.registry_json()),
+            "apis": codec.runtime_api_map,
+        }
+        return {
+            "digests": digests_from_capture(capture),
+            "metadata_sha256": hashlib.sha256(json.dumps(capture, sort_keys=True, default=str).encode()).hexdigest(),
+        }
 
     async def _guard(self, awaitable: Awaitable[Any]) -> Any:
         try:
