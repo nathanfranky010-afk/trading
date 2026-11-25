@@ -32,8 +32,10 @@ from app.api.btbs_read import trades as btbs_trades
 from app.api.btbs_read import warnings as btbs_warnings
 from app.api.btss_page import render_btss
 from app.api.btss_settings import (
+    append_settings,
     compare_settings,
     evaluation_readiness,
+    history_settings,
     list_settings,
     parameters_of,
     read_settings,
@@ -41,6 +43,7 @@ from app.api.btss_settings import (
     validate_settings,
     write_settings,
 )
+from app.api.btss_settings_page import render_compare, render_learning, render_library, render_settings, apply_settings_post
 from app.api.btss_read import dump_row
 from app.api.btss_read import (
     ACTIONS,
@@ -62,6 +65,7 @@ from app.config.loader import load_config
 from app.core.errors import ConfigError
 from app.paper.settings import apply_settings_form
 from app.paper.worker import require_test_database
+from app.strategy.configuration import load_configuration
 from app.strategy.validation import (
     approve_strategy,
     expire_signal,
@@ -502,6 +506,65 @@ def create_app(
         )
         return HTMLResponse(body, status_code=status_code)
 
+    @app.get("/btss/settings", response_class=HTMLResponse)
+    def btss_settings_page(session: Session = Depends(sessions)) -> HTMLResponse:
+        return HTMLResponse(render_library(session))
+
+    @app.get("/btss/settings/{name}", response_class=HTMLResponse)
+    def btss_setting_page(name: str, session: Session = Depends(sessions)) -> HTMLResponse:
+        try:
+            return HTMLResponse(render_settings(session, name))
+        except ConfigError as exc:
+            return HTMLResponse(_btss_error(404, "not_found", str(exc)), status_code=404)
+
+    @app.post("/btss/settings/{name}", response_class=HTMLResponse)
+    async def btss_setting_post(name: str, request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        if not _same_origin(request):
+            return HTMLResponse(_btss_error(403, "invalid_argument", "Settings request came from another site."), status_code=403)
+        refused = _research_database(session)
+        if refused is not None:
+            return HTMLResponse(_btss_error(400, "invalid_argument", "The settings database must end with _test."), status_code=400)
+        form = await _form(request)
+        try:
+            status, body = apply_settings_post(session, name, form)
+        except (ConfigError, ValueError, json.JSONDecodeError) as exc:
+            session.rollback()
+            try:
+                return HTMLResponse(render_settings(session, name, error=str(exc)), status_code=400)
+            except ConfigError:
+                return HTMLResponse(_btss_error(404, "not_found", str(exc)), status_code=404)
+        if status >= 400:
+            session.rollback()
+            return HTMLResponse(body, status_code=status)
+        session.commit()
+        return HTMLResponse(body, status_code=status)
+
+    @app.get("/btss/learning", response_class=HTMLResponse)
+    def btss_learning_page(session: Session = Depends(sessions)) -> HTMLResponse:
+        return HTMLResponse(render_learning(session))
+
+    @app.post("/btss/learning", response_class=HTMLResponse)
+    async def btss_learning_post(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        if not _same_origin(request):
+            return HTMLResponse(_btss_error(403, "invalid_argument", "Settings request came from another site."), status_code=403)
+        if _research_database(session) is not None:
+            return HTMLResponse(_btss_error(400, "invalid_argument", "The settings database must end with _test."), status_code=400)
+        form = await _form(request)
+        try:
+            status, body = apply_learning_post(session, form)
+        except (ConfigError, ValueError) as exc:
+            session.rollback()
+            return HTMLResponse(render_learning(session, error=str(exc)), status_code=400)
+        if status >= 400:
+            session.rollback()
+        else:
+            session.commit()
+        return HTMLResponse(body, status_code=status)
+
+    @app.get("/btss/compare", response_class=HTMLResponse)
+    def btss_compare_page(session: Session = Depends(sessions)) -> HTMLResponse:
+        return HTMLResponse(render_compare(session))
+
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(
         window: str = "5m",
@@ -807,15 +870,65 @@ def create_app(
         except ConfigError as exc:
             return error(400, "invalid_argument", str(exc))
 
-    @app.post("/v1/strategy-settings/{name}/select")
-    def strategy_setting_select(name: str, session: Session = Depends(sessions)) -> JSONResponse:
+    @app.get("/v1/strategy-settings/{name}/history")
+    def strategy_setting_history(name: str, session: Session = Depends(sessions)) -> JSONResponse:
         try:
-            selected = select_settings(session, name)
+            return JSONResponse(history_settings(session, name))
         except ConfigError as exc:
             return error(404, "not_found", str(exc))
-        if selected is None:
-            return error(404, "not_found", "No saved configuration")
-        return JSONResponse(selected)
+
+    @app.post("/v1/strategy-settings/{name}/versions")
+    async def strategy_setting_append(name: str, request: Request, session: Session = Depends(sessions)) -> JSONResponse:
+        refused = _research_database(session)
+        if refused is not None:
+            return refused
+        body = await _json_object(request)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            parameters = parameters_of(body)
+            hypothesis = body.get("hypothesis")
+            origin = body.get("origin")
+            if not isinstance(hypothesis, str) or not isinstance(origin, str):
+                raise ConfigError("hypothesis and origin are required")
+            document = append_settings(
+                session,
+                name,
+                parameters,
+                hypothesis=hypothesis,
+                origin=origin,
+                saved_at=datetime.now(timezone.utc),
+            )
+            session.commit()
+        except ValueError:
+            session.rollback()
+            return error(400, "invalid_argument", "parameters must be an object and cannot set validation or execution")
+        except ConfigError as exc:
+            session.rollback()
+            return error(400, "invalid_argument", str(exc))
+        return JSONResponse(document)
+
+    @app.post("/v1/strategy-settings/{name}/select")
+    def strategy_setting_select(
+        name: str, version_id: int | None = None, session: Session = Depends(sessions)
+    ) -> JSONResponse:
+        refused = _research_database(session)
+        if refused is not None:
+            return refused
+        try:
+            if version_id is None:
+                stored = load_configuration(session, name)
+                if stored is None:
+                    return error(404, "not_found", "No saved configuration")
+                version_id = stored.version_id
+            document = select_settings(session, name, version_id, datetime.now(timezone.utc))
+            session.commit()
+        except ConfigError as exc:
+            session.rollback()
+            status = 404 if str(exc) == "version" or str(exc).startswith("unknown strategy") else 400
+            code = "not_found" if status == 404 else "invalid_argument"
+            return error(status, code, str(exc))
+        return JSONResponse(document)
 
     @app.post("/v1/strategy-settings/{name}/evaluate")
     def strategy_setting_evaluate(name: str, session: Session = Depends(sessions)) -> JSONResponse:
@@ -906,6 +1019,16 @@ def _time(value: str | None, field: str = "as_of_from") -> datetime | None | JSO
 
 def _btss_error(status: int, code: str, message: str) -> str:
     return layout.page("Signals", layout.state_block(status, code, message), active="/btss")
+
+
+def _research_database(session: Session) -> JSONResponse | None:
+    try:
+        bind = session.get_bind()
+        target = bind.engine if isinstance(bind, Connection) else bind
+        require_test_database(str(target.url))
+    except ConfigError as exc:
+        return error(400, "invalid_argument", str(exc))
+    return None
 
 
 async def _json_object(request: Request) -> dict[str, Any] | JSONResponse:

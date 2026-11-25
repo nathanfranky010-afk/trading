@@ -9,7 +9,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.api.btss_read import checkpoint, coverage
-from app.strategy.configuration import load_configuration, save_configuration
+from app.core.errors import ConfigError
+from app.strategy.configuration import load_configuration, load_version, save_configuration
+from app.strategy.lineage import append_configuration, list_versions, select_configuration, selected_configuration, version_changes
 from app.strategy.schema import catalog, definition, normalize
 
 _REJECTED = frozenset({"validation_status", "execution_enabled"})
@@ -19,12 +21,14 @@ def list_settings(session: Session) -> dict[str, Any]:
     rows = []
     for item in catalog():
         stored = load_configuration(session, item.name)
+        selected = selected_configuration(session, item.name)
         rows.append(
             {
                 "name": item.name,
                 "version": item.version,
                 "stored": stored is not None,
                 "canonical": None if stored is None else stored.normalized.canonical,
+                "selected_version_id": None if selected is None else selected.version_id,
                 "validation_status": "UNVALIDATED",
                 "execution_enabled": False,
             }
@@ -76,14 +80,73 @@ def write_settings(
         origin=origin,
         saved_at=saved_at,
     )
-    stored = load_configuration(session, name)
+    stored = load_version(session, version.id)
+    chosen = selected_configuration(session, name)
     return {
         "version_id": version.id,
-        "selected": True,
+        "version": version.version,
+        "parent_version_id": version.parent_version_id,
+        "selected": chosen is not None and chosen.version_id == version.id,
         "configuration": None if stored is None else _stored(stored),
         "validation_status": "UNVALIDATED",
         "execution_enabled": False,
     }
+
+
+def append_settings(
+    session: Session,
+    name: str,
+    parameters: dict[str, Any],
+    *,
+    hypothesis: str,
+    origin: str,
+    saved_at: datetime,
+) -> dict[str, Any]:
+    version = append_configuration(
+        session,
+        name,
+        parameters,
+        hypothesis=hypothesis,
+        origin=origin,
+        saved_at=saved_at,
+    )
+    stored = load_version(session, version.id)
+    chosen = selected_configuration(session, name)
+    return {
+        "version_id": version.id,
+        "version": version.version,
+        "parent_version_id": version.parent_version_id,
+        "selected": chosen is not None and chosen.version_id == version.id,
+        "configuration": None if stored is None else _stored(stored),
+        "validation_status": "UNVALIDATED",
+        "execution_enabled": False,
+    }
+
+
+def history_settings(session: Session, name: str) -> dict[str, Any]:
+    rows = []
+    versions = list_versions(session, name)
+    chosen = selected_configuration(session, name)
+    for index, version in enumerate(versions):
+        stored = load_version(session, version.id)
+        changes: list[dict[str, Any]] = []
+        if index:
+            changes = [_plain_change(item) for item in version_changes(session, versions[index - 1].id, version.id)]
+        rows.append(
+            {
+                "version_id": version.id,
+                "version": version.version,
+                "parent_version_id": version.parent_version_id,
+                "origin": version.origin,
+                "hypothesis": version.hypothesis,
+                "canonical": None if stored is None else stored.normalized.canonical,
+                "selected": chosen is not None and chosen.version_id == version.id,
+                "changes": changes,
+                "validation_status": "UNVALIDATED",
+                "execution_enabled": False,
+            }
+        )
+    return {"name": name, "rows": rows, "execution_enabled": False}
 
 
 def compare_settings(session: Session, name: str, parameters: dict[str, Any]) -> dict[str, Any]:
@@ -99,15 +162,15 @@ def compare_settings(session: Session, name: str, parameters: dict[str, Any]) ->
     }
 
 
-def select_settings(session: Session, name: str) -> dict[str, Any] | None:
-    """Version 0 is the research selection. This does not validate it or change its parameters."""
-    definition(name)
-    stored = load_configuration(session, name)
+def select_settings(session: Session, name: str, version_id: int, selected_at: datetime) -> dict[str, Any]:
+    """Record the research selection. This does not validate the strategy or enable execution."""
+    select_configuration(session, name, version_id, selected_at)
+    stored = load_version(session, version_id)
     if stored is None:
-        return None
+        raise ConfigError("version")
     return {
         "selected": True,
-        "version": "0",
+        "version": stored.normalized.version,
         "version_id": stored.version_id,
         "canonical": stored.normalized.canonical,
         "validation_status": "UNVALIDATED",
@@ -119,9 +182,10 @@ def evaluation_readiness(session: Session, name: str) -> dict[str, Any]:
     """Report why a saved configuration is not evaluated. This does not start a strategy pass."""
     definition(name)
     stored = load_configuration(session, name)
+    selected = selected_configuration(session, name)
     observed = coverage(session)
     reasons: list[str] = []
-    if stored is None:
+    if stored is None and selected is None:
         reasons.append("no_saved_configuration")
     if checkpoint(session) is None:
         reasons.append("no_strategy_checkpoint")
@@ -131,7 +195,10 @@ def evaluation_readiness(session: Session, name: str) -> dict[str, Any]:
         reasons.append("no_analytics_flows")
     if observed["whale_block"] is None:
         reasons.append("no_analytics_whales")
-    reasons.append("worker_reads_empty_configuration")
+    if selected is None:
+        reasons.append("worker_reads_empty_configuration")
+    else:
+        reasons.append("worker_uses_selected_configuration")
     return {
         "name": name,
         "ready": False,
@@ -180,6 +247,10 @@ def _field(field) -> dict[str, Any]:
         "description": field.description,
         "optimization_eligible": field.optimization_eligible,
     }
+
+
+def _plain_change(item: dict[str, Any]) -> dict[str, Any]:
+    return {"key": item["key"], "left": _plain(item["left"]), "right": _plain(item["right"])}
 
 
 def _plain(value: Any) -> Any:

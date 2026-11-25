@@ -298,3 +298,44 @@ class StrategyCheckpoint(BtssBase):
     consumer: Mapped[str] = mapped_column(Text, primary_key=True)
     watermark_block: Mapped[int | None] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StrategySelection(BtssBase):
+    """The configuration a research pass reads. Selection is not validation or paper permission."""
+
+    __tablename__ = "strategy_selections"
+
+    strategy_id: Mapped[str] = mapped_column(ForeignKey("btss.strategies.id", ondelete="RESTRICT"), primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("btss.strategy_versions.id", ondelete="RESTRICT"))
+    selected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OptimizationExperiment(BtssBase):
+    """A bounded search request. A blocked row did not fit a model."""
+
+    __tablename__ = "optimization_experiments"
+    __table_args__ = (
+        CheckConstraint("method IN ('grid', 'random')", name="method_known"),
+        CheckConstraint("status IN ('blocked', 'completed', 'cancelled')", name="status_known"),
+        CheckConstraint(
+            "objective IS NULL OR (length(btrim(objective)) > 0 AND position('://' in objective) = 0)",
+            name="objective_plain",
+        ),
+        CheckConstraint(
+            "search_text IS NULL OR position('://' in search_text) = 0",
+            name="search_plain",
+        ),
+        CheckConstraint("budget > 0", name="budget_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    strategy_id: Mapped[str] = mapped_column(ForeignKey("btss.strategies.id", ondelete="RESTRICT"))
+    parent_version_id: Mapped[int] = mapped_column(ForeignKey("btss.strategy_versions.id", ondelete="RESTRICT"))
+    method: Mapped[str] = mapped_column(Text)
+    seed: Mapped[int] = mapped_column(Integer)
+    budget: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text)
+    objective: Mapped[str | None] = mapped_column(Text)
+    search_text: Mapped[str | None] = mapped_column(Text)
+    failure: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -1,5 +1,16 @@
 # Progress
 
+## Goal A — BTSS settings through learning — 2026-11-25
+
+Status: Phases 05–15 are in the research app. `execution_enabled` stays false. No strategy was validated. Job 1 was not restarted and its cursor is still 9,521,466. The live collector was not restarted.
+
+- The settings pages list every research rule, show fixed rules separately from editable fields, and save a hypothesis onto version `0`. A stored signal keeps that row. The next save inserts a new version with a parent. Selection is a separate row and does not mark the strategy VALIDATED.
+- The strategy pass reads the selected configuration. With nothing selected, it still uses the class default. Rotation is evaluated at its configured interval, which defaults to `4h`. Liquidity is included only when a complete configuration is selected. Maximum price impact stays an evaluation input with no default.
+- A manual range with a missing block stores nothing and does not move the strategy checkpoint. The page does not start that run while candle, flow, or whale checkpoints are absent.
+- Learning reports the closed fit and the unmeasured `observed_span_208_blocks` label. A search record stays blocked, with no objective coefficients. An in-memory grid repeats for the same seed. An optimizer candidate is a new UNVALIDATED version and does not rewrite the parent.
+- Comparison does not name a winner. No simulation was created for these configurations. Paper review is unchanged.
+- Operational manual research is BLOCKED: `live_blocks` is 9,585,626, the backfill ends at 9,521,465, and there is no analytics candle, flow, whale, or strategy checkpoint. Operational training is BLOCKED because `fit_baseline` still refuses.
+
 ## Goal A — BTSS settings API — 2026-11-25
 
 Status: Phase 04 exposes the version `0` configuration over the research API. `execution_enabled` stays false. No signal was validated. Job 1 was not restarted.

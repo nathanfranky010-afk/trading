@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
@@ -54,6 +54,8 @@ from app.strategy.mean_reversion import MeanReversionStrategy
 from app.strategy.ml import MachineLearningStrategy
 from app.strategy.momentum import MomentumStrategy
 from app.strategy.regime import RegimeFilter
+from app.strategy.configuration import load_version
+from app.strategy.lineage import selected_configuration
 from app.strategy.registry import CONSUMER, Registry
 from app.strategy.relative_value import RelativeValueStrategy
 from app.strategy.rotation import RotationStrategy
@@ -210,33 +212,67 @@ def _pending_decisions(session: Session, watermark: int | None, coverage: Block)
     )
 
 
-def _evaluate_block(session, registry, lifecycles, block: Block, moment: datetime) -> tuple[int, int]:
+def _evaluate_block(
+    session,
+    registry,
+    lifecycles,
+    block: Block,
+    moment: datetime,
+    *,
+    only: str | None = None,
+    input_version: str = INPUT_VERSION,
+    pinned_version_id: int | None = None,
+    max_price_impact: Decimal | None = None,
+) -> tuple[int, int]:
     history = _load_history(session, [lifecycle.id for lifecycle in lifecycles], block)
     stored = 0
     rejected = 0
     log = logging.getLogger("btis.workers")
-    for lifecycle in lifecycles:
-        pool = history.pools.get(lifecycle.id)
-        if pool is None:
+    strategies = [
+        registry._entries[name].strategy
+        for name in sorted(registry._entries)
+        if only is None or name == only
+    ]
+    if only in (None, "liquidity") and "liquidity" not in registry._entries and _liquidity_requested(session, pinned_version_id):
+        strategies.append(LiquidityStrategy())
+    for strategy in strategies:
+        resolved = _resolved(session, strategy.name, pinned_version_id)
+        if resolved is None:
             continue
-        for name in sorted(registry._entries):
-            entry = registry._entries[name]
-            config_hash = entry.strategy.validate_config({})
-            context = _decision_context(lifecycle, block, pool, config_hash, history)
+        parameters, version_id = resolved
+        try:
+            config_hash = strategy.validate_config(parameters)
+        except ConfigError:
+            rejected += 1
+            log.warning("strategy %s rejected at block %s: ConfigError", strategy.name, block.block_number)
+            continue
+        for lifecycle in lifecycles:
+            pool = history.pools.get(lifecycle.id)
+            if pool is None:
+                continue
+            context = _decision_context(
+                lifecycle, block, pool, config_hash, history, input_version=input_version
+            )
+            if strategy.name == "rotation":
+                context = replace(context, evaluation_interval=strategy.interval)
+            if max_price_impact is not None:
+                context = replace(context, max_price_impact=max_price_impact)
             try:
-                signal = registry.evaluate_one(name, {}, context)
+                signal = _evaluate_strategy(registry, strategy, parameters, context)
             except Exception as exc:
                 rejected += 1
                 log.warning(
                     "strategy %s rejected at block %s: %s",
-                    name,
+                    strategy.name,
                     block.block_number,
                     type(exc).__name__,
                 )
                 continue
             if signal is None:
                 continue
-            if _store_signal(session, entry.strategy.name, entry.strategy.version, config_hash, signal, context, moment):
+            if _store_signal(
+                session, strategy.name, strategy.version, config_hash, signal, context, moment, version_id
+            ):
                 stored += 1
     return stored, rejected
 
@@ -355,7 +391,9 @@ def _load_history(session: Session, lifecycle_ids: list[int], block: Block) -> _
     )
 
 
-def _decision_context(lifecycle, block, pool, config_hash: str, history: _History) -> StrategyContext:
+def _decision_context(
+    lifecycle, block, pool, config_hash: str, history: _History, *, input_version: str = INPUT_VERSION
+) -> StrategyContext:
     base = pool_context(lifecycle, block, pool, config_hash)
     starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
     spot = history.candles.get(lifecycle.id, {})
@@ -394,6 +432,7 @@ def _decision_context(lifecycle, block, pool, config_hash: str, history: _Histor
         regime=None if not observations else observations[-1].label,
         regime_history=observations,
         evaluation_interval=BAR_INTERVAL,
+        input_version=input_version,
     )
 
 
@@ -531,7 +570,7 @@ def pool_context(lifecycle: SubnetLifecycle, block: Block, pool: SubnetPoolSnaps
     )
 
 
-def _store_signal(session, name, version, config_hash, signal, context, moment) -> bool:
+def _store_signal(session, name, version, config_hash, signal, context, moment, version_id: int | None = None) -> bool:
     if session.get(StrategySignal, signal.signal_id) is not None:
         return False
     row = session.get(Strategy, name)
@@ -539,19 +578,26 @@ def _store_signal(session, name, version, config_hash, signal, context, moment) 
         row = Strategy(id=name, name=name, status="RESEARCH", validation_status="UNVALIDATED")
         session.add(row)
         session.flush()
-    version_row = session.scalars(
-        select(StrategyVersion).where(StrategyVersion.strategy_id == name, StrategyVersion.version == version)
-    ).first()
-    if version_row is None:
-        version_row = StrategyVersion(
-            strategy_id=name,
-            version=version,
-            code_hash=version,
-            config_hash=config_hash,
-            created_at=moment,
-        )
-        session.add(version_row)
-        session.flush()
+    if version_id is not None:
+        version_row = session.get(StrategyVersion, version_id)
+        if version_row is None or version_row.strategy_id != name or version_row.config_hash != config_hash:
+            return False
+    else:
+        version_row = session.scalars(
+            select(StrategyVersion).where(StrategyVersion.strategy_id == name, StrategyVersion.version == version)
+        ).first()
+        if version_row is None:
+            version_row = StrategyVersion(
+                strategy_id=name,
+                version=version,
+                code_hash=version,
+                config_hash=config_hash,
+                created_at=moment,
+            )
+            session.add(version_row)
+            session.flush()
+        elif version_row.config_hash != config_hash:
+            return False
     run = StrategyRun(version_id=version_row.id, evaluated_at=moment, watermark_block=context.as_of_block, status="completed")
     session.add(run)
     session.flush()
@@ -574,7 +620,7 @@ def _store_signal(session, name, version, config_hash, signal, context, moment) 
             validation_status="UNVALIDATED",
             execution_enabled=False,
             reasons=list(decision.reasons),
-            input_version=INPUT_VERSION,
+            input_version=context.input_version,
         )
     )
     session.flush()
@@ -591,3 +637,99 @@ def _store_signal(session, name, version, config_hash, signal, context, moment) 
         )
     session.add(SignalHistory(signal_id=signal.signal_id, state="CREATED", reason=decision.reasons[0], effective_at=moment))
     return True
+
+
+@dataclass(frozen=True)
+class ResearchRun:
+    stored: int
+    rejected: int
+    status: str
+    reasons: tuple[str, ...]
+
+
+def evaluate_saved(
+    session: Session,
+    version_id: int,
+    start: int,
+    end: int,
+    moment: datetime,
+    *,
+    max_price_impact: Decimal | None = None,
+) -> ResearchRun:
+    """Evaluate one pinned configuration. A gap stores nothing. The strategy checkpoint is not moved."""
+    stored_version = load_version(session, version_id)
+    if stored_version is None:
+        raise ConfigError("version")
+    if end < start:
+        raise ConfigError("range")
+    before = session.get(StrategyCheckpoint, CONSUMER)
+    before_block = None if before is None else before.watermark_block
+    present = session.scalar(
+        select(func.count()).select_from(Block).where(Block.block_number >= start, Block.block_number <= end)
+    )
+    if int(present or 0) != end - start + 1:
+        _guard_checkpoint(session, before_block)
+        return ResearchRun(0, 0, "gap", ("gap",))
+    lifecycles = [
+        lifecycle
+        for lifecycle in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.market_kind == "alpha_amm"))
+        if lifecycle.ended_block is None and lifecycle.mechanism is not None
+    ]
+    registry = research_registry()
+    stored = 0
+    rejected = 0
+    for number in range(start, end + 1):
+        block = session.get(Block, number)
+        if block is None:
+            _guard_checkpoint(session, before_block)
+            return ResearchRun(stored, rejected, "gap", ("gap",))
+        stored_here, rejected_here = _evaluate_block(
+            session,
+            registry,
+            lifecycles,
+            block,
+            moment,
+            only=stored_version.normalized.name,
+            input_version="btss-research-v1",
+            pinned_version_id=version_id,
+            max_price_impact=max_price_impact,
+        )
+        stored += stored_here
+        rejected += rejected_here
+    _guard_checkpoint(session, before_block)
+    status = "evaluated" if stored else "no_signal"
+    return ResearchRun(stored, rejected, status, ())
+
+
+def _resolved(session: Session, name: str, pinned_version_id: int | None) -> tuple[dict[str, object], int | None] | None:
+    if pinned_version_id is not None:
+        stored = load_version(session, pinned_version_id)
+        if stored is None or stored.normalized.name != name:
+            return None
+        return dict(stored.normalized.parameters), stored.version_id
+    selected = selected_configuration(session, name)
+    if selected is None:
+        return {}, None
+    return dict(selected.normalized.parameters), selected.version_id
+
+
+def _liquidity_requested(session: Session, pinned_version_id: int | None) -> bool:
+    if pinned_version_id is not None:
+        stored = load_version(session, pinned_version_id)
+        return stored is not None and stored.normalized.name == "liquidity"
+    return selected_configuration(session, "liquidity") is not None
+
+
+def _evaluate_strategy(registry: Registry, strategy, parameters: dict[str, object], context: StrategyContext):
+    if strategy.name in registry._entries:
+        return registry.evaluate_one(strategy.name, parameters, context)
+    local = Registry()
+    local.register(strategy, "RESEARCH")
+    return local.evaluate_one(strategy.name, parameters, context)
+
+
+def _guard_checkpoint(session: Session, watermark: int | None) -> None:
+    current = session.get(StrategyCheckpoint, CONSUMER)
+    observed = None if current is None else current.watermark_block
+    if observed != watermark:
+        raise RuntimeError("research evaluation moved the strategy checkpoint")

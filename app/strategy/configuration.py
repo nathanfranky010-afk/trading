@@ -89,15 +89,69 @@ def load_configuration(session: Session, name: str) -> StoredConfiguration | Non
     ).first()
     if version is None:
         return None
-    item = definition(name)
-    rows = list(session.scalars(select(StrategyParameter).where(StrategyParameter.version_id == version.id)))
-    if not rows:
-        normalized = normalize(name, {})
+    return _stored(session, version)
+
+
+def load_version(session: Session, version_id: int) -> StoredConfiguration | None:
+    """Read one stored version. The parameter rows stay the authority for that row."""
+    version = session.get(StrategyVersion, version_id)
+    if version is None:
+        return None
+    return _stored(session, version)
+
+
+def insert_version(
+    session: Session,
+    name: str,
+    raw: dict[str, object],
+    *,
+    hypothesis: str,
+    origin: str,
+    saved_at: datetime,
+    parent_version_id: int | None,
+    version_label: str,
+) -> StrategyVersion:
+    """Insert a new configuration row. This does not rewrite or select an existing row."""
+    normalized = normalize(name, raw)
+    if normalized.version != _VERSION:
+        raise ConfigError("definition version")
+    text = _hypothesis(hypothesis)
+    if origin not in ORIGINS:
+        raise ConfigError("origin")
+    strategy = _strategy(session, name)
+    if strategy.validation_status != "UNVALIDATED" or strategy.status == "VALIDATED":
+        raise ConfigError("validated")
+    taken = session.scalars(
+        select(StrategyVersion).where(StrategyVersion.strategy_id == name, StrategyVersion.version == version_label)
+    ).first()
+    if taken is not None:
+        raise ConfigError("version")
+    version = StrategyVersion(
+        strategy_id=name,
+        version=version_label,
+        code_hash=_VERSION,
+        config_hash=normalized.canonical,
+        created_at=saved_at,
+        hypothesis=text,
+        origin=origin,
+        parent_version_id=parent_version_id,
+    )
+    session.add(version)
+    session.flush()
+    _write_parameters(session, version.id, definition(name), normalized)
+    return version
+
+
+def _stored(session: Session, version: StrategyVersion) -> StoredConfiguration:
+    item = definition(version.strategy_id)
+    stored_rows = list(session.scalars(select(StrategyParameter).where(StrategyParameter.version_id == version.id)))
+    if not stored_rows:
+        normalized = normalize(version.strategy_id, {})
         if version.config_hash != normalized.canonical:
             raise ConfigError("stored_configuration")
         return StoredConfiguration(version.id, normalized, version.hypothesis, version.origin)
-    parameters = _decode(item, rows)
-    normalized = normalize(name, parameters)
+    parameters = _decode(item, stored_rows)
+    normalized = normalize(version.strategy_id, parameters)
     if normalized.canonical != version.config_hash:
         raise ConfigError("stored_configuration")
     return StoredConfiguration(version.id, normalized, version.hypothesis, version.origin)

@@ -80,7 +80,7 @@ def test_settings_routes_save_version_zero_and_refuse_execution() -> None:
         document = saved.json()
         assert document["validation_status"] == "UNVALIDATED"
         assert document["execution_enabled"] is False
-        assert document["selected"] is True
+        assert document["selected"] is False
         version_id = document["version_id"]
         repeated = client.post(
             "/v1/strategy-settings/momentum",
@@ -109,7 +109,7 @@ def test_settings_routes_save_version_zero_and_refuse_execution() -> None:
         report = readiness.json()
         assert report["ready"] is False
         assert report["execution_enabled"] is False
-        assert "worker_reads_empty_configuration" in report["reasons"]
+        assert "worker_uses_selected_configuration" in report["reasons"]
         assert "no_saved_configuration" not in report["reasons"]
         lifecycle_id = session.scalar(select(func.min(SubnetLifecycle.id)))
         assert lifecycle_id is not None

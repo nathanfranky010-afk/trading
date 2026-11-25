@@ -233,7 +233,10 @@ def _signal_table(session: Session, rows: list[Any], versions: dict[int, Strateg
                     f"{html.escape(names.get(row.lifecycle_id, f'netuid {row.netuid}'))}"
                     f'<br><span class="note">netuid {row.netuid} · lifecycle {row.lifecycle_id}</span>'
                 ),
-                f"{html.escape(strategy)}<br><span class=\"note\">version {html.escape(version_name or 'withheld')}</span>",
+                (
+                    f"{html.escape(strategy)}<br><span class=\"note\">version {html.escape(version_name or 'withheld')}"
+                    f"{'' if version is None else ' · ' + short(version.config_hash)}</span>"
+                ),
                 badge(row.action, ACTION_TONES.get(row.action, "")),
                 text(row.signal_score),
                 html.escape(row.validation_status),
