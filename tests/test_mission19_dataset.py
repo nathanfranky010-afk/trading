@@ -59,6 +59,6 @@ def test_the_gapped_stress_window_is_rejected() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.stress_datasets")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.research_datasets")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0341_paper_policy"
     finally:
         engine.dispose()

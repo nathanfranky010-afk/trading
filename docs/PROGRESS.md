@@ -1,5 +1,52 @@
 # Progress
 
+## Goal A — research shell — 2026-11-25
+
+Status: the research pages use a light top bar and teal accents. `execution_enabled` stays false. Job 1 was not restarted. The live collector was not restarted.
+
+- Navigation sits in one row under the wordmark. Cards and tables stay on a white surface with a hairline border.
+- The series color is unchanged: teal when the last point is at least the first, red when it is lower.
+
+## Goal A — chart style — 2026-11-25
+
+Status: the research charts use the Taostats sparkline. `execution_enabled` stays false. Job 1 was not restarted. The live collector was not restarted.
+
+- A series line is teal when the last stored point is at least the first, and red when it is lower. A missing point still breaks the line.
+- Candles and volume use the same teal and red. The bordered chart card is gone.
+
+## Goal A — live analysis — 2026-11-25
+
+Status: the contiguous live blocks were classified with the existing market pass. `execution_enabled` stays false. No analytics checkpoint was moved. Job 1’s cursor is still 9,521,466. The live collector was not restarted.
+
+- Lifecycles were opened at block 9,584,697, and pool spots were stored on the live blocks. The heights before that block were not read and were not filled.
+- The pass through block 9,584,887 stored 98 alpha buys summing to 1,063.668408993 TAO and 284 alpha sells summing to 844.227367626 TAO. It also stored 7 closed 5-minute buckets, 1,152 capital-flow rows, and 15 whale hits.
+- Anomalies scored nothing. Seven 5-minute buckets are short of the configured 30 prior returns. Regime, correlation, and score passes stayed unread because their lookback is longer than this contiguous range.
+
+## Goal A — live chart — 2026-11-25
+
+Status: the research home page graphs the blocks the live collector has stored. `execution_enabled` stays false. Job 1 was not restarted. The live collector was not restarted.
+
+- The home page reloads every 12 seconds. It draws stored events, extrinsics, and stake events for the newest live blocks. A missing block breaks the line and is not drawn as zero.
+- The earlier backfill still ends at 9,521,465. Live blocks start at the head. That gap is labeled on the page and is not filled in.
+- Pool spot prices are absent from the chart. No subnet lifecycle is open, so those rows were not stored. The page says so.
+
+## Goal A — live head — 2026-11-25
+
+Status: finalized blocks are being stored on `btis_test`. `execution_enabled` stays false. Job 1 was not restarted and its cursor is still 9,521,466.
+
+- The first stored live checkpoint is block 9,584,699, spec 495. The collector is following the next finalized headers.
+- The historical rows remain 9,520,961–9,521,465. The heights between that range and the live head are not stored, and the live checkpoint does not treat them as continuous.
+- Catch-up did not run, because there was no `live_blocks` row to resume. The collector is reading the current head, not the archive span.
+
+## Goal A — paper policy form — 2026-11-25
+
+Status: the paper page can change the risk checks the worker already uses. `execution_enabled` stays false. Blank caps stay blank. Job 1 was not restarted.
+
+- Reserve, expiry, quote, regime, correlation, volatility, and drawdown inputs can each be required or not. The boxes start checked, which is the current rule.
+- Spot age starts at 5 blocks, the rule already in the policy. Maximum drawdown stays empty until a TAO amount is typed.
+- Maximum positions, maximum loss, concentration, turnover, and portfolio exposure stay unset. The form does not invent those numbers.
+- A historical range can be saved with the account. The replay stays paused. Live signing and broadcasting stay off.
+
 ## Goal A — paper acceptance — 2026-11-25
 
 Status: a human can approve one strategy version and review one signal. `execution_enabled` stays false. Real historical replay and real-time paper are BLOCKED. Job 1 was not restarted.

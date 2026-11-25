@@ -14,8 +14,8 @@ from app.core.errors import ConfigError
 from app.database.models import Block
 from app.database.models.btps import PaperAlert, PaperAttempt, PaperWorker
 from app.database.models.btss import StrategyCheckpoint, StrategySignal
+from app.paper.policy import stored_policy
 from app.paper.signal import propose
-from app.risk.decision import Policy
 from app.strategy.registry import CONSUMER
 
 
@@ -105,7 +105,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
     if checkpoint is None or checkpoint.watermark_block is None:
         return _pause(session, row, "no_strategy_checkpoint")
-    policy = Policy(risk_budget=row.risk_budget, stop_distance=row.stop_distance)
+    policy = stored_policy(row)
     processed = 0
     for signal in _pending(session, row, checkpoint.watermark_block, limit):
         block = session.get(Block, signal.as_of_block)

@@ -71,7 +71,7 @@ from app.api.btbs_read import (
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
-from app.api.layout import badge, decimal, page, section, state_block, table, tao, text, when
+from app.api.layout import badge, decimal, page, section, series_svg, state_block, table, tao, text, when
 
 DATA_CODES = frozenset({
     "no_strategy_checkpoint",
@@ -1057,15 +1057,7 @@ def _drawdown_curve(points: list) -> str:
         return '<p class="muted">Fewer than two equity points are stored.</p>'
     if max(drops) == 0:
         return '<p class="muted">Drawdown is 0 at every stored point.</p>'
-    width, height = 720, 120
-    span = max(drops)
-    step = width / max(len(drops) - 1, 1)
-    coords = " ".join(f"{index * step:.1f},{10 + drop * (height - 20) / span:.1f}" for index, drop in enumerate(drops))
-    return (
-        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" preserveAspectRatio="none" role="img" aria-label="Drawdown curve">'
-        f'<rect width="{width}" height="{height}" fill="#f8f9fb"/>'
-        f'<polyline fill="none" stroke="#9a6700" stroke-width="2" vector-effect="non-scaling-stroke" points="{coords}"/></svg>'
-    )
+    return series_svg([Decimal(drop) for drop in drops])
 
 
 def _curve(points: list) -> str:
@@ -1074,27 +1066,8 @@ def _curve(points: list) -> str:
     if len(known) < 2:
         return '<p class="muted">Fewer than two equity points are stored.</p>'
     low, high = min(known), max(known)
-    span = high - low or 1
-    width, height = 720, 180
-    step = width / max(len(values) - 1, 1)
-    segments: list[list[str]] = [[]]
-    for index, value in values:
-        if value is None:
-            segments.append([])
-            continue
-        x = index * step
-        y = height - 10 - (value - low) * (height - 20) / span
-        segments[-1].append(f"{x:.1f},{y:.1f}")
-    lines = "".join(
-        f'<polyline fill="none" stroke="#2457c5" stroke-width="2" vector-effect="non-scaling-stroke" points="{" ".join(segment)}"/>'
-        for segment in segments
-        if len(segment) > 1
-    )
     first, last = points[0], points[-1]
-    svg = (
-        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" preserveAspectRatio="none" role="img" aria-label="Equity curve">'
-        f'<rect width="{width}" height="{height}" fill="#f8f9fb"/>{lines}</svg>'
-    )
+    svg = series_svg([None if value is None else Decimal(value) for _index, value in values])
     legend = (
         f'<p class="note">High {tao(high)} TAO, low {tao(low)} TAO. '
         f"From {when(first.as_of)} to {when(last.as_of)}, {len(points)} points.</p>"

@@ -13,6 +13,7 @@ from app.database.models.btes import ExecutionOrder
 from app.database.models.btps import PaperAccount
 from app.api.btss_read import checkpoint as strategy_checkpoint
 from app.api.layout import number, page, section, when
+from app.api.live_view import REFRESH_SECONDS, live_section
 from app.database.models import CollectionCheckpoint
 
 
@@ -76,7 +77,8 @@ def render_home(session: Session) -> str:
         ) + "</div>")
         for label, cards in groups
     )
-    return page("Research", body, active="/")
+    refresh = None if ingestion is None or ingestion.last_block is None else REFRESH_SECONDS
+    return page("Research", live_section(session) + body, active="/", refresh=refresh)
 
 
 def _readiness(session: Session) -> str:

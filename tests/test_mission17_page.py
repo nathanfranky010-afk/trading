@@ -87,6 +87,6 @@ def test_the_page_shows_stored_operations_and_writes_nothing() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.operational_reviews")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btbs.certification_results")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0341_paper_policy"
     finally:
         engine.dispose()

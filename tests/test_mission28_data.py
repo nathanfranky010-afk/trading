@@ -61,6 +61,6 @@ def test_data_security_stays_unevaluated() -> None:
                 )
             ).scalars().all()
             assert {"SELECT", "INSERT", "UPDATE", "DELETE"} <= set(privileges)
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0341_paper_policy"
     finally:
         engine.dispose()

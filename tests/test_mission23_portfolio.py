@@ -56,6 +56,6 @@ def test_portfolio_learning_is_not_evaluated() -> None:
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM btbs.learning_portfolios")).scalar_one() == 0
             assert connection.execute(text("SELECT count(*) FROM btis.subnet_correlations")).scalar_one() == 0
-            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
+            assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0341_paper_policy"
     finally:
         engine.dispose()

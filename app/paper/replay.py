@@ -17,6 +17,7 @@ from app.database.models.btps import PaperAccount, PaperReplayAttempt, PaperRepl
 from app.database.models.btss import StrategySignal
 from app.paper.boundary import PaperAuthorization
 from app.paper.features import spot_features
+from app.paper.policy import apply_policy, stored_policy
 from app.paper.readiness import historical_ready
 from app.paper.signal import propose
 from app.risk.decision import Policy
@@ -91,6 +92,7 @@ def open_replay(
         execution_enabled=False,
         updated_at=updated_at,
     )
+    apply_policy(row, policy)
     session.add(row)
     session.flush()
     return row
@@ -131,11 +133,7 @@ def step(session: Session, run_id: str, updated_at: datetime, *, limit: int = 10
     row = _run(session, run_id)
     if row.status != "running":
         return _step(row, 0, row.status)
-    policy = Policy(
-        version=row.policy_version,
-        risk_budget=row.risk_budget,
-        stop_distance=row.stop_distance,
-    )
+    policy = stored_policy(row)
     pinned = _returns(row.returns_text)
     grant = PaperAuthorization(row.mode, row.account_id, row.run_id, False)
     processed = 0

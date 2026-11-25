@@ -37,38 +37,37 @@ NAV_GROUPS = (
 
 STYLE = """
 :root{
-  --fg:#172033;--muted:#5d6880;--line:#e4e8f0;--bg:#f3f5f8;--card:#fff;--accent:#1d4ed8;
-  --accent-soft:#e8efff;--ink:#10141c;--ink-muted:#b7c0d0;--ok:#157347;--warn:#9a6700;--bad:#b42318;--info:#4b5568;
-  --shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.04);
-  --radius:14px
+  --fg:#101828;--muted:#667085;--line:#e6e8ee;--bg:#f6f7f9;--card:#fff;--accent:#14b8a6;
+  --accent-soft:#e7f8f6;--ink:#101828;--ink-muted:#98a2b3;--ok:#14b8a6;--warn:#b45309;--bad:#ef4444;--info:#667085;
+  --shadow:none;
+  --radius:12px
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",ui-sans-serif,system-ui,-apple-system,sans-serif}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .skip{position:absolute;left:-999px;top:0}
-.skip:focus{left:1rem;top:1rem;z-index:5;background:#fff;padding:.4rem .7rem;border-radius:8px}
-.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
-aside{position:sticky;top:0;height:100vh;overflow:auto;background:var(--ink);color:#e8edf5;padding:1.15rem .85rem 1.3rem;display:flex;flex-direction:column;gap:1.25rem}
-.brand{display:flex;gap:.7rem;align-items:center;color:inherit;text-decoration:none;padding:0 .35rem}
-.mark{width:2.1rem;height:2.1rem;border-radius:10px;display:grid;place-items:center;background:#1d4ed8;color:#fff;font-weight:700;letter-spacing:-.04em}
-.brand strong{display:block;font-size:15px;letter-spacing:-.02em}
-.brand small{display:block;color:var(--ink-muted);font-size:12px}
-nav{display:flex;flex-direction:column;gap:.85rem}
-.nav-label{margin:0 0 .3rem;padding:0 .65rem;color:#8b97ab;font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
-nav a{display:block;color:#d5dce8;text-decoration:none;border-radius:10px;padding:.42rem .65rem;font-size:14px}
-nav a:hover{background:rgba(255,255,255,.06);color:#fff}
-nav a.active{background:#1d4ed8;color:#fff}
-.aside-foot{margin-top:auto;color:var(--ink-muted);font-size:12px;line-height:1.4;padding:.2rem .4rem}
-.workspace{min-width:0}
-.topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;padding:1.35rem 1.75rem 0}
-.topbar h1{margin:0;font-size:1.7rem;line-height:1.15;letter-spacing:-.035em}
-.account{color:var(--muted);font-size:13px;white-space:nowrap}
-.account a{color:var(--accent);text-decoration:none;font-weight:600}
-main{padding:1.1rem 1.75rem 3rem}
-h2{font-size:1rem;margin:0 0 .7rem;letter-spacing:-.02em}
-h3{font-size:12px;margin:1rem 0 .45rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:1.05rem 1.15rem 1.15rem;margin-bottom:1rem}
+.skip:focus{left:1rem;top:1rem;z-index:6;background:#fff;padding:.4rem .7rem;border-radius:8px}
+.shell{min-height:100vh}
+.site{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1rem;height:56px;padding:0 1.25rem;background:#fff;border-bottom:1px solid var(--line)}
+.brand{display:flex;gap:.55rem;align-items:center;color:var(--fg);text-decoration:none;flex:none}
+.mark{width:1.7rem;height:1.7rem;border-radius:8px;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:700;font-size:11px;letter-spacing:-.04em}
+.brand strong{display:block;font-size:15px;letter-spacing:-.03em}
+.brand small{display:block;color:var(--muted);font-size:11px;margin-top:-2px}
+nav{display:flex;align-items:center;gap:.1rem;min-width:0;overflow:auto}
+.nav-gap{width:1px;height:14px;background:var(--line);margin:0 .35rem;flex:none}
+nav a{display:inline-block;color:#344054;text-decoration:none;border-radius:8px;padding:.4rem .55rem;font-size:12px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+nav a:hover{background:var(--accent-soft);color:var(--accent)}
+nav a.active{background:var(--accent-soft);color:#0f766e}
+.account{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap;flex:none}
+.account a{color:var(--accent);text-decoration:none;font-weight:650}
+.workspace{max-width:1440px;margin:0 auto;padding:0 1.25rem 2.5rem}
+.topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;padding:1.35rem 0 .15rem}
+.topbar h1{margin:0;font-size:1.65rem;font-weight:650;line-height:1.15;letter-spacing:-.035em}
+main{padding:1rem 0 0}
+h2{font-size:.95rem;margin:0 0 .7rem;letter-spacing:-.02em}
+h3{font-size:11px;margin:1rem 0 .45rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:none;padding:1rem 1.1rem 1.1rem;margin-bottom:.85rem}
 section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(> p.muted){display:flex;align-items:baseline;gap:.8rem;padding:.65rem 1rem;margin-bottom:.4rem;box-shadow:none}
 section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(> p.muted) h2{margin:0;font-size:.95rem}
 section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(> p.muted) p{margin:0}
@@ -90,13 +89,13 @@ form.auth button{width:100%}
 .workspace:has(form.auth) .topbar h1{width:min(420px,100%)}
 .workspace:has(form.auth) main{display:flex;flex-direction:column;align-items:center;padding-top:6vh}
 .workspace:has(form.auth) .note{width:min(420px,100%)}
-.chart{width:100%;height:auto;display:block;margin:0 0 .7rem;background:#fbfcfe;border:1px solid var(--line);border-radius:12px}
+.chart{width:100%;height:auto;display:block;margin:0 0 .7rem;background:transparent;border:0}
 button{font:inherit;font-weight:650;padding:.5rem 1rem;border:0;border-radius:10px;background:var(--accent);color:#fff;cursor:pointer}
-button:hover{background:#1e40af}
+button:hover{background:#0f766e}
 td form{margin:0}
 td button{background:#fff;color:var(--accent);border:1px solid var(--line);padding:.28rem .6rem}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th{text-align:left;font-weight:650;font-size:12px;color:var(--muted);letter-spacing:.02em;border-bottom:1px solid var(--line);padding:.55rem .6rem;white-space:nowrap;position:sticky;top:0;background:#fbfcfe}
+th{text-align:left;font-weight:650;font-size:11px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid var(--line);padding:.55rem .6rem;white-space:nowrap;position:sticky;top:0;background:#fff}
 td{border-bottom:1px solid var(--line);padding:.55rem .6rem;vertical-align:top}
 td.num,th.num{text-align:right;white-space:nowrap}
 tr:last-child td{border-bottom:0}
@@ -116,9 +115,10 @@ time,.badge{white-space:nowrap}
 .state strong{display:block}
 .state code{font-size:12px;color:var(--muted)}
 .state p{margin:.25rem 0 0}
-.summary{display:flex;flex-wrap:wrap;gap:1.25rem;align-items:center}
-.summary .stat b{display:block;font-size:1.25rem;letter-spacing:-.03em}
-.summary .stat>span{font-size:12px;color:var(--muted)}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.65rem}
+.summary .stat{border:1px solid var(--line);border-radius:10px;padding:.7rem .85rem}
+.summary .stat b{display:block;font-size:1.35rem;font-weight:650;letter-spacing:-.03em}
+.summary .stat>span{font-size:11px;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
 details summary{cursor:pointer;color:var(--accent);margin-top:.7rem;font-weight:650}
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{padding:.5rem 0;border-bottom:1px solid var(--line)}
@@ -126,18 +126,16 @@ ul.plain li:last-child{border-bottom:0}
 .chips a{display:inline-block;margin:0 .45rem .45rem 0;padding:.28rem .7rem;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--fg);background:#fff}
 .chips a.active,.chips a:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.85rem}
-.cards a{display:flex;flex-direction:column;gap:.35rem;min-height:7.5rem;background:#fbfcfe;border:1px solid var(--line);border-radius:12px;padding:1rem 1.05rem;text-decoration:none;color:var(--fg)}
-.cards a:hover{border-color:#b9c9f5;background:#fff;box-shadow:var(--shadow)}
+.cards a{display:flex;flex-direction:column;gap:.35rem;min-height:7.5rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:1rem 1.05rem;text-decoration:none;color:var(--fg)}
+.cards a:hover{border-color:var(--accent);background:#fff}
 .cards b{font-size:1.02rem;letter-spacing:-.02em}
 .cards p{margin:0;color:var(--muted);font-size:13px}
+.site-foot{color:var(--muted);font-size:12px;padding:1.25rem 0 0}
 @media(max-width:960px){
-  .shell{grid-template-columns:1fr}
-  aside{position:sticky;top:0;height:auto;z-index:4;padding:.75rem}
-  .brand small,.aside-foot,.nav-label{display:none}
-  nav{flex-direction:row;flex-wrap:nowrap;gap:.75rem;overflow-x:auto}
-  nav>div{display:flex;gap:.35rem}
-  nav a{display:inline-block;white-space:nowrap}
-  .topbar,main{padding-left:1rem;padding-right:1rem}
+  .site{height:auto;flex-wrap:wrap;padding:.6rem .85rem;gap:.45rem}
+  .brand small{display:none}
+  nav{order:3;width:100%}
+  .workspace{padding-left:.85rem;padding-right:.85rem}
   .topbar{align-items:flex-start;flex-direction:column}
 }
 """
@@ -149,15 +147,11 @@ def page(title: str, body: str, *, active: str, refresh: int | None = None) -> s
     groups = list(NAV_GROUPS)
     if signed_in and principal.is_admin:
         groups.append(("Admin", (("/admin", "Admin"),)))
-    links = "".join(
-        '<div><p class="nav-label">'
-        + html.escape(label)
-        + "</p>"
-        + "".join(
+    links = '<span class="nav-gap"></span>'.join(
+        "".join(
             f'<a href="{href}"{_cls("active", href == active)}>{html.escape(name)}</a>' for href, name in items
         )
-        + "</div>"
-        for label, items in groups
+        for _label, items in groups
     )
     account = (
         f'<div class="account">{html.escape(principal.username)} · {html.escape(principal.role)} · '
@@ -171,13 +165,13 @@ def page(title: str, body: str, *, active: str, refresh: int | None = None) -> s
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"{refresh_tag}"
         f"<title>{html.escape(title)}</title><style>{STYLE}</style></head><body>"
-        '<a class="skip" href="#content">Skip to content</a><div class="shell"><aside>'
-        '<a class="brand" href="/"><span class="mark">BT</span><span><strong>BTIS</strong>'
-        "<small>Research console</small></span></a>"
-        f"<nav>{links}</nav>"
-        f'<p class="aside-foot">{html.escape(RESEARCH_LABEL)}</p></aside><div class="workspace">'
-        f'<header class="topbar"><h1>{html.escape(title)}</h1>{account}</header>'
-        f'<main id="content">{body}</main></div></div></body></html>'
+        '<a class="skip" href="#content">Skip to content</a><div class="shell">'
+        '<header class="site"><a class="brand" href="/"><span class="mark">BT</span><span><strong>BTIS</strong>'
+        "<small>Research</small></span></a>"
+        f"<nav>{links}</nav>{account}</header><div class=\"workspace\">"
+        f'<header class="topbar"><h1>{html.escape(title)}</h1></header>'
+        f'<main id="content">{body}</main>'
+        f'<p class="site-foot">{html.escape(RESEARCH_LABEL)}</p></div></div></body></html>'
     )
 
 
@@ -262,14 +256,24 @@ def badge(value: str, tone: str = "") -> str:
     return f'<span class="badge {tone}">{html.escape(value)}</span>'
 
 
-def series_svg(points: list[Decimal | None], *, color: str = "var(--accent)") -> str:
-    """A line through observed points. A missing point breaks the line and is not drawn as zero."""
+TAOSTATS_UP = "#14b8a6"
+TAOSTATS_DOWN = "#ef4444"
+
+
+def series_svg(points: list[Decimal | None], *, color: str = "") -> str:
+    """A line through observed points. A missing point breaks the line and is not drawn as zero.
+
+    The stroke matches the Taostats sparkline: teal when the last observation is at least
+    the first, red when it is lower. ``color`` is accepted so existing callers keep working.
+    """
+    del color
     usable = [point for point in points if point is not None]
     if len(usable) < 2:
         return ""
     low = min(usable)
     high = max(usable)
     span = high - low or Decimal(1)
+    stroke = TAOSTATS_DOWN if usable[-1] < usable[0] else TAOSTATS_UP
     width, height, pad = 720, 140, 8
     last = len(points) - 1
     commands: list[str] = []
@@ -285,7 +289,8 @@ def series_svg(points: list[Decimal | None], *, color: str = "var(--accent)") ->
     path = " ".join(commands)
     return (
         f'<svg class="chart" viewBox="0 0 {width} {height}" role="img">'
-        f'<path d="{path}" fill="none" stroke="{color}" stroke-width="1.5"/>'
+        f'<path d="{path}" fill="none" stroke="{stroke}" stroke-width="1.75" '
+        f'stroke-linecap="round" stroke-linejoin="round"/>'
         "</svg>"
     )
 
@@ -308,7 +313,7 @@ def candle_svg(bars: list[tuple[Decimal, Decimal, Decimal, Decimal]]) -> str:
     parts = []
     for index, (open_price, high_price, low_price, close_price) in enumerate(bars):
         center = pad + slot * index + slot / 2
-        tone = "var(--ok)" if close_price >= open_price else "var(--bad)"
+        tone = TAOSTATS_UP if close_price >= open_price else TAOSTATS_DOWN
         parts.append(
             f'<line x1="{center:.1f}" y1="{y(high_price):.1f}" x2="{center:.1f}" y2="{y(low_price):.1f}" stroke="{tone}" stroke-width="1"/>'
         )
@@ -337,7 +342,7 @@ def volume_svg(buys: list[Decimal | None], sells: list[Decimal | None]) -> str:
         buy = buys[index] if index < len(buys) else None
         sell = sells[index] if index < len(sells) else None
         x = pad + slot * index
-        for value, tone, shift in ((buy, "var(--ok)", 0.0), (sell, "var(--bad)", bar)):
+        for value, tone, shift in ((buy, TAOSTATS_UP, 0.0), (sell, TAOSTATS_DOWN, bar)):
             if value is None:
                 continue
             bar_height = (height - 2 * pad) * (float(value) / peak)

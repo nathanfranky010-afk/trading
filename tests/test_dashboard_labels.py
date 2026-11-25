@@ -16,6 +16,8 @@ def test_charts_skip_missing_points_and_draw_stored_zeros() -> None:
     line = series_svg([Decimal(1), None, Decimal(3)])
     assert line.count("M") == 2
     assert "L" not in line
+    assert "#14b8a6" in line
+    assert "#ef4444" in series_svg([Decimal(3), Decimal(1)])
     flat = candle_svg([(Decimal(5), Decimal(5), Decimal(5), Decimal(5))])
     assert "<rect" in flat
     volume = volume_svg([None, Decimal(0)], [Decimal(4), None])

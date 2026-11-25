@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, MetaData, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Integer, MetaData, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -79,6 +79,8 @@ class PaperWorker(BtpsBase):
         CheckConstraint("status IN ('running', 'paused', 'stopped')", name="status_known"),
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
         CheckConstraint("requested_rao > 0", name="size_positive"),
+        CheckConstraint("max_spot_age_blocks >= 0", name="spot_age"),
+        CheckConstraint("max_drawdown_rao IS NULL OR max_drawdown_rao > 0", name="drawdown_cap"),
     )
 
     account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"), primary_key=True)
@@ -86,6 +88,15 @@ class PaperWorker(BtpsBase):
     requested_rao: Mapped[Decimal] = mapped_column(RAO)
     risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
     stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    enforce_reserve: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_expiry: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_quote: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_regime: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_correlation: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_volatility: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_drawdown: Mapped[bool] = mapped_column(Boolean, default=True)
+    max_spot_age_blocks: Mapped[int] = mapped_column(Integer, default=5)
+    max_drawdown_rao: Mapped[Decimal | None] = mapped_column(RAO)
     last_block: Mapped[int | None] = mapped_column(BigInteger)
     last_signal_id: Mapped[str | None] = mapped_column(Text)
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
@@ -251,6 +262,8 @@ class PaperReplayRun(BtpsBase):
             "returns_text IS NULL OR position('://' in returns_text) = 0",
             name="returns_plain",
         ),
+        CheckConstraint("max_spot_age_blocks >= 0", name="spot_age"),
+        CheckConstraint("max_drawdown_rao IS NULL OR max_drawdown_rao > 0", name="drawdown_cap"),
     )
 
     run_id: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -262,6 +275,15 @@ class PaperReplayRun(BtpsBase):
     requested_rao: Mapped[Decimal] = mapped_column(RAO)
     risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
     stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
+    enforce_reserve: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_expiry: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_quote: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_regime: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_correlation: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_volatility: Mapped[bool] = mapped_column(Boolean, default=True)
+    require_drawdown: Mapped[bool] = mapped_column(Boolean, default=True)
+    max_spot_age_blocks: Mapped[int] = mapped_column(Integer, default=5)
+    max_drawdown_rao: Mapped[Decimal | None] = mapped_column(RAO)
     dataset_version: Mapped[str | None] = mapped_column(Text)
     policy_version: Mapped[str] = mapped_column(Text)
     decoder_id: Mapped[str] = mapped_column(Text)

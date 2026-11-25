@@ -33,7 +33,7 @@ def _finish(connection, table: str) -> None:
     assert "ResearchApproval" not in (project_root() / "app" / "paper" / "account.py").read_text(encoding="utf-8")
     job = connection.execute(text("SELECT cursor, status FROM btis.collection_jobs WHERE id = 109")).one()
     assert job.cursor == "9544050" and job.status == "paused"
-    assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0340_strategy_review"
+    assert connection.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one() == "0341_paper_policy"
 
 
 def test_candidate_stays_unauthorized() -> None:
@@ -59,7 +59,7 @@ def test_candidate_stays_unauthorized() -> None:
                 assert row.rule_version == CANDIDATE_VERSION and row.state == "not_authorized"
                 assert row.commit == commit and row.worktree_clean is clean and row.frozen is False
                 assert row.lockfile_present is False and row.dependency_pin == "bittensor==11.3.0"
-                assert row.migration_version == "0340_strategy_review"
+                assert row.migration_version == "0341_paper_policy"
                 assert "does not freeze a candidate" in row.evidence
                 assert "CERTIFIED" not in row.evidence and "://" not in row.evidence
                 assert row.execution_enabled is False and row.result_is_performance is False

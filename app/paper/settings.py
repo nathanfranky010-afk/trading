@@ -28,6 +28,9 @@ from app.core.errors import ConfigError
 from app.database.models.btps import PaperWorker
 from app.paper.account import AccountSnapshot, open_account
 from app.paper.boundary import MODES, authorize, rejected_identifier
+from app.paper.policy import FLAGS, apply_policy
+from app.paper.replay import open_replay
+from app.risk.decision import MAX_SPOT_AGE_BLOCKS, Policy
 
 RAO_PER_TAO = Decimal(1_000_000_000)
 
@@ -41,6 +44,7 @@ def configure_account(
     allowed_sizes_rao: set[int],
     risk_budget: Decimal | None,
     stop_distance: Decimal | None,
+    policy: Policy,
     arm_worker: bool,
     updated_at: datetime,
 ) -> AccountSnapshot:
@@ -58,6 +62,7 @@ def configure_account(
         order_size_rao,
         risk_budget,
         stop_distance,
+        policy,
         arm_worker,
         updated_at,
     )
@@ -74,6 +79,9 @@ class PaperSettingsForm:
     arm_worker: bool
     mode: str
     run_id: str
+    policy: Policy
+    range_start: int | None
+    range_end: int | None
 
 
 def parse_settings_form(fields: Mapping[str, str], allowed_sizes_tao: Sequence[int]) -> PaperSettingsForm:
@@ -92,15 +100,21 @@ def parse_settings_form(fields: Mapping[str, str], allowed_sizes_tao: Sequence[i
     run_id = fields.get("run_id", "").strip()
     if not run_id or rejected_identifier(run_id):
         raise ConfigError("run_id")
+    risk_budget = _optional_ratio(fields.get("risk_budget", ""), "risk budget")
+    stop_distance = _optional_ratio(fields.get("stop_distance", ""), "stop distance")
+    start, end = _range(fields)
     return PaperSettingsForm(
         name=name,
         initial_tao_rao=initial_tao_rao,
         order_size_rao=int(size_text) * int(RAO_PER_TAO),
-        risk_budget=_optional_ratio(fields.get("risk_budget", ""), "risk budget"),
-        stop_distance=_optional_ratio(fields.get("stop_distance", ""), "stop distance"),
+        risk_budget=risk_budget,
+        stop_distance=stop_distance,
         arm_worker=fields.get("arm", "") == "on",
         mode=mode,
         run_id=run_id,
+        policy=_policy(fields, risk_budget, stop_distance),
+        range_start=start,
+        range_end=end,
     )
 
 
@@ -120,10 +134,24 @@ def apply_settings_form(
         allowed_sizes_rao={size * int(RAO_PER_TAO) for size in allowed_sizes_tao},
         risk_budget=parsed.risk_budget,
         stop_distance=parsed.stop_distance,
+        policy=parsed.policy,
         arm_worker=parsed.arm_worker,
         updated_at=updated_at,
     )
     authorize(session, parsed.mode, account.account_id, parsed.run_id)
+    if parsed.range_start is not None and parsed.range_end is not None:
+        if parsed.mode != "HISTORICAL_REPLAY":
+            raise ConfigError("mode")
+        open_replay(
+            session,
+            account.account_id,
+            parsed.run_id,
+            parsed.range_start,
+            parsed.range_end,
+            parsed.order_size_rao,
+            parsed.policy,
+            updated_at,
+        )
     return account
 
 
@@ -141,6 +169,55 @@ def _tao_rao(text: str, label: str) -> int:
     if scaled != scaled.to_integral_value():
         raise ConfigError(f"{label} has more than 9 decimal places")
     return int(scaled)
+
+
+def _policy(fields: Mapping[str, str], risk_budget: Decimal | None, stop_distance: Decimal | None) -> Policy:
+    explicit = fields.get("policy_form") == "1"
+    flags = {name: (fields.get(name) == "on") if explicit else True for name in FLAGS}
+    return Policy(
+        enforce_reserve=flags["enforce_reserve"],
+        require_expiry=flags["require_expiry"],
+        require_quote=flags["require_quote"],
+        require_regime=flags["require_regime"],
+        require_correlation=flags["require_correlation"],
+        require_volatility=flags["require_volatility"],
+        require_drawdown=flags["require_drawdown"],
+        max_spot_age_blocks=_spot_age(fields, explicit),
+        max_drawdown_rao=_drawdown(fields.get("max_drawdown_tao", "")),
+        risk_budget=risk_budget,
+        stop_distance=stop_distance,
+    )
+
+
+def _spot_age(fields: Mapping[str, str], explicit: bool) -> int:
+    raw = fields.get("max_spot_age_blocks", "").strip()
+    if not raw:
+        if explicit:
+            raise ConfigError("spot age")
+        return MAX_SPOT_AGE_BLOCKS
+    if not raw.isdigit():
+        raise ConfigError("spot age")
+    return int(raw)
+
+
+def _drawdown(text: str) -> int | None:
+    raw = text.strip()
+    if not raw:
+        return None
+    return _tao_rao(raw, "max drawdown")
+
+
+def _range(fields: Mapping[str, str]) -> tuple[int | None, int | None]:
+    start_text = fields.get("range_start", "").strip()
+    end_text = fields.get("range_end", "").strip()
+    if not start_text and not end_text:
+        return None, None
+    if not start_text.isdigit() or not end_text.isdigit():
+        raise ConfigError("range")
+    start, end = int(start_text), int(end_text)
+    if start < 1 or end < start:
+        raise ConfigError("range")
+    return start, end
 
 
 def _optional_ratio(text: str, label: str) -> Decimal | None:
@@ -163,6 +240,7 @@ def _save_worker(
     order_size_rao: int,
     risk_budget: Decimal | None,
     stop_distance: Decimal | None,
+    policy: Policy,
     arm_worker: bool,
     updated_at: datetime,
 ) -> None:
@@ -170,25 +248,22 @@ def _save_worker(
     if row is not None and row.status == "stopped":
         raise ConfigError("stopped")
     if row is None:
-        session.add(
-            PaperWorker(
-                account_id=account_id,
-                status="running" if arm_worker else "paused",
-                requested_rao=order_size_rao,
-                risk_budget=risk_budget,
-                stop_distance=stop_distance,
-                last_block=None,
-                last_signal_id=None,
-                execution_enabled=False,
-                updated_at=updated_at,
-            )
+        row = PaperWorker(
+            account_id=account_id,
+            status="running" if arm_worker else "paused",
+            requested_rao=order_size_rao,
+            last_block=None,
+            last_signal_id=None,
+            execution_enabled=False,
+            updated_at=updated_at,
         )
-        session.flush()
-        return
-    row.requested_rao = order_size_rao
+        session.add(row)
+    else:
+        row.requested_rao = order_size_rao
+        row.execution_enabled = False
+        row.updated_at = updated_at
+        row.status = "running" if arm_worker else "paused"
+    apply_policy(row, policy)
     row.risk_budget = risk_budget
     row.stop_distance = stop_distance
-    row.execution_enabled = False
-    row.updated_at = updated_at
-    row.status = "running" if arm_worker else "paused"
     session.flush()

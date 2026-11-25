@@ -21,8 +21,10 @@ from app.database.models.btps import (
 )
 from app.paper.acceptance import operational_status
 from app.paper.account import snapshot
+from app.paper.policy import FLAGS
 from app.paper.readiness import survey
 from app.paper.settings import RAO_PER_TAO
+from app.risk.decision import MAX_SPOT_AGE_BLOCKS
 
 
 def render_btps(
@@ -139,6 +141,10 @@ def _detail(session: Session, account: PaperAccount) -> str:
 def _settings_form(session: Session, account_id: int | None, form: dict[str, str] | None) -> str:
     sizes = [int(size) for size in load_config(require_database=False).quotes.sizes_tao]
     values = dict(form) if form is not None else _stored_fields(session, account_id)
+    if form is None and "enforce_reserve" not in values:
+        for name in FLAGS:
+            values[name] = "on"
+        values["max_spot_age_blocks"] = str(MAX_SPOT_AGE_BLOCKS)
     size_value = values.get("order_size_tao", "")
     options = ['<option value="">Select a quote size</option>']
     for size in sizes:
@@ -186,6 +192,27 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
         f'<input name="stop_distance" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("stop_distance", ""))}">'
         '<span class="field-help">Fraction d in that same rule. Set both fractions, or leave both blank. '
         "One without the other is refused. Zero and negative values are refused.</span></label>"
+        '<input type="hidden" name="policy_form" value="1">'
+        + "".join(_check(values, name, label, help_text) for name, label, help_text in _POLICY_FIELDS)
+        + "<label>Maximum spot age, blocks"
+        f'<input name="max_spot_age_blocks" inputmode="numeric" value="{html.escape(values.get("max_spot_age_blocks", ""))}">'
+        f'<span class="field-help">A buy is refused with stale_mark when the stored spot is more than this many blocks older than the signal. '
+        f"The rule in the code is {MAX_SPOT_AGE_BLOCKS} until you save another whole number. Zero allows only a spot from the signal block.</span></label>"
+        "<label>Maximum drawdown, TAO"
+        f'<input name="max_drawdown_tao" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("max_drawdown_tao", ""))}">'
+        '<span class="field-help">Optional halt. Drawdown is peak equity minus current equity, in rao. '
+        "When the drop reaches this amount the buy is refused with drawdown_halt. Leave blank and no amount is configured. "
+        "The form does not choose one.</span></label>"
+        "<label>Replay start block"
+        f'<input name="range_start" inputmode="numeric" autocomplete="off" value="{html.escape(values.get("range_start", ""))}">'
+        '<span class="field-help">First block of a historical replay. Leave this and the end block blank to save the account without opening a replay. '
+        "The range must already be stored with no gaps. This does not write live_blocks.</span></label>"
+        "<label>Replay end block"
+        f'<input name="range_end" inputmode="numeric" autocomplete="off" value="{html.escape(values.get("range_end", ""))}">'
+        '<span class="field-help">Last block of that replay, inclusive. The mode must be HISTORICAL_REPLAY. '
+        "The run is saved paused. Resume it only when you want the clock to walk signals in that range.</span></label>"
+        '<p class="field-help">Maximum positions, maximum loss, concentration, turnover, and portfolio exposure have no approved number. '
+        "Those caps stay unset. This form does not invent one.</p>"
         "<label>Arm the paper worker"
         f'<span><input type="checkbox" name="arm" value="on"{armed}> Store the worker as running</span>'
         '<span class="field-help">Unchecked saves the settings and leaves the worker paused, so a paper pass posts nothing. '
@@ -194,7 +221,7 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
         "</fieldset>"
         "<fieldset><legend>Fixed</legend>"
         '<ul class="plain">'
-        "<li><strong>Mode.</strong> Paper simulation only. Saving this form does not start a historical replay or a real-time paper run.</li>"
+        "<li><strong>Mode.</strong> Paper simulation only. A replay range opens a paused historical run. It does not start a real-time paper run.</li>"
         "<li><strong>execution_enabled.</strong> Stays false on the account, the worker, and every order. A posted value is ignored.</li>"
         "<li><strong>Signing and broadcasting.</strong> Stay off. This form does not ask for a key.</li>"
         "<li><strong>Strategy validation.</strong> Stays required. The publisher writes UNVALIDATED. One reviewed signal can be marked VALIDATED separately.</li>"
@@ -230,7 +257,66 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
         fields["stop_distance"] = format(Decimal(worker.stop_distance), "f")
     if worker.status == "running":
         fields["arm"] = "on"
+    for name in FLAGS:
+        fields[name] = "on" if getattr(worker, name) else "off"
+    fields["max_spot_age_blocks"] = str(worker.max_spot_age_blocks)
+    if worker.max_drawdown_rao is not None:
+        fields["max_drawdown_tao"] = format(Decimal(worker.max_drawdown_rao) / RAO_PER_TAO, "f")
+    replay = session.scalars(
+        select(PaperReplayRun).where(PaperReplayRun.account_id == account.id).order_by(PaperReplayRun.updated_at.desc()).limit(1)
+    ).first()
+    if replay is not None:
+        fields["range_start"] = str(replay.range_start)
+        fields["range_end"] = str(replay.range_end)
     return fields
+
+
+_POLICY_FIELDS = (
+    (
+        "enforce_reserve",
+        "Require pool reserve",
+        "Checked: a buy larger than the stored TAO reserve is refused with insufficient_liquidity. Unchecked: that comparison is skipped. The reserve is still not a price.",
+    ),
+    (
+        "require_expiry",
+        "Require signal expiry",
+        "Checked: a signal with no expiry is refused with missing_expiry. The expiry is the one saved on the signal review, not a default chosen here.",
+    ),
+    (
+        "require_quote",
+        "Require a stored quote",
+        "Checked: the fill needs a stored quote for the same block, direction, and size. A missing quote is refused with no_quote. The page does not compute a constant-product quote.",
+    ),
+    (
+        "require_regime",
+        "Require a regime",
+        "Checked: the latest stored btas-regime-v2 label at or before the signal must be bullish, bearish, sideways, high_volatility, or uncertain. Anything else is missing_regime.",
+    ),
+    (
+        "require_correlation",
+        "Require correlation",
+        "Checked: the decision needs a stored correlation at or before the signal with at least 30 observations and a coefficient between -1 and 1. Fewer observations is missing_correlation.",
+    ),
+    (
+        "require_volatility",
+        "Require volatility",
+        "Checked: the decision needs at least two adjacent spot returns. Volatility is their sample standard deviation with divisor n - 1, and it is not annualized. Fewer than two returns is missing_volatility.",
+    ),
+    (
+        "require_drawdown",
+        "Require drawdown inputs",
+        "Checked: equity and peak equity must both be present, and equity cannot exceed the peak. The drop is peak minus equity, in rao. Missing inputs are refused.",
+    ),
+)
+
+
+def _check(values: dict[str, str], name: str, label: str, help_text: str) -> str:
+    checked = " checked" if values.get(name) == "on" else ""
+    return (
+        f"<label>{html.escape(label)}"
+        f'<span><input type="checkbox" name="{name}" value="on"{checked}> Required</span>'
+        f'<span class="field-help">{html.escape(help_text)}</span></label>'
+    )
 
 
 def _replay_table(session: Session, account_id: int) -> str:

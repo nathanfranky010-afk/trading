@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import INGESTION, STATUSES as FAILURE_STATES, latest_status
+from app.api.live_view import REFRESH_SECONDS, live_section
 from app.api.layout import (
     RESEARCH_LABEL,
     badge,
@@ -118,7 +119,10 @@ def render_dashboard(
     if isinstance(selected, str):
         return 400, _document(state_block(400, "invalid_argument", selected))
     if session.scalars(select(CollectionCheckpoint.stream).where(CollectionCheckpoint.stream.like("analytics_%"))).first() is None:
-        return 503, _document(state_block(503, "not_ready", "No analytics checkpoint") + _passes(session))
+        return 503, _document(
+            live_section(session) + state_block(503, "not_ready", "No analytics checkpoint") + _passes(session),
+            REFRESH_SECONDS,
+        )
     if selected is not None and session.get(SubnetLifecycle, selected) is None:
         return 404, _document(state_block(404, "not_found", f"Lifecycle {selected} is not stored"))
     names = _names(session)
@@ -148,7 +152,13 @@ def render_dashboard(
             view.liquidity(selected),
             view.score_history(selected),
         ]
-    body = _filters(session, window, selected, min_tao_reserve, sort, refresh_seconds) + _passes(session) + "".join(sections) + view.pending()
+    body = (
+        live_section(session)
+        + _filters(session, window, selected, min_tao_reserve, sort, refresh_seconds)
+        + _passes(session)
+        + "".join(sections)
+        + view.pending()
+    )
     return 200, _document(body, refresh_seconds)
 
 

@@ -61,6 +61,8 @@ def test_the_settings_form_explains_each_field_and_saves_only_what_was_typed() -
         assert "Leave this and stop distance blank" in page.text
         assert "more than 9 decimal places" in page.text
         assert "Select a quote size" in page.text
+        assert "Require volatility" in page.text
+        assert "no approved number" in page.text
         assert "Stays false" in page.text
         assert 'name="execution_enabled"' not in page.text
         assert client.post("/btps").status_code == 405
@@ -106,7 +108,7 @@ def test_the_settings_form_explains_each_field_and_saves_only_what_was_typed() -
             row = connection.execute(
                 text(
                     "SELECT a.initial_tao_rao, a.execution_enabled, a.mode, a.run_id, w.status, w.requested_rao, "
-                    "w.risk_budget, w.execution_enabled "
+                    "w.risk_budget, w.execution_enabled, w.require_volatility, w.max_spot_age_blocks, w.max_drawdown_rao "
                     "FROM btps.paper_accounts a JOIN btps.paper_workers w ON w.account_id = a.id WHERE a.name = :name"
                 ),
                 {"name": NAME},
@@ -117,6 +119,7 @@ def test_the_settings_form_explains_each_field_and_saves_only_what_was_typed() -
         assert row[4] == "paused"
         assert int(row[5]) == 10_000_000_000
         assert row[6] is None
+        assert row[8] is True and int(row[9]) == 5 and row[10] is None
         shown = client.get(saved.headers["location"])
         assert shown.status_code == 200
         assert NAME in shown.text
@@ -130,18 +133,22 @@ def test_the_settings_form_explains_each_field_and_saves_only_what_was_typed() -
                 "mode": "HISTORICAL_REPLAY",
                 "run_id": "ui-paper-run",
                 "arm": "on",
+                "policy_form": "1",
+                "max_spot_age_blocks": "5",
+                "enforce_reserve": "on",
             },
             follow_redirects=False,
         )
         assert armed.status_code == 303
         with engine.connect() as connection:
-            status = connection.execute(
+            status, volatility = connection.execute(
                 text(
-                    "SELECT w.status FROM btps.paper_workers w JOIN btps.paper_accounts a ON a.id = w.account_id WHERE a.name = :name"
+                    "SELECT w.status, w.require_volatility FROM btps.paper_workers w "
+                    "JOIN btps.paper_accounts a ON a.id = w.account_id WHERE a.name = :name"
                 ),
                 {"name": NAME},
-            ).scalar_one()
-        assert status == "running"
+            ).one()
+        assert status == "running" and volatility is False
         changed = client.post(
             "/paper/settings",
             data={
