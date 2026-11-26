@@ -1,5 +1,13 @@
 # Progress
 
+## Goal A — live collector starts at boot — 2026-11-26
+
+Status: the live collector starts when the machine boots, in test mode on `btis_test`. `execution_enabled` stays false. Job 1 was not changed.
+
+- The system unit is still not installed. Installing it needs a sudo password. Cron runs `/home/nathan/.config/btis/live-collector.sh` at boot instead. A temporary failure is retried up to 5 times in 10 minutes. Exits 65, 78, and 79 stay stopped.
+- The service environment is mode `test` and database `btis_test`. Preflight reported revision `0343_btss_lineage`. `btis_writer` and `btis_reader` can read `alembic_version` on `btis_test`.
+- The collector was started from checkpoint 9,587,022. Spec 497 stays a stored compatible decoder with `execution_enabled` false.
+
 ## Goal A — spec 497 retry — 2026-11-25
 
 Status: a compatible spec is collected by a new attempt. `execution_enabled` stays false. The collector was not restarted. Job 1 was not changed.
