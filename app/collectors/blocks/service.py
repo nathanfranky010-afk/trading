@@ -61,7 +61,7 @@ async def serve(
 
     try:
         if catch_up_first:
-            await _guarded(engine, catch_up(reader, engine, market, progress=beat), reader)
+            await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat), reader)
         block_time = await reader.block_time()
         subscription = _headers(reader)
         while deadline is None or time.monotonic() < deadline:
@@ -77,9 +77,9 @@ async def serve(
             if header is None:
                 continue
             if _missing(engine, header.number) > MAX_GAP:
-                await _guarded(engine, catch_up(reader, engine, market, progress=beat), reader)
+                await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat), reader)
                 continue
-            bundle, bundles = await _guarded(engine, _bundles(reader, engine, header, market), reader)
+            bundle, bundles = await _guarded(engine, lambda: _bundles(reader, engine, header, market), reader)
             with Session(engine) as session:
                 heights = [bundle.number]
                 if bundles:
@@ -117,26 +117,44 @@ async def _bundles(reader, engine, header: Header, market: MarketStateReader):
     return bundle, await _gap_bundles(reader, engine, bundle, market)
 
 
-async def _guarded(engine, awaitable, reader=None):
+async def _guarded(engine, start, reader=None):
     """Record a runtime rejection before it stops the process.
 
-    A spec whose read set matches the seeded decoder is bound once and the attempt is repeated.
+    `start` builds a new attempt. A spec whose read set matches the seeded decoder is bound
+    once, and only then is `start` called again. The first attempt is not awaited twice.
     """
+    try:
+        return await start()
+    except RuntimeUnsupported as exc:
+        if reader is None or not await _accepted(reader, engine, exc):
+            with Session(engine) as session:
+                record_unsupported(session, exc)
+                session.commit()
+            raise
+        try:
+            return await start()
+        except Exception as retry_exc:
+            _note_retry_failure(engine, retry_exc)
+            raise
+
+
+async def _accepted(reader, engine, exc: RuntimeUnsupported) -> bool:
     from app.blockchain.adaptation import maybe_accept_runtime
 
     try:
-        return await awaitable
-    except RuntimeUnsupported as exc:
-        if reader is not None:
-            try:
-                if await maybe_accept_runtime(reader, engine, exc):
-                    return await awaitable
-            except ChainUnavailable:
-                raise
-        with Session(engine) as session:
-            record_unsupported(session, exc)
-            session.commit()
+        return bool(await maybe_accept_runtime(reader, engine, exc))
+    except ChainUnavailable:
         raise
+
+
+def _note_retry_failure(engine, exc: BaseException) -> None:
+    """Keep the retry error. A health-row failure must not replace it."""
+    try:
+        with Session(engine) as session:
+            record_retry_failure(session, exc)
+            session.commit()
+    except Exception:
+        return
 
 
 def _missing(engine, number: int) -> int:
@@ -178,6 +196,22 @@ class Heartbeat:
                 )
             )
             session.commit()
+
+
+def record_retry_failure(session: Session, exc: BaseException, *, process: str = "live") -> SystemHealth:
+    """One health sample for an attempt that failed after a spec was accepted. The caller commits."""
+    last_block, _last_hash = checkpoint(session)
+    row = SystemHealth(
+        process=process,
+        sampled_at=datetime.now(timezone.utc),
+        chain_connected=True,
+        committed_height=last_block,
+        database_ok=True,
+        last_error=f"{type(exc).__name__}: {exc}"[:500],
+    )
+    session.add(row)
+    session.flush()
+    return row
 
 
 def record_unsupported(session: Session, exc: RuntimeUnsupported, *, process: str = "live") -> SystemHealth:

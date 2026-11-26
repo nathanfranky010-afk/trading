@@ -1,5 +1,13 @@
 # Progress
 
+## Goal A — spec 497 retry — 2026-11-25
+
+Status: a compatible spec is collected by a new attempt. `execution_enabled` stays false. The collector was not restarted. Job 1 was not changed.
+
+- The live process had accepted spec 497, then awaited the same catch-up a second time and exited. The decision row remains COMPATIBLE with `execution_enabled` false. The source allowlist is still specs 491–495.
+- A failed second attempt writes a health sample and keeps its own error. A refused spec is not fetched again. A metadata outage stays `ChainUnavailable`.
+- The last stored block is still 9,587,022. Blocks after it are still absent. Job 1’s cursor is still 9,521,466.
+
 ## Goal A — BTSS settings through learning — 2026-11-25
 
 Status: Phases 05–15 are in the research app. `execution_enabled` stays false. No strategy was validated. Job 1 was not restarted and its cursor is still 9,521,466. The live collector was not restarted.
