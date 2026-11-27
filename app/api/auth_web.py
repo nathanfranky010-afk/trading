@@ -55,7 +55,7 @@ def install_auth(
         path = request.url.path
         if auth is None:
             principal: Principal | None = LOCAL
-        elif path in open_paths:
+        elif path in open_paths or path in {"/desk", "/favicon.svg"} or path.startswith("/desk/"):
             principal = None
         else:
             try:

@@ -1,5 +1,56 @@
 # Progress
 
+## Goal A — verification report — 2026-11-27
+
+Status: this is a software check, not a strategy result. Paper readiness stays blocked. `execution_enabled` stays false. No migration was added, so rollback was not rehearsed. The collector was not restarted.
+
+- Python 3.10.12, bittensor 11.3.0, FastAPI 0.162.5, SQLAlchemy 2.0.58, Alembic 1.20.1. Test warehouse revision `0343_btss_lineage`. Stored blocks 9,839, from 9,520,961 through 9,594,030. The live checkpoint equals that head.
+- Safe suite: 47 passed. Desk filter tests: 3 passed. Pinned screen at block 9,594,030 returned 129 lifecycles, 128 unscored and 1 root, in 20 local SQL samples (p50 9.6 ms, p95 32.9 ms). That is not an HTTP or browser timing. Desk JavaScript is 27,074 bytes gzip.
+
+## Goal A — research control matrix — 2026-11-27
+
+Status: each research control family has a file, route, read, and write. A selected analytics lifecycle links to its signals and to simulations for that netuid. `execution_enabled` stays false. The collector was not restarted.
+
+- Sign-in still returns only to a local path. Token create and revoke stay on the admin role.
+- Risk and paper are not filtered by lifecycle. The trace says so.
+
+## Goal A — paper review audit — 2026-11-27
+
+Status: a paper review records the signed-in admin. A repeat approval returns the stored review. `execution_enabled` stays false. The collector was not restarted.
+
+- Save, arm, approve, revoke, request, validate, reject, and revoke signal each name the entity, the allowed state, the effect, and the refusal. Arming and the review decisions need the confirmation box. Request review does not.
+- A viewer is refused. The form no longer accepts a typed reviewer name.
+
+## Goal A — market desk — 2026-11-27
+
+Status: the market desk is a new page at `/desk`. The existing research pages stay in place. `execution_enabled` stays false. The collector was not restarted.
+
+- Warehouse mode reads the stored head, the pinned screen, stored names, coverage, candles, and a selected signal. Demo mode is labeled synthetic and does not call those routes.
+- Built JavaScript is 27,074 bytes gzip. That is the Vite production build on this machine. LCP, CLS, and filter timing were not measured in this pass.
+
+## Goal A — shortlist walk-forward — 2026-11-27
+
+Status: a shortlist is frozen on blocks before the test fold. `execution_enabled` stays false. The result stays `research`. The collector was not restarted.
+
+- 15m and 1h keep flow coverage. 4h is the rotation interval and has no capital-flow series. The last fold is the holdout. `top_k` is an input, not fit on that fold.
+- A missing quote is a refusal, and the fold net stays empty. Spearman rank correlation and the block reshuffle are reported only when the stored sample is large enough. No strategy was validated.
+
+## Goal A — pinned market screen — 2026-11-27
+
+Status: `GET /v1/market/screen` reads one stored block, hash, and score version. The legacy `/v1/rankings/opportunities` route is unchanged. `execution_enabled` stays false. No index was added.
+
+- Active Alpha rows are ranked, excluded, or unscored. Root and ended lifecycles stay in the counts and out of the Alpha total. A reused netuid keeps its own lifecycle id.
+- Reserve and spot come from that block. A later pool row is not read. Amounts stay decimal strings. An unknown score version returns no rows.
+- The read is five selects for the whole cohort, then the page is sliced. The collector was not restarted.
+
+## Goal A — screening boundary — 2026-11-27
+
+Status: `/v1/rankings/opportunities` reads stored scores through a use case and a warehouse adapter. `execution_enabled` stays false. The collector was not restarted. No migration and no broker.
+
+- The research host still loads config, runs preflight when it is a service, then serves. Screening is `app.api` → `app.application.screening` → `app.infrastructure.screening` → PostgreSQL. Workers stay separate processes and are not called by the page.
+- A missing analytics checkpoint is still 503. A missing scores checkpoint is still 409. Rows still return when the analytics sample is older than the existing 90-second heartbeat or the checkpoint is older than 3 minutes, and `coverage.freshness` is `stale`. Lag stays null when it was not stored.
+- No Azure service. Web reads and worker writes are already separate, and no queue delay was measured.
+
 ## Goal A — continuous windows — 2026-11-27
 
 Status: a strategy or analytics pass cannot treat a hole, a broken parent, or a missing warm-up as one continuous window. `execution_enabled` stays false. The collector was not restarted. Job 1 was not moved.

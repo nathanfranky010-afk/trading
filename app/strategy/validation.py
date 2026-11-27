@@ -21,8 +21,11 @@ def approve_strategy(
     evidence: str,
     reviewed_at: datetime,
 ) -> StrategyReview:
-    """Record one human approval. The strategy row stays UNVALIDATED."""
+    """Record one human approval. A repeat returns the stored approval. The strategy row stays UNVALIDATED."""
     version = _version(session, version_id, reviewer, evidence)
+    current = latest_review(session, version.id)
+    if current is not None and current.status == "APPROVED":
+        return current
     row = StrategyReview(
         version_id=version.id,
         reviewer=reviewer.strip(),

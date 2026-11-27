@@ -19,12 +19,14 @@ from app.database.models.btps import (
     PaperSnapshot,
     PaperWorker,
 )
+from app.auth.service import CURRENT
 from app.paper.acceptance import operational_status
 from app.paper.account import snapshot
+from app.paper.audit import TRANSITIONS
 from app.paper.policy import FLAGS
 from app.paper.readiness import survey
 from app.paper.settings import RAO_PER_TAO
-from app.risk.decision import MAX_SPOT_AGE_BLOCKS
+from app.risk.decision import MAX_SPOT_AGE_BLOCKS, POLICY_VERSION
 
 
 def render_btps(
@@ -193,6 +195,7 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
         '<span class="field-help">Fraction d in that same rule. Set both fractions, or leave both blank. '
         "One without the other is refused. Zero and negative values are refused.</span></label>"
         '<input type="hidden" name="policy_form" value="1">'
+        + f'<p class="field-help">Policy {html.escape(POLICY_VERSION)}. A checked gate refuses the buy when its input is missing. An unchecked gate skips that comparison. Neither gate sets execution_enabled.</p>'
         + "".join(_check(values, name, label, help_text) for name, label, help_text in _POLICY_FIELDS)
         + "<label>Maximum spot age, blocks"
         f'<input name="max_spot_age_blocks" inputmode="numeric" value="{html.escape(values.get("max_spot_age_blocks", ""))}">'
@@ -217,7 +220,9 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
         f'<span><input type="checkbox" name="arm" value="on"{armed}> Store the worker as running</span>'
         '<span class="field-help">Unchecked saves the settings and leaves the worker paused, so a paper pass posts nothing. '
         "Checked sets the worker to running. Arming does not validate a signal, approve a strategy, or set execution_enabled. "
-        "A stopped worker cannot be changed here.</span></label>"
+        "A stopped worker cannot be changed here. Arming also needs the confirmation box.</span></label>"
+        '<label><span><input type="checkbox" name="confirm" value="on"> Confirm this arming</span>'
+        '<span class="field-help">Required only when the worker is stored as running. A save that leaves the worker paused does not need it.</span></label>'
         "</fieldset>"
         "<fieldset><legend>Fixed</legend>"
         '<ul class="plain">'
@@ -345,17 +350,21 @@ def _replay_table(session: Session, account_id: int) -> str:
 def _operations(session: Session) -> str:
     status, reasons = operational_status(session)
     listed = ", ".join(reasons) if reasons else "none"
+    actor = CURRENT.get()
+    name = "" if actor is None else actor.username
     body = f"<p>Status {html.escape(status)}. Blockers: {html.escape(listed)}.</p>"
+    body += _transition_table()
     return body + (
         '<form class="settings" method="post" action="/paper/review">'
         "<fieldset><legend>Strategy version</legend>"
         '<label>Version id <input name="version_id" inputmode="numeric" autocomplete="off">'
         '<span class="field-help">The stored strategy version to review. Blank evidence is refused. '
-        "Approving records a human review and leaves the strategy row UNVALIDATED.</span></label>"
-        '<label>Reviewer <input name="operator" maxlength="100" autocomplete="off">'
-        '<span class="field-help">The person making this decision. A blank name is refused.</span></label>'
+        "Approving records a human review and leaves the strategy row UNVALIDATED. A repeat returns that review.</span></label>"
+        f'<p>Reviewer {html.escape(name) or "not signed in"}. The form does not accept a different name.</p>'
         '<label>Evidence <input name="evidence" maxlength="500" autocomplete="off">'
         '<span class="field-help">What was reviewed. A URL is refused. This form does not invent a backtest result.</span></label>'
+        '<label><span><input type="checkbox" name="confirm" value="on"> Confirm this review</span>'
+        '<span class="field-help">Required for approve, revoke, validate, reject, and revoke signal. Request review does not need it.</span></label>'
         '<p><button name="action" value="approve">Approve version</button> '
         '<button name="action" value="revoke_strategy">Revoke version</button></p>'
         "</fieldset>"
@@ -363,13 +372,27 @@ def _operations(session: Session) -> str:
         '<label>Signal id <input name="signal_id" maxlength="200" autocomplete="off">'
         '<span class="field-help">One signal. There is no approve-all action.</span></label>'
         '<label>Expiry <input name="expires_at" type="datetime-local">'
-        '<span class="field-help">Required to validate. It must be later than the review time.</span></label>'
+        '<span class="field-help">Required to validate. It must be later than the review time. The same expiry returns the same signal.</span></label>'
         '<p><button name="action" value="request">Request review</button> '
         '<button name="action" value="validate">Validate</button> '
         '<button name="action" value="reject">Reject</button> '
         '<button name="action" value="revoke_signal">Revoke signal</button></p>'
         "</fieldset></form>"
     )
+
+
+def _transition_table() -> str:
+    rows = [
+        [
+            layout.text(row.control),
+            layout.text(row.entity),
+            layout.text(row.allowed),
+            layout.text(row.effect),
+            layout.text(row.refusal),
+        ]
+        for row in TRANSITIONS
+    ]
+    return layout.table(["Control", "Entity", "Allowed state", "Effect", "Refusal"], rows)
 
 
 def _readiness(session: Session) -> str:

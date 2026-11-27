@@ -152,9 +152,15 @@ def render_dashboard(
             view.liquidity(selected),
             view.score_history(selected),
         ]
+    trace = ""
+    if selected is not None:
+        lifecycle = session.get(SubnetLifecycle, selected)
+        if lifecycle is not None:
+            trace = trace_links(selected, lifecycle.netuid)
     body = (
         live_section(session)
         + _filters(session, window, selected, min_tao_reserve, sort, refresh_seconds)
+        + trace
         + _passes(session)
         + "".join(sections)
         + view.pending()
@@ -644,6 +650,20 @@ class _View:
             f'<ul class="plain">{items}</ul>',
             "These sections stay empty until their method is approved in the docs.",
         )
+
+
+def trace_links(lifecycle_id: int, netuid: int) -> str:
+    """Links that keep this subnet. Risk and paper are not filtered by lifecycle."""
+    return (
+        '<p class="chips" aria-label="Subnet trace">'
+        f'<a href="/btss?lifecycle_id={lifecycle_id}">Signals for this lifecycle</a>'
+        f'<a href="/btbs?netuid={netuid}">Simulations for netuid {netuid}</a>'
+        '<a href="/btrs">Risk decisions</a>'
+        '<a href="/btps">Paper</a>'
+        "</p>"
+        "<p class=\"note\">Signals keep this lifecycle. Simulations filter this netuid. "
+        "Risk and paper are separate records; open a decision or account there.</p>"
+    )
 
 
 def _filters(session: Session, window: str, selected: int | None, minimum: str | None, sort: str, refresh: int) -> str:

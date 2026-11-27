@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -76,7 +77,7 @@ def render_readiness(session: Session) -> str:
     checks = evaluate(session)
     summary = _summary(checks)
     body = layout.section("Systems", summary, _NOTE)
-    body += layout.section(
+    checks_table = layout.section(
         "Checks",
         layout.table(
             ["System", "Check", "Result", "Stored evidence"],
@@ -85,14 +86,15 @@ def render_readiness(session: Session) -> str:
                 for check in checks
             ],
         ),
-    )
+    ).replace("<section>", '<section id="checks">', 1)
+    body += checks_table
     now = datetime.now(timezone.utc)
     body += layout.section("Operations", _operations(session, now), "Status comes from stored samples. A missing sample stays UNKNOWN.")
     body += layout.section("Freshness", _freshness_table(session, now), "A stale checkpoint stays blocked.")
     body += layout.section("Incidents", _incidents(session, now), "Current causes from stored rows. This page does not open a new incident.")
     body += layout.section("Workers", _workers(session), "The latest stored sample for each process.")
     body += _coverage(session)
-    return layout.page("Readiness", body, active="/readiness")
+    return layout.page("Readiness", body, active="/readiness", ticker=_ticker(checks))
 
 
 def _coverage(session: Session) -> str:
@@ -377,12 +379,35 @@ def _count(session: Session, model: type, *where: object) -> int:
 
 
 def _summary(checks: list[Check]) -> str:
-    rows = []
+    cards = []
     for name in _SYSTEMS:
         owned = [check for check in checks if check.system == name]
-        ready = bool(owned) and all(check.ready for check in owned)
-        rows.append([layout.text(name), _mark(ready), layout.text(f"{sum(check.ready for check in owned)} of {len(owned)} checks")])
-    return layout.table(["System", "Result", "Checks"], rows)
+        ready_count = sum(check.ready for check in owned)
+        total = len(owned)
+        width = 0 if total == 0 else int(100 * ready_count / total)
+        tone = "ok" if total and ready_count == total else "bad" if ready_count == 0 else "warn"
+        cards.append(
+            f'<a class="sys {tone}" href="#checks" style="--w:{width}%">'
+            f"<span>{html.escape(name)}</span><b>{ready_count} / {total}</b><i></i></a>"
+        )
+    return f'<div class="sysgrid">{"".join(cards)}</div>'
+
+
+def _ticker(checks: list[Check]) -> str:
+    ready_systems = 0
+    for name in _SYSTEMS:
+        owned = [check for check in checks if check.system == name]
+        if owned and all(check.ready for check in owned):
+            ready_systems += 1
+    head = next((check.detail for check in checks if check.name == "Stored head spec"), "Stored head withheld")
+    fresh = next((check.detail for check in checks if check.name == "Stored head freshness"), "")
+    return (
+        '<div class="ticker">'
+        f"<span>Systems <b>{ready_systems} of {len(_SYSTEMS)}</b> ready</span>"
+        f"<span>{html.escape(head)}</span>"
+        f"<span>{html.escape(fresh)}</span>"
+        "</div>"
+    )
 
 
 def _workers(session: Session) -> str:

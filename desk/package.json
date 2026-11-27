@@ -1,0 +1,15 @@
+{
+  "name": "btis-desk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "node --experimental-strip-types --test src/cohort.test.ts"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "svelte": "^5.43.8",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4"
+  }
+}

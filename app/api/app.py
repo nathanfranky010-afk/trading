@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from pathlib import Path
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -12,8 +13,8 @@ from typing import Any
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import func, select
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from sqlalchemy import select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
@@ -60,9 +61,10 @@ from app.api.btss_read import (
 )
 from app.api import layout
 from app.api.auth_web import _form, _same_origin, install_auth
-from app.auth.service import Authenticator
+from app.auth.service import CURRENT, Authenticator
 from app.config.loader import load_config
 from app.core.errors import ConfigError
+from app.paper.audit import confirmed, review_actor
 from app.paper.settings import apply_settings_form
 from app.paper.worker import require_test_database
 from app.strategy.configuration import load_configuration
@@ -75,17 +77,24 @@ from app.strategy.validation import (
     revoke_strategy,
     validate_signal,
 )
+from app.analytics.scoring import IDENTITY_VERSION, SCORE_VERSION
+from app.application.market_screen import market_screen
+from app.application.screening import screen, screen_one
+from app.infrastructure.market_screen import SqlMarketScreen
+from app.infrastructure.screening import SqlScreeningReader
+from app.monitoring.health import CHECKPOINT_STALL, HEARTBEAT_STALE
 from app.api.dashboard import render_dashboard
 from app.api.home import render_home
 from app.database.models import (
     AnalysisAlert,
+    Block,
     CapitalFlow,
     CollectionCheckpoint,
+    MarketCandle,
     LiquidityEstimate,
     MarketOverview,
     MarketRegime,
-    OpportunityScore,
-    ScoreComponent,
+    Subnet,
     SubnetAnalysisSnapshot,
     SubnetCorrelation,
     SubnetLifecycle,
@@ -94,6 +103,7 @@ from app.database.models import (
 )
 
 WINDOWS = {"5m", "15m", "1h", "4h", "24h", "7d", "30d"}
+DESK_BUILD = Path(__file__).resolve().parents[2] / "desk" / "build"
 STREAMS = {
     "overview": "analytics_market_overviews",
     "analysis": "analytics_subnet_analysis",
@@ -318,17 +328,50 @@ def create_app(
     ) -> JSONResponse:
         if sort != "rank":
             return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
-        gate = require(session, consistent, STREAMS["scores"])
-        if isinstance(gate, JSONResponse):
-            return gate
-        latest = session.scalars(select(func.max(OpportunityScore.as_of_block))).first()
-        rows = session.scalars(
-            select(OpportunityScore)
-            .where(OpportunityScore.score.is_not(None), OpportunityScore.as_of_block == latest)
-            .order_by(OpportunityScore.rank)
-            .limit(limit)
-        ).all()
-        return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None, "coverage": _coverage(gate)})
+        result = screen(
+            SqlScreeningReader(session),
+            stream=STREAMS["scores"],
+            limit=limit,
+            sort=sort,
+            consistent=consistent,
+            now=datetime.now(timezone.utc),
+            stale_after=HEARTBEAT_STALE,
+            stall_after=CHECKPOINT_STALL,
+        )
+        refused = _screen_error(result.status, STREAMS["scores"])
+        if refused is not None:
+            return refused
+        return JSONResponse({"rows": list(result.rows), "next_cursor": None, "coverage": result.coverage})
+
+    @app.get("/v1/market/screen")
+    def market_screen_route(
+        block: int = Query(..., ge=0),
+        version: str = Query(...),
+        block_hash: str | None = None,
+        limit: int = Query(100, ge=1, le=1000),
+        cursor: str | None = None,
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        result = market_screen(
+            SqlMarketScreen(session),
+            block=block,
+            version=version,
+            allowed_versions=frozenset({SCORE_VERSION, IDENTITY_VERSION}),
+            block_hash=block_hash,
+            limit=limit,
+            cursor=cursor,
+        )
+        refused = _market_error(result.status)
+        if refused is not None:
+            return refused
+        return JSONResponse(
+            {
+                "decision": result.decision,
+                "counts": result.counts,
+                "rows": list(result.rows),
+                "next_cursor": result.next_cursor,
+            }
+        )
 
     @app.get("/v1/rankings/opportunities/{lifecycle_id}")
     def ranking_detail(
@@ -336,24 +379,21 @@ def create_app(
         consistent: bool = True,
         session: Session = Depends(sessions),
     ) -> JSONResponse:
-        gate = require(session, consistent, STREAMS["scores"])
-        if isinstance(gate, JSONResponse):
-            return gate
-        row = session.scalars(
-            select(OpportunityScore)
-            .where(OpportunityScore.lifecycle_id == lifecycle_id)
-            .order_by(OpportunityScore.as_of_block.desc())
-        ).first()
-        if row is None:
-            return error(404, "not_found", f"No score for lifecycle {lifecycle_id}")
-        parts = session.scalars(
-            select(ScoreComponent).where(
-                ScoreComponent.lifecycle_id == lifecycle_id,
-                ScoreComponent.as_of_block == row.as_of_block,
-                ScoreComponent.score_version == row.score_version,
-            )
-        ).all()
-        return JSONResponse({"row": _dump(row), "components": [_dump(part) for part in parts], "coverage": _coverage(gate)})
+        result = screen_one(
+            SqlScreeningReader(session),
+            stream=STREAMS["scores"],
+            lifecycle_id=lifecycle_id,
+            consistent=consistent,
+            now=datetime.now(timezone.utc),
+            stale_after=HEARTBEAT_STALE,
+            stall_after=CHECKPOINT_STALL,
+        )
+        refused = _screen_error(result.status, STREAMS["scores"], lifecycle_id)
+        if refused is not None:
+            return refused
+        return JSONResponse(
+            {"row": result.rows[0], "components": list(result.components), "coverage": result.coverage}
+        )
 
     @app.get("/v1/alerts")
     def alerts(
@@ -751,6 +791,8 @@ def create_app(
             status_code, body = render_btps(session, account_id=None, error="The settings form was too large.")
             return HTMLResponse(body, status_code=400)
         try:
+            if form.get("arm") == "on":
+                confirmed(form, "arm")
             account = apply_settings_form(
                 session,
                 form,
@@ -781,6 +823,8 @@ def create_app(
         form = await _form(request)
         reviewed_at = datetime.now(timezone.utc)
         try:
+            form["operator"] = review_actor(CURRENT.get())
+            confirmed(form, form.get("action", ""))
             _apply_review(session, form, reviewed_at)
             session.commit()
         except ConfigError as exc:
@@ -948,6 +992,92 @@ def create_app(
         ).all()
         return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None})
 
+    @app.get("/v1/market/pin")
+    def market_pin(session: Session = Depends(sessions)) -> JSONResponse:
+        _readonly(session)
+        row = session.scalars(select(Block).order_by(Block.block_number.desc()).limit(1)).first()
+        if row is None:
+            return error(404, "block_not_stored", "No stored block")
+        return JSONResponse(
+            {
+                "block_number": row.block_number,
+                "block_hash": row.block_hash,
+                "block_time": row.block_time.isoformat(),
+            }
+        )
+
+    @app.get("/v1/desk/names")
+    def desk_names(session: Session = Depends(sessions)) -> JSONResponse:
+        _readonly(session)
+        rows = session.scalars(select(Subnet).order_by(Subnet.netuid)).all()
+        return JSONResponse(
+            {
+                "rows": [
+                    {"lifecycle_id": row.lifecycle_id, "netuid": row.netuid, "name": row.name}
+                    for row in rows
+                ]
+            }
+        )
+
+    @app.get("/v1/candles")
+    def desk_candles(
+        basis: str,
+        interval: str,
+        lifecycle_id: int = Query(..., ge=1),
+        limit: int = Query(300, ge=1, le=1000),
+        session: Session = Depends(sessions),
+    ) -> JSONResponse:
+        if interval not in WINDOWS:
+            return error(400, "invalid_argument", "Unknown interval", {"interval": interval})
+        if basis == "quote":
+            return JSONResponse(
+                {
+                    "basis": "quote",
+                    "interval": interval,
+                    "items": [],
+                    "note": "Quote candles are not stored. Spot and executed-trade candles stay separate.",
+                }
+            )
+        if basis not in {"spot_state", "executed_trade"}:
+            return error(400, "invalid_argument", "Unknown candle basis", {"basis": basis})
+        _readonly(session)
+        rows = session.scalars(
+            select(MarketCandle)
+            .where(
+                MarketCandle.lifecycle_id == lifecycle_id,
+                MarketCandle.interval == interval,
+                MarketCandle.candle_basis == basis,
+            )
+            .order_by(MarketCandle.bucket_start.desc())
+            .limit(limit)
+        ).all()
+        return JSONResponse(
+            {
+                "basis": basis,
+                "interval": interval,
+                "items": [_candle_item(row) for row in rows],
+                "note": None,
+            }
+        )
+
+    @app.get("/favicon.svg", response_model=None)
+    def favicon() -> Response:
+        mark = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            '<rect width="32" height="32" rx="8" fill="#14b8a6"/>'
+            '<text x="16" y="22" text-anchor="middle" font-family="system-ui,sans-serif" '
+            'font-size="14" font-weight="700" fill="#ffffff">BT</text></svg>'
+        )
+        return Response(mark, media_type="image/svg+xml")
+
+    @app.get("/desk", response_model=None)
+    def desk_page() -> FileResponse | HTMLResponse:
+        return _desk_file("index.html")
+
+    @app.get("/desk/{asset:path}", response_model=None)
+    def desk_asset(asset: str) -> FileResponse | HTMLResponse:
+        return _desk_file(asset)
+
     return app
 
 
@@ -1039,6 +1169,62 @@ async def _json_object(request: Request) -> dict[str, Any] | JSONResponse:
     if not isinstance(body, dict):
         return error(400, "invalid_argument", "Request body must be a JSON object")
     return body
+
+
+def _market_error(status: str) -> JSONResponse | None:
+    if status == "unsupported_version":
+        return error(400, "unsupported_version", "Score version is not the stored scoring method")
+    if status == "invalid_limit":
+        return error(400, "invalid_argument", "Limit must be at least 1")
+    if status == "invalid_cursor":
+        return error(400, "invalid_argument", "Cursor is not readable")
+    if status == "block_not_stored":
+        return error(404, "not_found", "Block is not stored")
+    if status == "hash_mismatch":
+        return error(409, "hash_mismatch", "Block hash does not match the stored block")
+    return None
+
+
+def _screen_error(status: str, stream: str, lifecycle_id: int | None = None) -> JSONResponse | None:
+    if status == "invalid_sort":
+        return error(400, "invalid_argument", "Unknown sort", {"sort": "rank"})
+    if status == "not_ready":
+        return error(503, "not_ready", "No analytics checkpoint")
+    if status == "coverage_gap":
+        return error(409, "coverage_gap", f"No checkpoint for {stream}", {"stream": stream})
+    if status == "not_found":
+        return error(404, "not_found", f"No score for lifecycle {lifecycle_id}")
+    return None
+
+
+def _readonly(session: Session) -> None:
+    session.autoflush = False
+    if not session.in_transaction():
+        session.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
+
+
+def _candle_item(row: MarketCandle) -> dict[str, Any]:
+    def rao(value: Decimal | None) -> str | None:
+        return None if value is None else str(value)
+
+    return {
+        "basis": row.candle_basis,
+        "interval": row.interval,
+        "bucket_start": row.bucket_start.isoformat(),
+        "lifecycle_id": row.lifecycle_id,
+        "open_price_rao": rao(row.open_price_rao),
+        "high_price_rao": rao(row.high_price_rao),
+        "low_price_rao": rao(row.low_price_rao),
+        "close_price_rao": rao(row.close_price_rao),
+    }
+
+
+def _desk_file(asset: str) -> FileResponse | HTMLResponse:
+    root = DESK_BUILD.resolve()
+    target = (root / asset).resolve()
+    if not target.is_file() or (target != root and root not in target.parents):
+        return HTMLResponse("Market desk file is missing.", status_code=404)
+    return FileResponse(target)
 
 
 def error(status: int, code: str, message: str, details: dict[str, Any] | None = None) -> JSONResponse:
