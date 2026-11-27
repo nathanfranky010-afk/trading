@@ -16,8 +16,15 @@ api:
 log:
   level: INFO
 collection:
-  live_concurrency: 1
+  # Heights read together while live_blocks is behind the finalized head.
+  # 4 stays under the public archive budget that a 24-way fan-out exceeds.
+  live_concurrency: 4
   backfill_concurrency: 2
+  # Seconds between starting historical block reads.
+  live_request_interval_seconds: 0.25
+  # Wait on "historical_references" / traffic-policy refusals. The socket stays open.
+  live_limit_backoff_seconds: 2
+  live_limit_backoff_cap_seconds: 30
 snapshots:
   interval_blocks: 1
 quotes:

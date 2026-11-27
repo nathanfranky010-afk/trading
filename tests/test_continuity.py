@@ -223,19 +223,22 @@ def test_a_provider_limit_retries_one_height_from_the_same_block(monkeypatch) ->
     monkeypatch.setattr(catchup, "ensure_block_span", lambda conn, a, b: None)
     monkeypatch.setattr(catchup, "reader_bundle", bundle)
     catchup.reset_gather_batch()
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
 
     class Head:
         async def finalized_height(self):
             return 12
 
     try:
-        with pytest.raises(ChainUnavailable, match="historical_work"):
-            asyncio.run(catchup.catch_up(Head(), None, market=object(), near_head=0))
-        assert store.committed == []
-        assert store.last == 10
-        assert catchup.gather_batch() == 1
-        stored = asyncio.run(catchup.catch_up(Head(), None, market=object(), near_head=0))
+        stored = asyncio.run(
+            catchup.catch_up(Head(), None, market=object(), near_head=0, limit_backoff=2, sleep=sleep)
+        )
         assert stored == 2
         assert store.committed == [11, 12]
+        assert slept == [2]
+        assert calls["n"] > 2
     finally:
         catchup.reset_gather_batch()

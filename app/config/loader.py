@@ -191,6 +191,33 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
         raw["taostats_api_key"] = taostats
     if coingecko:
         raw["coingecko_api_key"] = coingecko
+    _apply_collection_env(raw, env)
+
+
+def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Optional overrides. Unset variables leave config/base.yaml in place."""
+    mapping = {
+        "BTIS_LIVE_CONCURRENCY": ("live_concurrency", int),
+        "BTIS_BACKFILL_CONCURRENCY": ("backfill_concurrency", int),
+        "BTIS_LIVE_REQUEST_INTERVAL": ("live_request_interval_seconds", float),
+        "BTIS_LIVE_LIMIT_BACKOFF": ("live_limit_backoff_seconds", float),
+        "BTIS_LIVE_LIMIT_BACKOFF_CAP": ("live_limit_backoff_cap_seconds", float),
+    }
+    chosen = {}
+    for name, (key, cast) in mapping.items():
+        text = env.get(name, "").strip()
+        if not text:
+            continue
+        try:
+            chosen[key] = cast(text)
+        except ValueError as exc:
+            raise ConfigError(f"{name} must be a number") from exc
+    if not chosen:
+        return
+    raw.setdefault("collection", {})
+    if not isinstance(raw["collection"], dict):
+        raise ConfigError("collection must be a mapping")
+    raw["collection"].update(chosen)
 
 
 def _database_url(value: str, name: str) -> str:

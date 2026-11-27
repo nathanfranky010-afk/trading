@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — faster live catch-up — 2026-11-27
+
+Status: `live_blocks` catch-up reads several finalized heights at once and commits them in order. `execution_enabled` stays false. The collector was not restarted, so this is not a measured archive timing.
+
+- A 24-way gather was tripping the public archive `historical_references` budget, then closing the socket and waiting 15 seconds, doubling from there. The log line `catching up 10.07s/block` at that setting stores about 360 blocks an hour while the chain adds about 300, so a gap of about 5,200 blocks shrinks by only a few hundred an hour.
+- The default is now 4 heights, started 0.25 seconds apart. A budget refusal waits 2 seconds, up to 30, and halves concurrency, on the same connection. If the archive accepts 4 overlapping reads, catch-up moves from about 10 seconds a block toward about 3 seconds a block, roughly 3 times the logged rate, and the reconnect waits drop out. `BTIS_LIVE_CONCURRENCY` overrides the YAML value. Spec 497 still needs a stored COMPATIBLE decoder; `assemble` accepts it once that decoder is bound.
+
 ## Goal A — market desk layout — 2026-11-27
 
 Status: the market desk is split into nav, snapshot, filters, table, and evidence. `execution_enabled` stays false. The collector was not restarted.

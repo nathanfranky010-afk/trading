@@ -23,7 +23,7 @@ from app.collectors.blocks.decode import (
 from app.collectors.blocks.loop import Header, ingest, next_header
 from app.collectors.blocks.store import checkpoint
 from app.config.settings import Settings
-from app.collectors.blocks.catchup import catch_up
+from app.collectors.blocks.catchup import catch_up, live_pace
 from app.core.errors import ChainUnavailable, QualityError, RuntimeUnsupported
 from app.database.models import SystemHealth
 from app.database.partitions import ensure_block_span
@@ -60,8 +60,9 @@ async def serve(
         heartbeat.maybe_write(engine, head)
 
     try:
+        pace = live_pace(settings.collection)
         if catch_up_first:
-            await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat), reader)
+            await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat, **pace), reader)
         block_time = await reader.block_time()
         subscription = _headers(reader)
         while deadline is None or time.monotonic() < deadline:
@@ -77,7 +78,7 @@ async def serve(
             if header is None:
                 continue
             if _missing(engine, header.number) > MAX_GAP:
-                await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat), reader)
+                await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat, **pace), reader)
                 continue
             bundle, bundles = await _guarded(engine, lambda: _bundles(reader, engine, header, market), reader)
             with Session(engine) as session:

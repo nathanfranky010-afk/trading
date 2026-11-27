@@ -50,10 +50,25 @@ def reset_gather_batch() -> None:
     _provider_limits = 0
 
 
-def _limit_gather() -> None:
-    global _gather_batch, _provider_limits
-    _gather_batch = 1
+def _set_gather(concurrency: int) -> None:
+    global _gather_batch
+    _gather_batch = max(1, concurrency)
+
+
+def _note_limit(concurrency: int) -> None:
+    global _provider_limits
+    _set_gather(concurrency)
     _provider_limits += 1
+
+
+def live_pace(collection, *, historical: bool = False) -> dict:
+    """Keyword arguments for `catch_up` from collection settings."""
+    return {
+        "batch": collection.backfill_concurrency if historical else collection.live_concurrency,
+        "interval": collection.live_request_interval_seconds,
+        "limit_backoff": collection.live_limit_backoff_seconds,
+        "limit_backoff_cap": collection.live_limit_backoff_cap_seconds,
+    }
 
 
 async def catch_up(
@@ -62,19 +77,22 @@ async def catch_up(
     market: MarketStateReader | None = None,
     *,
     batch: int | None = None,
+    interval: float = 0,
+    limit_backoff: float = 2,
+    limit_backoff_cap: float = 30,
     near_head: int = NEAR_HEAD,
     source: str = "backfill",
     progress: Callable[[int], object] | None = None,
+    sleep: Callable[[float], object] = asyncio.sleep,
 ) -> int:
-    """Fetch `batch` heights at once, store them in order, and commit each block with the checkpoint.
+    """Fetch up to `batch` heights together, store them in order, and commit each block.
 
     An empty checkpoint means there is nothing to resume, so nothing is fetched. A stop between
     blocks leaves the checkpoint on the last committed block. `progress(head)` runs after each commit.
+    A traffic-policy refusal waits and retries the uncommitted tail on the same connection.
     """
-    from app.core.errors import ChainUnavailable
-
     market = market or MarketStateReader(reader)
-    size = gather_batch() if batch is None else batch
+    size = gather_batch() if batch is None else max(1, batch)
     started = time.monotonic()
     stored = 0
     while True:
@@ -85,44 +103,111 @@ async def catch_up(
             reset_gather_batch()
             log.info("caught up", extra={"stream": "live_blocks", "height": last, "head": head, "rows": stored})
             return stored
-        for first in range(last + 1, head + 1, size):
-            heights = list(range(first, min(first + size, head + 1)))
-            try:
-                bundles = await asyncio.gather(*(reader_bundle(reader, height, market) for height in heights))
-            except ChainUnavailable as exc:
-                if provider_limited(exc) and size > 1:
-                    _limit_gather()
-                raise
-            with Session(engine) as session:
-                ensure_block_span(session.connection(), heights[0], heights[-1] + 1)
-                session.commit()
-            for bundle in bundles:
+        pending = list(range(last + 1, head + 1))
+        current = size
+        backoff = limit_backoff
+        while pending:
+            window = pending[:current]
+            pairs = await _gather_heights(reader, window, market, current, interval, sleep)
+            ready, failed = _prefix(pairs)
+            if ready:
                 with Session(engine) as session:
-                    ingest(session, bundle, source=source)
+                    ensure_block_span(session.connection(), ready[0].number, ready[-1].number + 1)
                     session.commit()
-                stored += 1
-                if progress is not None:
-                    progress(head)
-                if stored % LOG_EVERY == 0:
-                    elapsed = time.monotonic() - started
-                    rate = elapsed / stored
-                    from app.blockchain.rpc_pace import pace, samples
+                stored = _commit_in_order(
+                    engine, ready, source=source, progress=progress, head=head, started=started, stored=stored
+                )
+            if failed is None:
+                pending = pending[len(window) :]
+                if current < size:
+                    current = min(size, current + 1)
+                    _set_gather(current)
+                backoff = limit_backoff
+                continue
+            if isinstance(failed, asyncio.CancelledError):
+                raise failed
+            if provider_limited(failed):
+                _note_limit(max(1, current // 2))
+                current = gather_batch()
+                log.warning(
+                    "archive rate limit; waiting %.0fs at concurrency %s: %s",
+                    backoff,
+                    current,
+                    str(failed)[:300],
+                    extra={"stream": "live_blocks", "status": "backoff", "concurrency": current},
+                )
+                await sleep(backoff)
+                backoff = min(limit_backoff_cap, backoff * 2)
+                pending = pending[len(ready) :]
+                continue
+            raise failed
 
-                    measured = pace(
-                        [seconds for _method, seconds in samples()],
-                        blocks=stored,
-                        elapsed_seconds=elapsed,
-                        retries=provider_limits(),
-                    )
-                    fields = {
-                        "stream": "live_blocks",
-                        "height": bundle.number,
-                        "head": head,
-                        "spec_version": bundle.spec_version,
-                    }
-                    if measured is not None:
-                        fields["pace"] = measured
-                    log.info("catching up %.2fs/block", rate, extra=fields)
+
+def _prefix(pairs: list[tuple[int, object]]) -> tuple[list, BaseException | None]:
+    ready = []
+    for _height, result in pairs:
+        if isinstance(result, BaseException):
+            return ready, result
+        ready.append(result)
+    return ready, None
+
+
+async def _gather_heights(reader, heights: list[int], market, concurrency: int, interval: float, sleep) -> list[tuple[int, object]]:
+    """Read heights together. Results stay in height order even when later reads finish first."""
+    semaphore = asyncio.Semaphore(max(1, concurrency))
+    gate = asyncio.Lock()
+    earliest = 0.0
+
+    async def one(height: int) -> tuple[int, object]:
+        nonlocal earliest
+        if interval > 0:
+            async with gate:
+                now = time.monotonic()
+                delay = earliest - now
+                earliest = max(earliest, now) + interval
+            if delay > 0:
+                await sleep(delay)
+        async with semaphore:
+            try:
+                return height, await reader_bundle(reader, height, market)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                return height, exc
+
+    return list(await asyncio.gather(*(one(height) for height in heights)))
+
+
+def _commit_in_order(engine, bundles, *, source: str, progress, head: int, started: float, stored: int) -> int:
+    for bundle in bundles:
+        with Session(engine) as session:
+            ingest(session, bundle, source=source)
+            session.commit()
+        stored += 1
+        if progress is not None:
+            progress(head)
+        if stored % LOG_EVERY == 0:
+            elapsed = time.monotonic() - started
+            rate = elapsed / stored
+            from app.blockchain.rpc_pace import pace, samples
+
+            measured = pace(
+                [seconds for _method, seconds in samples()],
+                blocks=stored,
+                elapsed_seconds=elapsed,
+                retries=provider_limits(),
+            )
+            fields = {
+                "stream": "live_blocks",
+                "height": bundle.number,
+                "head": head,
+                "spec_version": getattr(bundle, "spec_version", None),
+                "concurrency": gather_batch(),
+            }
+            if measured is not None:
+                fields["pace"] = measured
+            log.info("catching up %.2fs/block", rate, extra=fields)
+    return stored
 
 
 async def reader_bundle(reader, height: int, market: MarketStateReader):
