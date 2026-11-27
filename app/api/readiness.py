@@ -11,12 +11,17 @@ from sqlalchemy.orm import Session
 from app.analytics.pipeline import ANOMALIES, CANDLES, CORRELATIONS, FLOWS, INGESTION, REGIMES, SCORES, TRADES, WHALES
 from app.analytics.publish import ANALYSIS_STREAM, OVERVIEW_STREAM
 from app.api import layout
+from app.blockchain.acceptance import decoder_accepted
 from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.collectors.blocks.catchup import BATCH as LIVE_BATCH
+from app.collectors.continuity import inspect_blocks, segment_containing
+from app.strategy.coverage import HISTORY_STREAMS, coverage_limit
+from app.workers.backfill import ARCHIVE_BATCH
 from app.core.redaction import redact
 from app.monitoring.freshness import inspect_freshness
 from app.monitoring.incidents import collect
 from app.monitoring.status import evaluate as operational_status
-from app.database.models import Block, CollectionCheckpoint, SystemHealth
+from app.database.models import Block, CollectionCheckpoint, CollectionJob, SystemHealth
 from app.database.models.btbs import BacktestRun
 from app.database.models.btes import ExecutionOrder
 from app.database.models.btps import PaperAccount, PaperOrder
@@ -55,7 +60,7 @@ def evaluate(session: Session) -> list[Check]:
     block = None if live is None or live.last_block is None else session.get(Block, live.last_block)
     newest = session.scalar(select(func.max(Block.block_number)))
     sample = _latest(session, "live")
-    checks = [_spec(live, block, newest), _freshness(live, sample)]
+    checks = [_spec(session, live, block, newest), _freshness(live, sample)]
     fresh = checks[-1]
     checks.extend(_analytics(session, live, fresh))
     checks.extend(_strategy(session, live, fresh))
@@ -86,20 +91,133 @@ def render_readiness(session: Session) -> str:
     body += layout.section("Freshness", _freshness_table(session, now), "A stale checkpoint stays blocked.")
     body += layout.section("Incidents", _incidents(session, now), "Current causes from stored rows. This page does not open a new incident.")
     body += layout.section("Workers", _workers(session), "The latest stored sample for each process.")
+    body += _coverage(session)
     return layout.page("Readiness", body, active="/readiness")
 
 
-def _spec(live: CollectionCheckpoint | None, block: Block | None, newest: int | None) -> Check:
+def _coverage(session: Session) -> str:
+    """Separate the stored hole from the latest contiguous segment and from each checkpoint."""
+    note = (
+        f"A missing height or a broken parent is not a continuous window. "
+        f"Live catch-up starts at {LIVE_BATCH} heights and drops to {ARCHIVE_BATCH} after a provider limit. "
+        f"The archive range command fetches {ARCHIVE_BATCH} height at a time. "
+        "RPC latency is recorded in the collector process and is not stored in the warehouse."
+    )
+    stored = [
+        (int(number), str(block_hash), parent_hash)
+        for number, block_hash, parent_hash in session.execute(
+            select(Block.block_number, Block.block_hash, Block.parent_hash).order_by(Block.block_number)
+        )
+    ]
+    found = inspect_blocks(stored)
+    if not found.segments:
+        body = "<p class=\"muted\">No stored block.</p>"
+    else:
+        latest = found.segments[-1]
+        hole = "none" if not found.gaps else f"{found.gaps[0].first_missing:,} through {found.gaps[0].last_missing:,} ({found.gaps[0].count:,} heights)"
+        body = layout.table(
+            ["Item", "Stored evidence"],
+            [
+                ["Earliest blocker", layout.text(_blocker(session, found))],
+                ["Older hole", layout.text(hole)],
+                ["Latest segment", layout.text(f"{latest.first:,} through {latest.last:,} ({latest.count:,} blocks)")],
+                ["Strategy window", layout.text(_strategy_window(session, found))],
+                ["Ancestry breaks", layout.text(str(len(found.breaks)))],
+            ],
+        )
+    body += _checkpoint_table(session)
+    body += _jobs(session)
+    return layout.section("Coverage", body, note)
+
+
+def _strategy_window(session: Session, found) -> str:
+    live = session.get(CollectionCheckpoint, "live_blocks")
+    if live is None or live.last_block is None:
+        return "No live_blocks checkpoint."
+    segment = segment_containing(found, live.last_block)
+    analytics = {
+        name: None if (row := session.get(CollectionCheckpoint, name)) is None else row.last_block
+        for name in HISTORY_STREAMS
+    }
+    if any(analytics[name] is None for name in HISTORY_STREAMS):
+        return "warm-up not verified"
+    if segment is None:
+        return "stored head is not in a contiguous segment"
+    limit = coverage_limit(live.last_block, analytics, (segment.first, segment.last))
+    if limit is None:
+        return "checkpoints are outside the latest segment"
+    return f"through {limit:,} inside {segment.first:,}–{segment.last:,}"
+
+
+def _blocker(session: Session, found) -> str:
+    if found.gaps:
+        gap = found.gaps[0]
+        return f"stored blocks skip {gap.count:,} heights starting at {gap.first_missing:,}"
+    if found.breaks:
+        return f"block {found.breaks[0].block_number:,} does not descend from the previous stored hash"
+    refused = [
+        spec
+        for spec in session.scalars(select(Block.spec_version).distinct())
+        if spec is not None and not decoder_accepted(session, int(spec))
+    ]
+    if refused:
+        return f"spec {min(refused)} has no accepted decoder"
+    absent = [
+        name
+        for name in ("analytics_candles", "analytics_flows", "analytics_whales")
+        if session.get(CollectionCheckpoint, name) is None
+    ]
+    if absent:
+        return "checkpoint absent: " + ", ".join(absent)
+    return "no coverage blocker in the stored blocks"
+
+
+def _checkpoint_table(session: Session) -> str:
+    rows = []
+    for name in ("live_blocks", "analytics_candles", "analytics_flows", "analytics_whales"):
+        row = session.get(CollectionCheckpoint, name)
+        rows.append([layout.text(name), layout.number(None if row is None else row.last_block)])
+    strategy = session.get(StrategyCheckpoint, CONSUMER)
+    rows.append(["btss_registry", layout.number(None if strategy is None else strategy.watermark_block)])
+    return layout.table(["Checkpoint", "Last block"], rows, numeric={1})
+
+
+def _jobs(session: Session) -> str:
+    jobs = session.scalars(select(CollectionJob).order_by(CollectionJob.id)).all()
+    if not jobs:
+        return "<p class=\"muted\">No collection job.</p>"
+    return layout.table(
+        ["Job", "Status", "Cursor", "Start", "End"],
+        [
+            [
+                layout.text(job.id),
+                layout.text(job.status),
+                layout.text(job.cursor),
+                layout.number(job.start_block),
+                layout.number(job.end_block),
+            ]
+            for job in jobs
+        ],
+        numeric={3, 4},
+    )
+
+
+def _spec(session: Session, live: CollectionCheckpoint | None, block: Block | None, newest: int | None) -> Check:
     if live is None or live.last_block is None:
         return Check("BTIS", "Stored head spec", False, "No live_blocks checkpoint.")
     if block is None:
         return Check("BTIS", "Stored head spec", False, f"Stored head {live.last_block:,} has no block row.")
     if newest is not None and live.last_block != newest:
         return Check("BTIS", "Stored head spec", False, f"Stored head {live.last_block:,} is behind block {newest:,}.")
-    if block.spec_version not in SUPPORTED_SPECS:
-        shown = "withheld" if block.spec_version is None else f"{block.spec_version} unsupported"
+    if block.spec_version is None or not decoder_accepted(session, block.spec_version):
+        shown = "withheld" if block.spec_version is None else f"{block.spec_version} has no accepted decoder"
         return Check("BTIS", "Stored head spec", False, f"Block {live.last_block:,} is spec {shown}.")
-    return Check("BTIS", "Stored head spec", True, f"Block {live.last_block:,} is spec {block.spec_version}.")
+    return Check(
+        "BTIS",
+        "Stored head spec",
+        True,
+        f"Block {live.last_block:,} is spec {block.spec_version}. Decoder accepted. Quotes and dry run stay separate.",
+    )
 
 
 def _freshness(live: CollectionCheckpoint | None, sample: SystemHealth | None) -> Check:

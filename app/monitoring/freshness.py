@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.analytics.pipeline import CORRELATIONS, INGESTION, REGIMES, SCORES
-from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.blockchain.acceptance import accepted_spec_versions
 from app.database.models import Block, CollectionCheckpoint, SubnetLifecycle, SystemHealth
 from app.database.models.btps import PaperAccount, PaperOrder
 from app.database.models.btrs import RiskDecision
@@ -228,11 +228,12 @@ def _paper(session: Session, live: CollectionCheckpoint | None) -> Freshness:
 
 
 def _runtime(session: Session, source: datetime | None) -> Freshness:
+    allowed = accepted_spec_versions(session)
     outside = int(
         session.scalar(
             select(func.count())
             .select_from(Block)
-            .where(Block.spec_version.is_(None) | Block.spec_version.not_in(tuple(SUPPORTED_SPECS)))
+            .where(Block.spec_version.is_(None) | Block.spec_version.not_in(allowed))
         )
         or 0
     )

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.blockchain.runtimes import SPEC_NAME, bind_compatible, runtime_profile
+from app.blockchain.runtimes import PROFILES, SPEC_NAME, bind_compatible, runtime_profile
 from app.config.loader import project_root
 from app.core.errors import ChainUnavailable
 from app.database.models import RuntimeDecoder
@@ -115,13 +115,19 @@ def conclude(digests: dict, spec_name: str, probes: dict | None) -> str:
 
 
 def load_compatible(session: Session) -> int:
-    """Bind stored COMPATIBLE specs into this process. Seeded profiles are left as they are."""
+    """Bind stored specs that pass the shared fingerprint rule. Seeded profiles are left as they are."""
     from sqlalchemy import select
 
+    from app.blockchain.acceptance import decoder_accepted
+
+    bound = 0
     rows = session.scalars(select(RuntimeDecoder).where(RuntimeDecoder.status == "COMPATIBLE")).all()
     for row in rows:
+        if row.spec_version in PROFILES or not decoder_accepted(session, row.spec_version):
+            continue
         bind_compatible(row.spec_version)
-    return len(rows)
+        bound += 1
+    return bound
 
 
 def remember(

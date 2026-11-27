@@ -63,18 +63,12 @@ def live_checkpoint(engine) -> int | None:
 
 RETRY_FIRST_SECONDS = 15
 RETRY_CAP_SECONDS = 600
-_LIMIT_MARKERS = (
-    "budget_exhausted",
-    "load_shed",
-    "historical_references",
-    "historical_work",
-    "eligible_backends_exhausted",
-)
 
 
 def _provider_limited(exc: BaseException) -> bool:
-    text = str(exc)
-    return any(marker in text for marker in _LIMIT_MARKERS)
+    from app.collectors.blocks.catchup import provider_limited
+
+    return provider_limited(exc)
 
 
 async def serve_with_retry(

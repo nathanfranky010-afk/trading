@@ -137,20 +137,14 @@ def test_strategies_publish_blocks_a_missing_history_and_keeps_execution_off() -
     engine, connection, transaction, session = _session()
     try:
         lifecycle = _facts(session, timedelta(minutes=5))
-        stored = publish_strategies(session, research_registry(), WHEN).stored
-        assert stored > 0
-        checkpoint = session.get(StrategyCheckpoint, CONSUMER)
-        assert checkpoint is not None and checkpoint.watermark_block == 11
-        rows = list(session.scalars(select(StrategySignal)))
-        assert rows
-        assert all(row.execution_enabled is False for row in rows)
-        assert all(row.validation_status == "UNVALIDATED" for row in rows)
-        assert any(row.action == "HOLD" for row in rows)
-        assert any(row.action == "BLOCKED" for row in rows)
+        result = publish_strategies(session, research_registry(), WHEN)
+        assert result.stored == 0
+        assert result.status == "warmup_unverified"
+        assert session.get(StrategyCheckpoint, CONSUMER) is None
         client = TestClient(create_app(lambda: session, auth=None, close_sessions=False))
         page = client.get("/btss")
-        assert page.status_code == 200
-        assert "not_ready" not in page.text
+        assert page.status_code == 503
+        assert "not_ready" in page.text
         assert lifecycle.netuid == 901
         transaction.rollback()
     finally:

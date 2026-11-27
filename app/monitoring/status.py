@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import ANOMALIES, CANDLES, CORRELATIONS, FLOWS, INGESTION, REGIMES, SCORES, TRADES, WHALES
 from app.analytics.publish import ANALYSIS_STREAM, OVERVIEW_STREAM
+from app.blockchain.acceptance import decoder_accepted
 from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.database.models import Block, CollectionCheckpoint, OperationalStatus, SystemHealth
 from app.database.models.btbs import BacktestRun
@@ -100,7 +101,7 @@ def _chain(session: Session, now: datetime, live: CollectionCheckpoint | None, s
     if live is None or live.updated_at is None or now - live.updated_at > CHECKPOINT_STALL:
         return Reading("BTIS", "BLOCKED", sample.sampled_at, "The live checkpoint is missing or older than 3 minutes.")
     block = None if live.last_block is None else session.get(Block, live.last_block)
-    if block is None or block.spec_version not in SUPPORTED_SPECS:
+    if block is None or block.spec_version is None or not decoder_accepted(session, block.spec_version):
         shown = "withheld" if block is None or block.spec_version is None else str(block.spec_version)
         return Reading("BTIS", "BLOCKED", sample.sampled_at, f"Stored head spec is {shown}.")
     if sample.lag_blocks is None:

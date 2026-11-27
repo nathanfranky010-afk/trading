@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.analytics import derived
 from app.analytics.market import WINDOW_SECONDS
-from app.blockchain.spec_gate import supported_versions
+from app.blockchain.acceptance import accepted_spec_versions
+from app.collectors.continuity import Segment
 from app.config.settings import Settings
 from app.database.models import (
     Block,
@@ -96,9 +97,13 @@ def run_pipeline(session: Session, settings: Settings, *, now: datetime | None =
         return []
     target = ingestion.last_block
     marker = (ingestion.last_block, ingestion.last_hash)
-    first = session.scalars(select(Block.block_number).order_by(Block.block_number).limit(1)).first()
-    if first is None:
-        return []
+    from app.collectors.segments import segment_at
+
+    segment, _found = segment_at(session, target)
+    if segment is None:
+        detail = f"block {target} is not in a contiguous stored segment"
+        _health(session, TRADES, INSUFFICIENT, None, detail, moment)
+        return [ModuleResult(TRADES, INSUFFICIENT, None, 0, detail)]
     modules: list[tuple[str, tuple[str, ...], Step]] = [
         (TRADES, (), _trades),
         (CANDLES, (TRADES,), _candles),
@@ -124,7 +129,7 @@ def run_pipeline(session: Session, settings: Settings, *, now: datetime | None =
             _health(session, stream, status, None, detail, moment)
             results[stream] = ModuleResult(stream, status, None, 0, detail)
             continue
-        results[stream] = _run(session, settings, stream, first, limit, step, moment)
+        results[stream] = _run(session, settings, stream, segment, limit, step, moment)
     current = session.get(CollectionCheckpoint, INGESTION)
     if current is None or (current.last_block, current.last_hash) != marker:
         raise RuntimeError("analytics pipeline changed the ingestion checkpoint")
@@ -151,26 +156,30 @@ def _run(
     session: Session,
     settings: Settings,
     stream: str,
-    first_block: int,
+    segment: Segment,
     limit: int,
     step: Step,
     moment: datetime,
 ) -> ModuleResult:
     previous = _last(session, stream)
+    limit = min(limit, segment.last)
     if previous is not None and previous >= limit:
         return ModuleResult(stream, UP_TO_DATE, previous, 0)
-    start = first_block if previous is None else previous + 1
+    start = segment.first if previous is None or previous < segment.first else previous + 1
+    if start > limit:
+        return ModuleResult(stream, UP_TO_DATE, previous, 0)
+    allowed = accepted_spec_versions(session)
     blocked = session.scalars(
         select(Block)
         .where(
             Block.block_number.between(start, limit),
-            or_(Block.spec_version.is_(None), Block.spec_version.not_in(supported_versions())),
+            or_(Block.spec_version.is_(None), Block.spec_version.not_in(allowed)),
         )
         .order_by(Block.block_number)
         .limit(1)
     ).first()
     end = limit if blocked is None else blocked.block_number - 1
-    unsupported = None if blocked is None else f"block {blocked.block_number} spec {blocked.spec_version} is not in {list(supported_versions())}"
+    unsupported = None if blocked is None else f"block {blocked.block_number} spec {blocked.spec_version} is not in {list(allowed)}"
     if end < start:
         _health(session, stream, UNSUPPORTED, previous, unsupported, moment)
         return ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported)

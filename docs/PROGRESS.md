@@ -1,5 +1,29 @@
 # Progress
 
+## Goal A — continuous windows — 2026-11-27
+
+Status: a strategy or analytics pass cannot treat a hole, a broken parent, or a missing warm-up as one continuous window. `execution_enabled` stays false. The collector was not restarted. Job 1 was not moved.
+
+- Candle, flow, and whale checkpoints must all reach the segment that contains the live head. Otherwise the strategy window is not verified. The older hole stays outside that segment.
+- Analytics starts in that same segment. A checkpoint in the older segment does not advance across the hole.
+- Live catch-up still commits in order. After a provider historical limit it fetches one height at a time, from the first uncommitted height. The archive range command stays at one height. RPC p50 and p95 are computed only from measured call durations. None are stored in the warehouse yet.
+- Quote, dry-run, risk, paper, and backtest spec sets are unchanged. A backtest range with a broken parent is rejected.
+
+## Goal A — decoder fingerprint — 2026-11-27
+
+Status: a stored COMPATIBLE row is accepted only when its read-set fingerprint, decoder id, and spec name match the spec 495 baseline. `execution_enabled` stays false. The collector was not restarted.
+
+- Freshness, the operational head check, and the analytics page use that rule. Quote, dry-run, risk, paper, and backtest spec sets stay on their existing lists.
+- Live catch-up still gathers 24 heights and commits in order. The archive range command still fetches one height at a time. RPC latency remains unstored.
+
+## Goal A — stored coverage and shared decoder — 2026-11-27
+
+Status: readiness names the stored hole and the latest contiguous segment separately. `execution_enabled` stays false. The collector was not restarted. Job 1 was not changed.
+
+- A missing height or a broken parent is not a continuous window. Catch-up time is withheld unless commits outrun new blocks. RPC percentiles stay unmeasured until samples are stored.
+- A persisted COMPATIBLE spec is an accepted decoder in every process that loads it. Analytics now loads those rows at startup, as live and backfill already do. Quotes and dry run stay on specs 491–493.
+- An INCOMPATIBLE or QUARANTINED row is refused. The older hole stays visible beside the latest segment.
+
 ## Goal A — live collector starts at boot — 2026-11-26
 
 Status: the live collector starts when the machine boots, in test mode on `btis_test`. `execution_enabled` stays false. Job 1 was not changed.

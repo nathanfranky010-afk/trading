@@ -11,8 +11,15 @@ def test_a_later_analytics_checkpoint_does_not_raise_the_decision() -> None:
     assert coverage_limit(100, {"analytics_candles": 90, "analytics_flows": 80, "analytics_whales": 95}) == 80
 
 
-def test_a_missing_analytics_checkpoint_leaves_the_ingestion_block() -> None:
-    assert coverage_limit(100, {"analytics_candles": None, "analytics_flows": 100, "analytics_whales": None}) == 100
+def test_a_missing_analytics_checkpoint_is_not_a_usable_window() -> None:
+    assert coverage_limit(100, {"analytics_candles": None, "analytics_flows": 100, "analytics_whales": None}) is None
+
+
+def test_verified_warmup_stays_inside_the_latest_segment() -> None:
+    checkpoints = {"analytics_candles": 180, "analytics_flows": 190, "analytics_whales": 170}
+    assert coverage_limit(200, checkpoints, segment=(150, 200)) == 170
+    older = {"analytics_candles": 40, "analytics_flows": 50, "analytics_whales": 30}
+    assert coverage_limit(200, older, segment=(150, 200)) is None
 
 
 def test_an_unfinished_bucket_is_excluded_and_a_hole_stays_in_the_grid() -> None:

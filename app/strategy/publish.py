@@ -128,13 +128,23 @@ def publish(
         name: None if (row := session.get(CollectionCheckpoint, name)) is None else row.last_block
         for name in HISTORY_STREAMS
     }
-    limit = coverage_limit(ingestion.last_block, analytics)
+    from app.collectors.segments import segment_at
+
+    segment, _found = segment_at(session, ingestion.last_block)
+    bounds = None if segment is None else (segment.first, segment.last)
+    limit = coverage_limit(ingestion.last_block, analytics, bounds)
+    if limit is None:
+        reason = "warmup_unverified" if segment is None or any(analytics[name] is None for name in HISTORY_STREAMS) else "outside_segment"
+        _health(session, ingestion.last_block, None, None, reason)
+        return PublishResult(0, reason, None, None, ingestion.last_block, None, 0)
     coverage = _decision_block(session, limit)
     if coverage is None or coverage.block_number > ingestion.last_block:
         _health(session, ingestion.last_block, None, None, "no_coverage_block")
         return PublishResult(0, "no_coverage_block", None, None, ingestion.last_block, None, 0)
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
     watermark = None if checkpoint is None else checkpoint.watermark_block
+    if segment is not None and watermark is not None and watermark < segment.first:
+        watermark = None
     if watermark is not None and coverage.block_number <= watermark:
         lag = ingestion.last_block - watermark
         _health(session, ingestion.last_block, watermark, lag, None)

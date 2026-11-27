@@ -70,6 +70,18 @@ def build(session: Session, request: Request, built_at: datetime) -> ResearchDat
     coverage, start, end = _coverage(session, request, features, checkpoints, ceiling)
     if coverage["blocks"]["gap"] != 0:
         return _reject(session, request, features, built_at, "range_not_stored", ceiling)
+    from app.collectors.continuity import inspect_blocks
+
+    linked = [
+        (int(number), str(block_hash), parent_hash)
+        for number, block_hash, parent_hash in session.execute(
+            select(Block.block_number, Block.block_hash, Block.parent_hash)
+            .where(Block.block_number.between(request.from_block, request.to_block))
+            .order_by(Block.block_number)
+        )
+    ]
+    if inspect_blocks(linked).breaks:
+        return _reject(session, request, features, built_at, "broken_ancestry", ceiling)
     if coverage["blocks"]["unsupported_spec"] != 0:
         return _reject(session, request, features, built_at, "unsupported_spec", ceiling)
     payload = {

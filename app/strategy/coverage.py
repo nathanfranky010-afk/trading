@@ -15,17 +15,27 @@ BAR = timedelta(minutes=5)
 DECISION_BOUND = 8
 
 
-def coverage_limit(ingestion_block: int, analytics_blocks: dict[str, int | None]) -> int:
-    """The latest block a pass may treat as evaluated.
+def coverage_limit(
+    ingestion_block: int,
+    analytics_blocks: dict[str, int | None],
+    segment: tuple[int, int] | None = None,
+) -> int | None:
+    """The latest block a pass may treat as evaluated, or None when warm-up is not verified.
 
-    A missing analytics checkpoint does not lower the limit. A present one does,
-    including a checkpoint of zero. The result is never above the ingestion block.
+    Candle, flow, and whale checkpoints must all be present. A present checkpoint
+    lowers the limit, including zero. The result stays inside `segment` when one
+    is given, and never crosses a hole into an older run.
     """
+    if any(analytics_blocks.get(name) is None for name in HISTORY_STREAMS):
+        return None
     limit = ingestion_block
     for name in HISTORY_STREAMS:
-        block = analytics_blocks.get(name)
-        if block is not None:
-            limit = min(limit, block)
+        limit = min(limit, int(analytics_blocks[name]))
+    if segment is not None:
+        first, last = segment
+        if limit < first:
+            return None
+        limit = min(limit, last)
     return limit
 
 

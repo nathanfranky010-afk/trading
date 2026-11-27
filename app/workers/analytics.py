@@ -41,6 +41,10 @@ def main(argv: list[str] | None = None) -> int:
     preflight(settings, service=is_service(), urls=(settings.database_url,))
     _install_stop_handlers()
     engine = create_engine(settings.database_url)
+    from app.blockchain.adaptation import load_compatible
+
+    with Session(engine) as session:
+        load_compatible(session)
 
     def once() -> None:
         try:

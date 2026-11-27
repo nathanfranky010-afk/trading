@@ -31,7 +31,7 @@ from app.api.layout import (
     withheld,
 )
 from app.auth.service import CURRENT
-from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.blockchain.acceptance import decoder_accepted
 from app.processing.anomalies import close_window_stats
 from app.database.models import (
     Block,
@@ -719,9 +719,9 @@ def _passes(session: Session) -> str:
     if ingestion is None or ingestion.last_block is None:
         notes.append(state_block(503, "not_ready", "Data not yet collected: no live_blocks checkpoint."))
         attention = True
-    elif ingestion.spec_version is not None and ingestion.spec_version not in SUPPORTED_SPECS:
+    elif ingestion.spec_version is not None and not decoder_accepted(session, ingestion.spec_version):
         notes.append(
-            state_block(409, "unsupported_runtime", f"Ingestion spec {ingestion.spec_version} is not in {sorted(SUPPORTED_SPECS)}")
+            state_block(409, "unsupported_runtime", f"Ingestion spec {ingestion.spec_version} has no accepted decoder.")
         )
         attention = True
     rows = []
@@ -749,7 +749,7 @@ def _passes(session: Session) -> str:
     spec = "—" if ingestion is None or ingestion.spec_version is None else html.escape(str(ingestion.spec_version))
     compatible = "—"
     if ingestion is not None and ingestion.spec_version is not None:
-        compatible = "supported" if ingestion.spec_version in SUPPORTED_SPECS else "unsupported"
+        compatible = "accepted" if decoder_accepted(session, ingestion.spec_version) else "refused"
     freshness = _freshness(session, ingestion)
     health = _health(session)
     summary = (
