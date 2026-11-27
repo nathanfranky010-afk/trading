@@ -253,18 +253,6 @@ def test_warehouse_api_keeps_health_public() -> None:
     assert without_store.json()["error"]["code"] == "not_ready"
 
 
-def test_warehouse_api_keeps_health_public() -> None:
-    from app.api.service import create_app as create_warehouse
-
-    client = TestClient(create_warehouse(None, auth=Authenticator(SECRET, AuthSettings())))
-    assert client.get("/health").status_code != 401
-    assert client.get("/docs").status_code == 401
-    assert client.get("/v1/subnets").status_code == 401
-    without_store = client.get("/v1/subnets", headers={"authorization": "Bearer btis_x"})
-    assert without_store.status_code == 503
-    assert without_store.json()["error"]["code"] == "not_ready"
-
-
 def test_users_cli_reads_password_from_stdin(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     from app.workers import users
 

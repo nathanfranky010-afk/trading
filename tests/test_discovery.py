@@ -58,8 +58,6 @@ def test_false_networks_added_rows_are_not_opened() -> None:
             return [{"name": "rho", "value": {"U16": 10}}]
 
     async def run():
-        import asyncio
-
         return await read_subnet_observations(Reader(), height=HEIGHT, spec_version=491)
 
     import asyncio

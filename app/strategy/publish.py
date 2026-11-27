@@ -45,7 +45,7 @@ from app.strategy.contracts import (
     StrategyContext,
     SubnetIdentity,
 )
-from app.strategy.coverage import BAR, BAR_INTERVAL, DECISION_BOUND, HISTORY_STREAMS, closed_starts, coverage_limit, next_decisions
+from app.strategy.coverage import BAR, BAR_INTERVAL, HISTORY_STREAMS, closed_starts, coverage_limit, next_decisions
 
 PROCESS = "strategies"
 from app.strategy.fusion import FusionStrategy

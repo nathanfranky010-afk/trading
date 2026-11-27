@@ -6,7 +6,7 @@ import json
 from decimal import Decimal
 
 from app.core.errors import ConfigError
-from app.strategy.contracts import FusionFactor, SignalFactor, StrategyContext, StrategyDecision
+from app.strategy.contracts import SignalFactor, StrategyContext, StrategyDecision
 
 _WEIGHTS = {
     "price_momentum": Decimal(20),
