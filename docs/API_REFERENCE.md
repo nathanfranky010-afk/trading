@@ -164,7 +164,7 @@ Implemented in `app/api/app.py` and served by `app.api.research:app`. HTML pages
 
 ### JSON reads
 
-`GET /v1/market/overview`, `GET /v1/market/screen`, `GET /v1/market/pin`, `GET /v1/desk/names`, `GET /v1/subnets/{netuid}/analysis`, `GET /v1/indicators`, `GET /v1/flows/analysis`, `GET /v1/whales/analysis`, `GET /v1/liquidity`, `GET /v1/correlations`, `GET /v1/regimes`, `GET /v1/rankings/opportunities`, `GET /v1/rankings/opportunities/{lifecycle_id}`, `GET /v1/alerts`, `GET /v1/coverage`, `GET /v1/candles`.
+`GET /v1/market/overview`, `GET /v1/market/screen`, `GET /v1/market/pin`, `GET /v1/desk/names`, `GET /v1/desk/tao-usd`, `GET /v1/subnets/{netuid}/analysis`, `GET /v1/indicators`, `GET /v1/flows/analysis`, `GET /v1/whales/analysis`, `GET /v1/liquidity`, `GET /v1/correlations`, `GET /v1/regimes`, `GET /v1/rankings/opportunities`, `GET /v1/rankings/opportunities/{lifecycle_id}`, `GET /v1/alerts`, `GET /v1/coverage`, `GET /v1/candles`.
 
 Strategies and signals: `GET /v1/strategies`, `GET /v1/strategies/{strategy_id}/versions`, `GET /v1/strategy-runs`, `GET /v1/signals`, `GET /v1/signals/{signal_id}/factors`, `GET /v1/signals/{signal_id}/outcomes`, `GET /v1/signals/{signal_id}/history`.
 

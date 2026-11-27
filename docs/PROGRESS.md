@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — market desk layout — 2026-11-27
+
+Status: the market desk is split into nav, snapshot, filters, table, and evidence. `execution_enabled` stays false. The collector was not restarted.
+
+- Prices can be shown in TAO or USD. `GET /v1/desk/tao-usd` reads a stored CoinGecko row, else a cached public simple price. A missing price leaves the desk in TAO.
+- `make desk` builds `desk/build`. The page is still served at `/desk`.
+
 ## Goal A — verification report — 2026-11-27
 
 Status: this is a software check, not a strategy result. Paper readiness stays blocked. `execution_enabled` stays false. No migration was added, so rollback was not rehearsed. The collector was not restarted.
