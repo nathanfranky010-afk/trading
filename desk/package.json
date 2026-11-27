@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --experimental-strip-types --test src/cohort.test.ts",
+    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts",
     "svelte-check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {

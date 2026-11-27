@@ -46,16 +46,13 @@ The worker commands above check configuration and return. `--collect` on the liv
 
 ## Market desk
 
-`desk/build` is gitignored. The research app serves that directory at `/desk` and returns 404 until it exists.
+`desk/build` is gitignored. The research app serves that directory at `/desk` and returns 404 until it exists. `make desk` installs the desk packages and writes the build. `make desk-check` also runs the filter tests, `tsc`, and `svelte-check`. The same checks run in `.github/workflows/desk.yml`.
 
 ```bash
-cd desk
-npm ci
-npm test
-npx tsc --noEmit
-npm run svelte-check
-npm run build
+make desk
 ```
+
+`GET /v1/desk/tao-usd` is the read-only TAO/USD quote used by the price toggle. A stored CoinGecko row is used when one exists. Otherwise the research app reads the public CoinGecko simple price and caches it for 60 seconds. If that read fails, the desk stays in TAO.
 
 ## Design documents
 
