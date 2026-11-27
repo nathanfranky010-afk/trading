@@ -1,107 +1,79 @@
 # Bittensor Trading Intelligence System (BTIS)
 
-Mission 03, BTSS Phase 01, is an audit only. The notes are in `BTIS/docs/btss/PROGRESS.md`. No strategy is implemented, and no order path exists. The warehouse measurement and the blockers are in that file. Phase 02 waits for approval.
+BTIS reads public Bittensor (Finney) chain data and subnet Alpha pool state, stores it in PostgreSQL, and builds research on that warehouse: analytics, strategy signals, backtests, paper trading, and a dry-run execution gate.
 
-BTIS collects, stores, and analyzes public Bittensor chain data and subnet Alpha markets so later research can study TAO ↔ Alpha behavior. Phase 02 has the package, configuration, and logging. There is still no schema, chain client, or service.
+Chain access is read-only. BTIS does not sign transactions, hold coldkeys or hotkeys, or submit extrinsics. `execution_enabled` stays false. Stored signals are `UNVALIDATED`. Paper readiness stays blocked. The progress log is `docs/PROGRESS.md`.
 
-The current scope is data collection, processing, storage, monitoring, and market intelligence. BTIS does not sign transactions, hold coldkeys or hotkeys, or submit extrinsics.
+The code is at the repository root.
 
 ## Status
 
 | Item | State |
 | --- | --- |
-| Phase | 02 — Project initialization, waiting for approval to start Phase 03 |
-| Implementation | Configuration, logging, and the package tree. No database and no chain client yet |
-| Verified SDK | `bittensor` 11.3.0 on Python 3.10.12 |
-| Verified network | Finney, runtime spec 491, finalized block 9,541,273 at 2026-11-19T14:37:12Z |
-| Workspace before this phase | Empty. There was no existing application to preserve |
+| Warehouse | Schema, Alembic migrations, and SQLAlchemy models under `app/database` and `migrations/` |
+| Chain client | Read-only SDK adapter in `app/blockchain` (`bittensor` 11.3.0). Quotes use `SwapRuntimeApi` sim-swap reads |
+| Services | Collectors, analytics, strategy, backtest, and paper workers. The paper worker writes a database ledger |
+| HTTP | Research app on port 8766 and warehouse JSON API on port 8080. See `docs/API_REFERENCE.md` |
+| Market desk | Svelte app in `desk/`. FastAPI serves the Vite build at `/desk` |
+| Execution | Dry-run gate only. `app/execution/unsigned.py` refuses scale bytes, a signature, and `execution_enabled=True` |
 
-Read `docs/PROGRESS.md` before starting a later phase. Phase 03 stays blocked until this initialization is approved.
-
-## Run the Phase 02 checks
+## Run
 
 ```bash
-cd BTIS
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
+.venv/bin/ruff check
 ```
 
-`btis-live --help` does not need `BTIS_DATABASE_URL`. Starting `btis-live` without that variable exits with `ConfigError`. With a PostgreSQL URL set, the command checks configuration and exits. It does not open a chain socket or a database connection.
+Tests that need PostgreSQL skip when `BTIS_TEST_DATABASE_URL` is unset. The database name must end in `_test`. The one live chain test skips unless `BTIS_LIVE_TESTS=1`.
+
+Copy `.env.example` to `.env` for local runs. Wallet and secret variables are rejected. The web apps refuse to start without `BTIS_AUTH_SECRET` (at least 32 characters).
+
+| Process | Command | Database |
+| --- | --- | --- |
+| Live collector | `python -m app.workers.live` | `BTIS_DATABASE_URL` |
+| Backfill | `python -m app.workers.backfill` | `BTIS_DATABASE_URL` |
+| Analytics | `python -m app.workers.analytics` | `BTIS_DATABASE_URL` |
+| Strategies | `python -m app.workers.strategies` | `BTIS_DATABASE_URL` |
+| Backtests | `python -m app.workers.backtest` | `BTIS_DATABASE_URL` |
+| Paper ledger | `python -m app.workers.paper` | research URL, and the name must end in `_test` |
+| Users | `python -m app.workers.users` | research URL, or `--database main` |
+| Research pages | `python -m uvicorn app.api.research:app --host 127.0.0.1 --port 8766` | `BTIS_RESEARCH_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL` |
+| Warehouse JSON | `python -m uvicorn app.api.main:app --host 127.0.0.1 --port 8080` | `BTIS_DATABASE_URL_READER` |
+
+The worker commands above check configuration and return. `--collect` on the live worker opens the chain. `--run` on analytics, strategies, backtests, and paper opens the database. Details are in `docs/OPERATIONS.md`.
+
+## Market desk
+
+`desk/build` is gitignored. The research app serves that directory at `/desk` and returns 404 until it exists.
+
+```bash
+cd desk
+npm ci
+npm test
+npx tsc --noEmit
+npm run svelte-check
+npm run build
+```
 
 ## Design documents
 
 | Document | Contents |
 | --- | --- |
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Modules, constraints, and measurable acceptance criteria |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Modules, constraints, and acceptance criteria |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Processes, boundaries, and module interfaces |
 | [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | Tables, keys, partitioning, and the ER diagram |
 | [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) | Columns, units, and null semantics |
-| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | What was queried, and what each source can and cannot provide |
-| [docs/BLOCKCHAIN_INTEGRATION.md](docs/BLOCKCHAIN_INTEGRATION.md) | SDK 11 calls, storage, events, and recovery |
+| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | What each source can and cannot provide |
+| [docs/BLOCKCHAIN_INTEGRATION.md](docs/BLOCKCHAIN_INTEGRATION.md) | SDK calls, storage, events, and recovery |
 | [docs/MARKET_CALCULATIONS.md](docs/MARKET_CALCULATIONS.md) | Formulas, units, and reconciliation |
-| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Read-only HTTP API, specified and not implemented |
-| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Machine facts and the Phase 02 setup plan |
+| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Warehouse JSON API and research routes |
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Machine setup |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | systemd, backups, and resource separation |
-| [docs/TESTING.md](docs/TESTING.md) | Test layers and the fixtures they must use |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Day-to-day commands |
+| [docs/TESTING.md](docs/TESTING.md) | Test layers and fixtures |
 | [docs/SECURITY.md](docs/SECURITY.md) | Read-only chain access and database roles |
-| [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | Phases 02–15 and their exit criteria |
-| [docs/PROGRESS.md](docs/PROGRESS.md) | Evidence for this phase |
-| [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Gaps that implementation must not paper over |
-
-## Proposed tree
-
-Application packages below are the Phase 02 layout. They are not created yet.
-
-```text
-BTIS/
-├── app/
-│   ├── core/                 # types, units, errors, pure calculations
-│   ├── config/
-│   ├── blockchain/           # Bittensor SDK adapter
-│   ├── providers/            # CoinGecko, Taostats, local files
-│   ├── collectors/
-│   │   ├── subnets/
-│   │   ├── blocks/
-│   │   ├── historical/
-│   │   ├── market/
-│   │   └── wallets/
-│   ├── database/
-│   │   ├── models/
-│   │   └── repositories/
-│   ├── processing/
-│   ├── analytics/
-│   │   ├── indicators/
-│   │   ├── capital_flows/
-│   │   ├── whale_tracking/
-│   │   └── anomalies/
-│   ├── features/
-│   ├── api/
-│   ├── workers/
-│   └── monitoring/
-├── migrations/
-├── config/
-├── scripts/
-├── tests/
-├── datasets/
-├── logs/
-├── deployment/systemd/
-├── docs/
-├── .cursor/rules/
-├── .env.example
-├── .gitignore
-├── alembic.ini
-├── pyproject.toml
-└── README.md
-```
-
-## Defaults waiting for confirmation
-
-These are the recommended defaults. Approval of Phase 01 accepts them unless you change one.
-
-1. Create a new database named `btis` on the existing PostgreSQL 14 cluster. That cluster is installed and stopped. Phase 03 will ask again before starting it or creating the database.
-2. Collect pool state on every finalized block through `SubnetInfoRuntimeApi.get_dynamic_info` (batch form once Phase 04 confirms `get_all_dynamic_info`).
-3. Use the public CoinGecko demo API for TAO/USD until a key is configured. Record provenance on every row.
-4. Leave Taostats disabled until an API key exists. The unauthenticated call returned HTTP 401.
-5. Keep root (netuid 0) in the warehouse and out of tradable Alpha rankings. Root stake is 1:1 TAO, verified live.
-# trading
+| [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | Phase plan and exit criteria |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | What has been run and what remains blocked |
+| [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Gaps the implementation does not paper over |
