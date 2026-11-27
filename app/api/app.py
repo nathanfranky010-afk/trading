@@ -44,8 +44,14 @@ from app.api.btss_settings import (
     validate_settings,
     write_settings,
 )
-from app.api.btss_settings_page import render_compare, render_learning, render_library, render_settings, apply_settings_post
-from app.api.btss_read import dump_row
+from app.api.btss_settings_page import (
+    apply_learning_post,
+    apply_settings_post,
+    render_compare,
+    render_learning,
+    render_library,
+    render_settings,
+)
 from app.api.btss_read import (
     ACTIONS,
     STATUSES,
@@ -70,7 +76,6 @@ from app.paper.worker import require_test_database
 from app.strategy.configuration import load_configuration
 from app.strategy.validation import (
     approve_strategy,
-    expire_signal,
     reject_signal,
     request_review,
     revoke_signal,
