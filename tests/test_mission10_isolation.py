@@ -6,6 +6,7 @@ import pytest
 
 from app.config.loader import RESEARCH_URL_NAMES, research_database_url
 from app.core.errors import ConfigError
+from app.core.submission_scan import chain_execute, names_swap_quote
 
 PACKAGES = ("blockchain", "paper", "risk", "execution")
 BANNED = (
@@ -34,10 +35,11 @@ def test_the_four_packages_do_not_sign_or_submit() -> None:
                 if stripped.startswith("import bittensor") or stripped.startswith("from bittensor"):
                     if path.name != "sdk.py" or package != "blockchain":
                         offenders.append(f"{path}:{line_number} imports bittensor")
-                if "sim_swap" in code and path.name != "market.py":
+                if names_swap_quote(code, path.name):
                     offenders.append(f"{path}:{line_number} names sim_swap")
                 for token in BANNED:
-                    if token in code:
+                    present = chain_execute(code) if token == ".execute(" else token in code
+                    if present:
                         offenders.append(f"{path}:{line_number} contains {token}")
     assert offenders == []
 

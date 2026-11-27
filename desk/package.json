@@ -4,11 +4,14 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --experimental-strip-types --test src/cohort.test.ts"
+    "test": "node --experimental-strip-types --test src/cohort.test.ts",
+    "svelte-check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "@types/node": "^26.6.11",
     "svelte": "^5.43.8",
+    "svelte-check": "^4.7.8",
     "typescript": "^5.9.3",
     "vite": "^7.2.4"
   }

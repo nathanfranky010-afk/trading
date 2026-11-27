@@ -8,7 +8,7 @@ import pytest
 
 from app.blockchain.adaptation import REQUIRED_INFO, conclude, judge, readset_changes, remember
 from app.blockchain.retrieval import pool_reads
-from app.blockchain.runtimes import EXTRA, runtime_profile
+from app.blockchain.runtimes import runtime_profile
 from app.config.loader import project_root
 from app.core.errors import RuntimeUnsupported
 

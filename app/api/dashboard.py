@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import INGESTION, STATUSES as FAILURE_STATES, latest_status
-from app.api.live_view import REFRESH_SECONDS, live_section
+from app.api.live_view import live_section
 from app.api.layout import (
     RESEARCH_LABEL,
     badge,

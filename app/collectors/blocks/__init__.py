@@ -6,6 +6,7 @@ from app.collectors.blocks.store import stage_block
 
 __all__ = [
     "BlockBundle",
+    "Header",
     "ingest",
     "next_header",
     "normalize_call",

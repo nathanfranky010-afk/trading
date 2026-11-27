@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import column, func, literal, select, table
+from sqlalchemy import column, func, select, table
 from sqlalchemy.orm import Session
 
 from app.backtesting.certification import PACKAGES, signing_offenders

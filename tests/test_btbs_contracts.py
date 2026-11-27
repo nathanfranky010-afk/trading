@@ -114,12 +114,19 @@ def test_execution_cannot_be_enabled_and_the_model_does_not_price() -> None:
 
 
 def test_backtesting_package_has_no_swap_formula() -> None:
-    root = __import__("pathlib").Path(__file__).resolve().parents[1] / "app" / "backtesting"
-    banned = ("65535", "sim_swap", "import bittensor", ".execute(", "submit_")
+    from app.core.submission_scan import fee_divisor_literal, prepare_source
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[1] / "app"
+    package = root / "backtesting"
+    banned = ("sim_swap", "import bittensor", ".execute(", "submit_")
     offenders: list[str] = []
-    for path in root.rglob("*.py"):
+    for path in package.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
+        relative = str(path.relative_to(root))
+        if fee_divisor_literal(text):
+            offenders.append(f"{path.name} contains 65535")
+        prepared = prepare_source(text, relative)
         for token in banned:
-            if token in text:
+            if token in prepared:
                 offenders.append(f"{path.name} contains {token}")
     assert offenders == []

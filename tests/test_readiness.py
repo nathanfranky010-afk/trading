@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
@@ -16,7 +16,7 @@ from sqlalchemy.pool import NullPool
 from app.analytics.publish import ANALYSIS_STREAM, OVERVIEW_STREAM, publish as publish_analytics
 from app.api.app import create_app
 from app.database.models import Block, CollectionCheckpoint, SubnetLifecycle, SubnetPoolSnapshot
-from app.database.models.btss import StrategyCheckpoint, StrategySignal
+from app.database.models.btss import StrategyCheckpoint
 from app.database.partitions import ensure_block_span
 from app.strategy.publish import publish as publish_strategies
 from app.strategy.publish import research_registry

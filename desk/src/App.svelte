@@ -17,6 +17,9 @@
   } from "./cohort.ts";
   import { DEMO_LABEL, demoCandles, demoInterval, demoRows } from "./demo.ts";
 
+  type ScreenCounts = { ranked: number; excluded: number; unscored: number; alpha: number };
+  type ScreenPage = { counts: ScreenCounts; rows: Row[]; next_cursor: string | null };
+
   const SCORE_VERSION = "btas-score-pctrank-v1";
   const WEIGHTS = [
     ["Capital flow", "25"],
@@ -40,7 +43,7 @@
   let blockNumber = $state<number | null>(null);
   let blockHash = $state<string | null>(null);
   let blockTime = $state<string | null>(null);
-  let counts = $state({ ranked: 0, excluded: 0, unscored: 0, alpha: 0 });
+  let counts = $state<ScreenCounts>({ ranked: 0, excluded: 0, unscored: 0, alpha: 0 });
   let coverage = $state("Coverage has not been read.");
   let loading = $state(false);
   let problem = $state("");
@@ -134,11 +137,11 @@
       let next: string | null = null;
       let screenCounts = counts;
       do {
-        const path = `/v1/market/screen?block=${pin.block_number}&version=${encodeURIComponent(SCORE_VERSION)}&limit=1000${next ? `&cursor=${encodeURIComponent(next)}` : ""}`;
-        const screen = await getJson<{ counts: typeof counts; rows: Row[]; next_cursor: string | null }>(path, control.signal);
+        const path: string = `/v1/market/screen?block=${pin.block_number}&version=${encodeURIComponent(SCORE_VERSION)}&limit=1000${next ? `&cursor=${encodeURIComponent(next)}` : ""}`;
+        const screen: ScreenPage = await getJson<ScreenPage>(path, control.signal);
         if (mine !== ticket) return;
         screenCounts = screen.counts;
-        loaded.push(...screen.rows.map((row) => ({ ...row, name: null, missing: row.missing ?? [] })));
+        loaded.push(...screen.rows.map((row: Row) => ({ ...row, name: null, missing: row.missing ?? [] })));
         next = screen.next_cursor;
       } while (next);
       const names = await getJson<{ rows: { lifecycle_id: number; name: string | null }[] }>("/v1/desk/names", control.signal);

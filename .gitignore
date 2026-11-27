@@ -42,7 +42,7 @@ backups/
 *.parquet
 
 # Logs
-logs/
+/logs/
 *.log
 
 # Temporary files

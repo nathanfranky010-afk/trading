@@ -1,0 +1,2 @@
+connect postgresql://btis_writer:hunter2@127.0.0.1/btis_test
+wss://ops:s3cret-token@entrypoint.example:443

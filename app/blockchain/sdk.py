@@ -101,8 +101,6 @@ class SdkChainReader:
 
     async def metadata_digests(self, height: int) -> dict:
         """Digests of the runtime at `height`. Used only to decide whether the seeded decoder still fits."""
-        import json
-
         from app.blockchain.adaptation import digests_from_capture
 
         raw = self._client._substrate.raw

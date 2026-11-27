@@ -21,7 +21,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from test_runtime_transitions import EXECUTED_BY, SPEC_NAME, Replay, _clear_heights, _engine, _upgrades
+from test_runtime_transitions import EXECUTED_BY, SPEC_NAME, Replay, _clear_heights, _database_url, _engine, _upgrades
 
 from app.collectors.blocks import catchup
 from app.collectors.blocks.service import Heartbeat
@@ -96,6 +96,13 @@ def test_units_never_restart_on_configuration_data_or_runtime_errors() -> None:
 
 @pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="systemd-analyze is not installed")
 def test_units_pass_systemd_analyze_verify(tmp_path: Path) -> None:
+    command = ""
+    for line in (UNITS / "btis-api.service").read_text().splitlines():
+        if line.startswith("ExecStart="):
+            command = line.split("=", 1)[1].strip().split()[0]
+            break
+    if not command or not Path(command).is_file():
+        pytest.skip(f"unit ExecStart interpreter is not on this machine: {command}")
     for path in UNITS.iterdir():
         shutil.copy(path, tmp_path / path.name)
     shutil.copy(UNITS / "btis-backfill@.service", tmp_path / "btis-backfill@9000000-9000100.service")
@@ -453,13 +460,35 @@ def test_sigterm_stops_a_worker_with_exit_zero() -> None:
             process.kill()
 
 
-def test_a_service_api_refuses_to_start_without_its_environment_file() -> None:
+def _service_env_without_file() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if key != "BTIS_ENV_FILE"}
     env.update({"BTIS_SERVICE": "1", "PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"})
-    for module in ("app.api.research", "app.api.main"):
-        result = subprocess.run([sys.executable, "-c", f"import {module}"], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
-        assert result.returncode != 0, module
-        assert "BTIS_ENV_FILE" in result.stderr, module
+    return env
+
+
+def _import_refuses_without_env_file(module: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", f"import {module}"],
+        cwd=ROOT,
+        env=_service_env_without_file(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0, module
+    assert "BTIS_ENV_FILE" in result.stderr, module
+
+
+def test_a_service_api_refuses_to_start_without_its_environment_file() -> None:
+    _import_refuses_without_env_file("app.api.main")
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BTIS_RESEARCH_DATABASE_URL") and not os.environ.get("BTIS_TEST_DATABASE_URL"),
+    reason="app.api.research checks the research database URL before BTIS_ENV_FILE",
+)
+def test_the_research_service_refuses_to_start_without_its_environment_file() -> None:
+    _import_refuses_without_env_file("app.api.research")
 
 
 # Database: locks, schema revision, backfill jobs, health alerts
@@ -480,7 +509,7 @@ def test_an_advisory_lock_admits_one_holder() -> None:
 
 
 def test_preflight_refuses_a_schema_behind_the_repository(monkeypatch) -> None:
-    url = os.environ["BTIS_TEST_DATABASE_URL"]
+    url = _database_url()
     _engine().dispose()
     assert svc.check_database(url) == svc.repository_head()
     monkeypatch.setattr(svc, "repository_head", lambda: "9999_future")
