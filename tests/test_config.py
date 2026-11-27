@@ -52,6 +52,27 @@ def test_project_config_loads_without_database() -> None:
     assert settings.btas.regime.t_trend == Decimal("2.0")
     assert settings.anomalies.min_active_returns == 10
     assert settings.taostats_enabled is False
+    assert settings.collection.live_concurrency == 4
+    assert settings.collection.live_request_interval_seconds == 0.25
+    assert settings.collection.live_limit_backoff_seconds == 2
+
+
+def test_live_concurrency_can_be_set_from_the_environment() -> None:
+    settings = load_config(
+        BASE,
+        require_database=False,
+        environ={"BTIS_LIVE_CONCURRENCY": "2", "BTIS_LIVE_REQUEST_INTERVAL": "0.5"},
+        env_file=MISSING_ENV,
+    )
+    assert settings.collection.live_concurrency == 2
+    assert settings.collection.live_request_interval_seconds == 0.5
+    with pytest.raises(ConfigError, match="BTIS_LIVE_CONCURRENCY"):
+        load_config(
+            BASE,
+            require_database=False,
+            environ={"BTIS_LIVE_CONCURRENCY": "nope"},
+            env_file=MISSING_ENV,
+        )
 
 
 def test_worker_requires_database_url(tmp_path: Path) -> None:

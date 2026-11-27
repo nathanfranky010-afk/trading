@@ -14,7 +14,7 @@ from app.analytics.publish import ANALYSIS_STREAM, OVERVIEW_STREAM
 from app.api import layout
 from app.blockchain.acceptance import decoder_accepted
 from app.blockchain.spec_gate import SUPPORTED_SPECS
-from app.collectors.blocks.catchup import BATCH as LIVE_BATCH
+from app.config.settings import CollectionSettings
 from app.collectors.continuity import inspect_blocks, segment_containing
 from app.strategy.coverage import HISTORY_STREAMS, coverage_limit
 from app.workers.backfill import ARCHIVE_BATCH
@@ -101,7 +101,8 @@ def _coverage(session: Session) -> str:
     """Separate the stored hole from the latest contiguous segment and from each checkpoint."""
     note = (
         f"A missing height or a broken parent is not a continuous window. "
-        f"Live catch-up starts at {LIVE_BATCH} heights and drops to {ARCHIVE_BATCH} after a provider limit. "
+        f"Live catch-up reads {CollectionSettings().live_concurrency} heights at a time "
+        f"and waits on an archive rate limit without closing the socket. "
         f"The archive range command fetches {ARCHIVE_BATCH} height at a time. "
         "RPC latency is recorded in the collector process and is not stored in the warehouse."
     )

@@ -109,7 +109,7 @@ def job_rows(engine) -> list[dict]:
 
 def _gap(settings, engine) -> int:
     from app.blockchain.sdk import SdkChainReader
-    from app.collectors.blocks.catchup import catch_up
+    from app.collectors.blocks.catchup import catch_up, live_pace
     from app.database.locks import role_lock
     from app.workers.live import live_checkpoint, run_until_signal, serve_with_retry
 
@@ -117,7 +117,7 @@ def _gap(settings, engine) -> int:
         reader = SdkChainReader(settings.chain)
         try:
             await reader.connect()
-            return await catch_up(reader, engine)
+            return await catch_up(reader, engine, **live_pace(settings.collection, historical=True))
         finally:
             await reader.close()
 

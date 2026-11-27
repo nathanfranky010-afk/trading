@@ -89,18 +89,32 @@ class AuthSettings(BaseModel):
 
 
 class CollectionSettings(BaseModel):
-    """Live and historical workers do not share a concurrency budget."""
+    """Live and historical workers do not share a concurrency budget.
+
+    `live_concurrency` is how many historical blocks catch-up reads at once.
+    The public archive refuses a large fan-out, so the default stays small.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    live_concurrency: int = 1
+    live_concurrency: int = 4
     backfill_concurrency: int = 1
+    live_request_interval_seconds: float = 0.25
+    live_limit_backoff_seconds: float = 2
+    live_limit_backoff_cap_seconds: float = 30
 
     @field_validator("live_concurrency", "backfill_concurrency")
     @classmethod
     def positive(cls, value: int) -> int:
-        if value < 1:
-            raise ValueError("concurrency must be >= 1")
+        if not 1 <= value <= 16:
+            raise ValueError("concurrency must be from 1 to 16")
+        return value
+
+    @field_validator("live_request_interval_seconds", "live_limit_backoff_seconds", "live_limit_backoff_cap_seconds")
+    @classmethod
+    def non_negative(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("collection timing must be >= 0")
         return value
 
 

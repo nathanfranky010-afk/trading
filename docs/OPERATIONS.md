@@ -14,7 +14,18 @@ python -m app.workers.backfill
 - `python -m app.workers.analytics --run` reads `live_blocks` and stored chain rows. It writes `analytics_market_overviews` only when a closed window fits in the stored span, and `analytics_subnet_analysis` only when a subnet snapshot is stored. It then runs `app/analytics/pipeline.py` in this order: trades, then candles, flows, and whales, then anomalies. `live_blocks` is not moved.
 - `python -m app.workers.strategies --run` evaluates the research rules against stored pools. It writes signals and the `btss_registry` checkpoint only when at least one signal is stored. Every stored signal has `execution_enabled` false and `validation_status` UNVALIDATED. A missing history or feature becomes `BLOCKED` or `NO_SIGNAL`. No signal is written when `live_blocks` is absent.
 
-`python -m app.workers.live --collect` opens the chain and writes finalized blocks. `SdkChainReader.connect` reports the head spec and stays open. `assemble` accepts specs 491 through 495, and refuses any other spec before writing the block. Point `BTIS_DATABASE_URL` at a database whose name ends in `_test` for a local run. Do not point it at production `btis`.
+`python -m app.workers.live --collect` opens the chain and writes finalized blocks. `SdkChainReader.connect` reports the head spec and stays open. `assemble` accepts specs 491 through 495, and a later spec such as 497 when a stored COMPATIBLE decoder was bound at startup. Any other spec is refused before the block is written. Point `BTIS_DATABASE_URL` at a database whose name ends in `_test` for a local run. Do not point it at production `btis`.
+
+Catch-up reads `collection.live_concurrency` finalized heights at once (default 4), starting each read `collection.live_request_interval_seconds` apart (default 0.25). Blocks are committed in height order, one transaction per block. An archive traffic-policy refusal (`historical_references`) waits `collection.live_limit_backoff_seconds` (default 2, doubling to `live_limit_backoff_cap_seconds`, default 30) and halves the concurrency. The socket stays open. A dropped connection still reconnects from 15 seconds. The same knobs can be set without editing YAML:
+
+```text
+BTIS_LIVE_CONCURRENCY=4
+BTIS_LIVE_REQUEST_INTERVAL=0.25
+BTIS_LIVE_LIMIT_BACKOFF=2
+BTIS_LIVE_LIMIT_BACKOFF_CAP=30
+```
+
+`btis-backfill gap` uses `collection.backfill_concurrency` instead of the live value. A value above 16 is refused. Raising concurrency on the public archive can bring the historical budget error back.
 
 Subnet discovery is `read_subnet_observations` plus `apply_discovery` at a block that is already stored. Pool rows for that block are attached afterward with `attach_pools`. Both write only to the database named by `BTIS_DATABASE_URL`.
 
