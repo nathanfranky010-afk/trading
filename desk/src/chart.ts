@@ -16,6 +16,12 @@ export function plot(
   representation: "line" | "candle",
   cursor: number,
   stepMs: number,
+  colors: { background: string; series: string; cursor: string; down: string } = {
+    background: "#101820",
+    series: "#2dd4bf",
+    cursor: "#d7e2ee",
+    down: "#fb7185",
+  },
 ): void {
   const width = canvas.clientWidth || 320;
   const height = 180;
@@ -26,7 +32,7 @@ export function plot(
   if (!context) return;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "#f7f3ea";
+  context.fillStyle = colors.background;
   context.fillRect(0, 0, width, height);
   const priced = candles.filter((row) => row.close_price_rao !== null);
   if (priced.length === 0) return;
@@ -41,8 +47,8 @@ export function plot(
   const span = high === low ? 1n : high - low;
   const slot = width / priced.length;
   const y = (value: string) => 16 + Number((high - BigInt(value)) * 148n / span);
-  context.strokeStyle = "#9a3412";
-  context.fillStyle = "#9a3412";
+  context.strokeStyle = colors.series;
+  context.fillStyle = colors.series;
   context.lineWidth = 1.5;
   let pen = false;
   priced.forEach((row, index) => {
@@ -60,6 +66,9 @@ export function plot(
       }
       context.stroke();
     } else if (row.high_price_rao && row.low_price_rao && row.open_price_rao) {
+      const up = BigInt(row.close_price_rao as string) >= BigInt(row.open_price_rao);
+      context.strokeStyle = up ? colors.series : colors.down;
+      context.fillStyle = up ? colors.series : colors.down;
       context.beginPath();
       context.moveTo(x, y(row.high_price_rao));
       context.lineTo(x, y(row.low_price_rao));
@@ -70,7 +79,7 @@ export function plot(
     }
     if (index === cursor) {
       context.save();
-      context.strokeStyle = "#1c1915";
+      context.strokeStyle = colors.cursor;
       context.beginPath();
       context.moveTo(x, 8);
       context.lineTo(x, height - 8);

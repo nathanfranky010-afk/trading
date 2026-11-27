@@ -4,6 +4,7 @@ import type { Candle } from "./chart.ts";
 import type { Row } from "./cohort.ts";
 
 export const DEMO_LABEL = "Synthetic data. This is not the signed-in warehouse.";
+export const DEMO_TAO_USD = "250.00";
 
 export function demoRows(): Row[] {
   const rows: Row[] = [];
