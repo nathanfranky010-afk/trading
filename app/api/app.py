@@ -67,6 +67,7 @@ from app.api.btss_read import (
 )
 from app.api import layout
 from app.api.auth_web import _form, _same_origin, install_auth
+from app.api.tao_usd import quote_document
 from app.auth.service import CURRENT, Authenticator
 from app.config.loader import load_config
 from app.core.errors import ConfigError
@@ -1010,6 +1011,10 @@ def create_app(
                 "block_time": row.block_time.isoformat(),
             }
         )
+
+    @app.get("/v1/desk/tao-usd")
+    def desk_tao_usd(session: Session = Depends(sessions)) -> JSONResponse:
+        return JSONResponse(quote_document(session))
 
     @app.get("/v1/desk/names")
     def desk_names(session: Session = Depends(sessions)) -> JSONResponse:
