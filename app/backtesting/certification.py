@@ -16,6 +16,7 @@ from app.backtesting.robustness import NOTE, describe
 from app.blockchain.parse import FEE_RATE_DENOMINATOR
 from app.blockchain.spec_gate import SUPPORTED_SPECS
 from app.core.errors import ConfigError
+from app.core.submission_scan import chain_execute, names_swap_quote
 from app.database.models import Block, CollectionCheckpoint, CollectionJob, LiquidityEstimate, RuntimeUpgrade, SubnetPoolSnapshot
 from app.database.models.btbs import CertificationRequirement, CertificationResult, ResearchApproval
 from app.database.models.btps import PaperAccount, PaperEntry
@@ -299,12 +300,13 @@ def signing_offenders() -> list[str]:
                 if stripped.startswith("import bittensor") or stripped.startswith("from bittensor"):
                     if path.name != "sdk.py" or package != "blockchain":
                         offenders.append(f"{path}:{line_number} imports bittensor")
-                if "sim_swap" in code and path.name != "market.py":
+                if names_swap_quote(code, path.name):
                     offenders.append(f"{path}:{line_number} names sim_swap")
                 if package in {"paper", "execution"} and "submit_" in code:
                     offenders.append(f"{path}:{line_number} contains submit_")
                 for token in BANNED:
-                    if token in code:
+                    present = chain_execute(code) if token == ".execute(" else token in code
+                    if present:
                         offenders.append(f"{path}:{line_number} contains {token}")
     return offenders
 
