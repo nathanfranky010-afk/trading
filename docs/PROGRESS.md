@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — analytics ingestion pin — 2026-11-28
+
+Status: a follow pass no longer fails when the live collector advances `live_blocks`. `execution_enabled` stays false. No migration was added.
+
+- The pass still pins the ingestion height at the start and processes only up to that height. The guard raises only when this session writes that checkpoint. Clearing the session no longer re-reads the collector's newer row and treats it as an analytics write.
+
 ## Goal A — analytics memory — 2026-11-28
 
 Status: `publish()` and the analytics pass no longer load every stored block and pool. `execution_enabled` stays false. No migration was added.
