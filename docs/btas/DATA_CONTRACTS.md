@@ -81,6 +81,10 @@ One row per alert and destination. `destination` for this sender is `telegram`. 
 
 The Telegram body is five plain-text lines: `type`, `subnet`, `value`, `block`, and `time`. `type` is `evidence.type` when that key is set, otherwise `alert_key`. `subnet` is `evidence.netuid` or `evidence.subnet`. `value` is `evidence.value`. `block` is `as_of_block`. `time` is `opened_at` in UTC. A missing subnet or value is left blank.
 
+## Handoff files
+
+`btis-handoff` does not write the database. It writes `opportunity_scores.csv`, `opportunity_scores.parquet`, `score_components.csv`, `score_components.parquet`, and `manifest.json` under `exports/btas` (or `BTIS_HANDOFF_DIR`). Rows with `as_of_block` after the cutoff are omitted. The manifest records `btas-handoff-v1`, the score versions present, the block and time range, coverage counts, and the SHA-256 of each data file. `exports/` is gitignored.
+
 ## Versions
 
 `model_version` and `score_version` are explicit strings. The initial score version name, once the missing normalization method is chosen, will not reuse `features-spec491-v1`. Changing a weight or a factor formula creates a new version and leaves old rows in place.

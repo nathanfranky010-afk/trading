@@ -35,6 +35,7 @@ secrets/
 
 # Database and market data
 data/
+exports/
 backups/
 *.sql
 *.sqlite

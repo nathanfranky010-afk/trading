@@ -33,6 +33,7 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 | Process | Command | Database |
 | --- | --- | --- |
 | Live collector | `python -m app.workers.live` | `BTIS_DATABASE_URL`. Catch-up uses `BTIS_LIVE_CONCURRENCY` (default 4) |
+| Score handoff | `make handoff AS_OF=<block>` | Reads `BTIS_DATABASE_URL`. Writes `exports/btas` |
 | Backfill | `python -m app.workers.backfill` | `BTIS_DATABASE_URL` |
 | Analytics | `python -m app.workers.analytics` | `BTIS_DATABASE_URL` |
 | Telegram test | `make telegram-test` | No database. Needs `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID` |

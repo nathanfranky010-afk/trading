@@ -311,9 +311,21 @@ Result: **57 passed, 1 warning in 3.15s**. No failures. The warning is the exist
 | Ingestion checkpoint does not move backward | Yes |
 | Budgets recorded from the run | Yes. Height, lag, RSS, and elapsed seconds come from the pass |
 
-### Decision needed
+## Phase 12 — Point-in-time handoff
 
-Approve Phase 12 to write the point-in-time handoff, or leave it unwritten. The export would be CSV and Parquet with a manifest and coverage. A later row must leave an earlier score unchanged.
+Status: **accepted**. The export is read-only. `execution_enabled` stays false.
+
+### What was added
+
+`python -m app.workers.handoff --as-of-block N --output exports/btas` reads `opportunity_scores` and `score_components` with `as_of_block <= N` and writes CSV, Parquet, and `manifest.json`. The manifest names the score versions, `config_version` `btas-handoff-v1`, the block and time range, row counts, coverage, and SHA-256 checksums of the two files. A later score is not in an earlier cutoff, and writing that later score does not change a file already written for the earlier cutoff. The session is `READ ONLY` and is rolled back. `exports/` is gitignored. `make handoff AS_OF=N` runs the same command. PyArrow was already a dependency.
+
+### Exit criteria
+
+| Criterion | Met |
+| --- | --- |
+| CSV and Parquet plus manifest and coverage | Yes |
+| A score of 25 at block 10 stays 25 after a score of 99 at block 11 | Yes |
+| Read-only | Yes |
 
 ## Telegram delivery
 

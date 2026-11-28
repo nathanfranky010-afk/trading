@@ -15,6 +15,6 @@ One phase at a time. Each phase starts only after you approve it. Phase 01 is th
 | 09 | API and alerts | Accepted when Phase 10 was requested |
 | 10 | Dashboard | Accepted when Phase 11 was requested |
 | 11 | Schedule and performance | Accepted when Phase 12 was requested |
-| 12 | Handoff | Submitted. A score of 25 at block 10 stays 25 after a score of 99 is stored at block 11 |
+| 12 | Handoff | Accepted. `btis-handoff --as-of-block N` writes CSV and Parquet. A score of 25 at block 10 stays 25 after a score of 99 is stored at block 11 |
 
 BTSS, BTBS, BTRS, BTPS, and BTES are later missions. They are not phases of this work.
