@@ -66,7 +66,7 @@ def _alert(key: str, opened: datetime, *, closed: datetime | None = None, block:
         alert_key=key,
         opened_at=opened,
         as_of_block=block,
-        evidence={"factor": "liquidity"},
+        evidence={"type": "score", "netuid": 15, "value": "25"},
         closed_at=closed,
     )
 
@@ -113,8 +113,9 @@ def test_a_sent_alert_is_not_sent_again_and_a_later_key_waits_for_cooldown() -> 
     after = deliver_telegram(store, _settings(), now=WHEN + timedelta(seconds=3600), post=post, environ=_env())
     assert after == 1
     assert len(posts) == 3
-    assert "block 10" in posts[0]
-    assert "Not a trading instruction." in alert_text(early)
+    assert posts[0] == "type: score\nsubnet: 15\nvalue: 25\nblock: 10\ntime: 2026-11-28T01:00:00Z"
+    bare = AnalysisAlert(alert_key="gap", opened_at=WHEN, as_of_block=10, evidence=None, closed_at=None)
+    assert alert_text(bare) == "type: gap\nsubnet: \nvalue: \nblock: 10\ntime: 2026-11-28T01:00:00Z"
 
 
 def test_temporary_failures_back_off_and_then_stop() -> None:

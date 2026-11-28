@@ -45,6 +45,27 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 
 The worker commands above check configuration and return. `--collect` on the live worker opens the chain. `--run` on analytics, strategies, backtests, and paper opens the database. Details are in `docs/OPERATIONS.md`.
 
+## Telegram alerts
+
+Delivery of open `analysis_alerts` is off until `btas.alerts.telegram.enabled` is `true`. The token and chat id stay in the environment, blank in `.env.example`:
+
+```text
+BTIS_TELEGRAM_BOT_TOKEN=
+BTIS_TELEGRAM_CHAT_ID=
+```
+
+The same `alert_key` is not sent again inside `btas.alert_cooldown_seconds` (3600). A sent row in `btis.alert_deliveries` is not sent again after a restart. A failed send does not roll back analytics, and the live collector does not call Telegram. Each alert is plain text: type, subnet, value, block, and UTC time.
+
+1. In Telegram, open `@BotFather` and send `/newbot`.
+2. Choose a display name and a username that ends in `bot`.
+3. Put the token BotFather returns in `BTIS_TELEGRAM_BOT_TOKEN`. Do not commit it.
+4. Open the bot and send `/start`. For a group, add the bot and send a message there.
+5. Request `https://api.telegram.org/bot<token>/getUpdates` once and copy `message.chat.id` into `BTIS_TELEGRAM_CHAT_ID`.
+6. Run `make telegram-test`. The bot should show one test line. It does not print the token.
+7. Set `btas.alerts.telegram.enabled` to `true` and restart the analytics worker.
+
+The same steps are in `docs/OPERATIONS.md` and `docs/btas/TELEGRAM.md`.
+
 ## Market desk
 
 `desk/build` is gitignored. The research app serves that directory at `/desk` and returns 404 until it exists. `make desk` installs the desk packages and writes the build. `make desk-check` also runs the filter tests, `tsc`, and `svelte-check`. The same checks run in `.github/workflows/desk.yml`.

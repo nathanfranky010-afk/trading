@@ -78,6 +78,8 @@ Primary key `(alert_key, opened_at, destination)`.
 
 One row per alert and destination. `destination` for this sender is `telegram`. `status` is `pending`, `sent`, or `failed`. `attempt_count` stops at 3. `sent_at` is set only after Telegram accepts the message. `next_attempt_at` holds the backoff. The upgrade creates the table if it is missing and does not rewrite `analysis_alerts`.
 
+The Telegram body is five plain-text lines: `type`, `subnet`, `value`, `block`, and `time`. `type` is `evidence.type` when that key is set, otherwise `alert_key`. `subnet` is `evidence.netuid` or `evidence.subnet`. `value` is `evidence.value`. `block` is `as_of_block`. `time` is `opened_at` in UTC. A missing subnet or value is left blank.
+
 ## Versions
 
 `model_version` and `score_version` are explicit strings. The initial score version name, once the missing normalization method is chosen, will not reuse `features-spec491-v1`. Changing a weight or a factor formula creates a new version and leaves old rows in place.

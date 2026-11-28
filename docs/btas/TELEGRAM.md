@@ -13,6 +13,18 @@ BTIS_TELEGRAM_CHAT_ID=
 
 `make telegram-test` sends one message and does not read the database. It works while delivery is still disabled. The command prints `telegram test sent` or a status word. It does not print the token.
 
+An alert message is plain text:
+
+```text
+type: score
+subnet: 15
+value: 25
+block: 10
+time: 2026-11-28T01:00:00Z
+```
+
+`type` is `evidence.type` when present, otherwise `alert_key`. `subnet` is `evidence.netuid` or `evidence.subnet`. `value` is `evidence.value`. `block` is `as_of_block`. `time` is `opened_at` in UTC. A field that was not stored is blank.
+
 ## BotFather
 
 1. In Telegram, open `@BotFather` and send `/newbot`.

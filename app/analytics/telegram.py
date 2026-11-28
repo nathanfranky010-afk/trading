@@ -8,7 +8,6 @@ or ingestion.
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Mapping
@@ -29,7 +28,6 @@ TIMEOUT_SECONDS = 5.0
 BATCH_LIMIT = 5
 API_ROOT = "https://api.telegram.org"
 TEST_TEXT = "BTIS Telegram test. Research notification only. Not a trading instruction."
-STATEMENT = "Research signal. Not a trading instruction."
 
 log = logging.getLogger("btis.telegram")
 
@@ -89,16 +87,31 @@ def cooldown_for(settings: Settings) -> timedelta:
 
 
 def alert_text(alert: AnalysisAlert) -> str:
+    """Plain text: alert type, subnet, value, block, and UTC time. A missing field stays blank."""
+    evidence = alert.evidence if isinstance(alert.evidence, dict) else None
+    opened = alert.opened_at
+    if opened.tzinfo is None:
+        opened = opened.replace(tzinfo=timezone.utc)
+    else:
+        opened = opened.astimezone(timezone.utc)
     lines = [
-        f"BTAS alert {alert.alert_key}",
-        f"block {alert.as_of_block}",
-        f"opened {alert.opened_at.isoformat()}",
+        f"type: {_evidence(evidence, 'type', 'alert_type') or alert.alert_key}",
+        f"subnet: {_evidence(evidence, 'netuid', 'subnet')}",
+        f"value: {_evidence(evidence, 'value')}",
+        f"block: {alert.as_of_block}",
+        f"time: {opened.strftime('%Y-%m-%dT%H:%M:%SZ')}",
     ]
-    if alert.evidence:
-        raw = json.dumps(alert.evidence, sort_keys=True, default=str)
-        lines.append(raw[:200])
-    lines.append(STATEMENT)
-    return "\n".join(lines)[:3500]
+    return "\n".join(lines)
+
+
+def _evidence(evidence: dict | None, *keys: str) -> str:
+    if not evidence:
+        return ""
+    for key in keys:
+        value = evidence.get(key)
+        if value is not None and value != "":
+            return str(value)
+    return ""
 
 
 def due_alerts(
