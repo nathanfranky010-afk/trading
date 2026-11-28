@@ -70,7 +70,13 @@ Primary key `(lifecycle_id, as_of_block, score_version, factor)`.
 
 Primary key `(alert_key, opened_at)`.
 
-`alert_key` is a stable identity for the condition. A repeat inside the cooldown does not insert another open row. `evidence`, `as_of_block`, `closed_at`. No delivery column until an external destination is approved.
+`alert_key` is a stable identity for the condition. A repeat inside the cooldown does not insert another open row. `evidence`, `as_of_block`, `closed_at`. The alert row itself has no delivery column.
+
+### `alert_deliveries`
+
+Primary key `(alert_key, opened_at, destination)`.
+
+One row per alert and destination. `destination` for this sender is `telegram`. `status` is `pending`, `sent`, or `failed`. `attempt_count` stops at 3. `sent_at` is set only after Telegram accepts the message. `next_attempt_at` holds the backoff. The upgrade creates the table if it is missing and does not rewrite `analysis_alerts`.
 
 ## Versions
 

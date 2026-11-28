@@ -1,5 +1,13 @@
 # Progress
 
+## Goal A — Telegram alert delivery — 2026-11-28
+
+Status: open `analysis_alerts` can be sent with Telegram `sendMessage`. `execution_enabled` stays false. Delivery stays off until `btas.alerts.telegram.enabled` is true.
+
+- The bot token and chat id are `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID`. They are blank in `.env.example` and are not logged.
+- The same `alert_key` is not sent again inside `btas.alert_cooldown_seconds` (3600). Revision `0345_telegram_delivery` records the send so a restart does not repeat it. The parent revision is `0344_indicator_version`.
+- A failed send retries on a later analytics pass, at most 3 times. The failure does not roll back analytics and the live collector does not call Telegram. `make telegram-test` sends one test message. Steps are in `docs/btas/TELEGRAM.md`.
+
 ## Goal A — faster live catch-up — 2026-11-27
 
 Status: `live_blocks` catch-up reads several finalized heights at once and commits them in order. `execution_enabled` stays false. The collector was not restarted, so this is not a measured archive timing.

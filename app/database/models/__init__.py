@@ -2,6 +2,7 @@
 
 from app.database.models.base import Base
 from app.database.models.btas import (
+    AlertDelivery,
     AnalysisAlert,
     LiquidityEstimate,
     MarketOverview,
@@ -46,6 +47,7 @@ from app.database.models.schema import (
 )
 
 __all__ = [
+    "AlertDelivery",
     "AlphaPriceHistory",
     "AnalysisAlert",
     "Base",

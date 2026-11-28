@@ -324,6 +324,20 @@ class RegimeSettings(BaseModel):
         return _buckets(self.lookback, "btas.regime.lookback")
 
 
+class TelegramSettings(BaseModel):
+    """Outbound Telegram alerts. The bot token and chat id stay in the environment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+
+
+class AlertSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    telegram: TelegramSettings = Field(default_factory=TelegramSettings)
+
+
 class BtasSettings(BaseModel):
     """Research configuration. A method block left unset (None) keeps that pass reporting method_not_configured."""
 
@@ -347,7 +361,8 @@ class BtasSettings(BaseModel):
     scoring: ScoringSettings | None = None
     correlation: CorrelationSettings | None = None
     regime: RegimeSettings | None = None
-    alert_cooldown_seconds: int | None = None
+    alert_cooldown_seconds: int | None = 3600
+    alerts: AlertSettings = Field(default_factory=AlertSettings)
     schedule_seconds: int | None = None
 
     @field_validator("windows")

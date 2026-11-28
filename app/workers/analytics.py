@@ -9,6 +9,7 @@ import time
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.analytics.telegram import safe_deliver
 from app.config.loader import load_config
 from app.core.errors import ConfigError
 from app.core.logging import configure_logging
@@ -62,6 +63,10 @@ def main(argv: list[str] | None = None) -> int:
                             extra={"stream": result.stream, "status": result.status, "height": result.last_block, "rows": result.rows},
                         )
                     session.commit()
+                    try:
+                        safe_deliver(engine, settings)
+                    except Exception as exc:
+                        log.warning("telegram delivery stopped: %s", type(exc).__name__)
         except LockHeld as exc:
             log.info("%s; this pass is skipped", exc)
 
