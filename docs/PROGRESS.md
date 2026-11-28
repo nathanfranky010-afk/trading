@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — analytics memory — 2026-11-28
+
+Status: `publish()` and the analytics pass no longer load every stored block and pool. `execution_enabled` stays false. No migration was added.
+
+- Market publish reads min/max pool times, one pool in each closed bucket, and the latest pool per lifecycle. Candles and flows aggregate one snapshot range per lifecycle. Events are streamed and dropped. The session is cleared between publish and each stream.
+- A 30-day window of 128 lifecycles stays a few hundred megabytes in Python, not the full chain. An index was not required for that bound.
+
 ## Goal A — btss and btbs schema usage — 2026-11-28
 
 Status: revision `0346_schema_usage` grants `USAGE` on `btss` and `btbs` to `btis_writer` and `btis_reader`. `execution_enabled` stays false. The writer role was not given DDL.

@@ -210,6 +210,35 @@ def _latest_pools(pools: tuple[PoolPoint, ...], as_of_block: int) -> dict[int, P
     return latest
 
 
+def reduced_window_pools(pools: tuple[PoolPoint, ...], as_of_block: int, window: str) -> tuple[PoolPoint, ...]:
+    """Pools overview_row needs for one window. The rest of history does not change the row."""
+    eligible = [point for point in pools if point.block_number <= as_of_block]
+    if not eligible:
+        return ()
+    first = min(point.block_time for point in eligible)
+    last = max(point.block_time for point in eligible)
+    bucket = closed_bucket(first, last, window)
+    kept = [
+        min(eligible, key=lambda point: (point.block_time, point.block_number, point.lifecycle_id)),
+        max(eligible, key=lambda point: (point.block_time, point.block_number, point.lifecycle_id)),
+        min(eligible, key=lambda point: (point.block_number, point.lifecycle_id)),
+    ]
+    if bucket is not None:
+        end = bucket + timedelta(seconds=WINDOW_SECONDS[window])
+        inside = [point for point in eligible if bucket <= point.block_time < end]
+        if inside:
+            as_of = max(point.block_number for point in inside)
+            kept.append(max(inside, key=lambda point: (point.block_number, point.lifecycle_id)))
+            kept.extend(_latest_pools(tuple(eligible), as_of).values())
+    return tuple({(point.block_number, point.lifecycle_id): point for point in kept}.values())
+
+
+def reduced_head_pools(pools: tuple[PoolPoint, ...], as_of_block: int) -> tuple[PoolPoint, ...]:
+    """Latest pool per lifecycle at `as_of_block`. subnet_rows reads nothing older."""
+    eligible = tuple(point for point in pools if point.block_number <= as_of_block)
+    return tuple(_latest_pools(eligible, as_of_block).values())
+
+
 def _open_amm(lifecycle: LifecycleView, as_of_block: int) -> bool:
     if lifecycle.market_kind != "alpha_amm":
         return False

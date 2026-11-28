@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Callable
+from typing import Callable, Iterator
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.analytics import derived
@@ -78,6 +78,21 @@ class BlockFact:
     number: int
     time: datetime
     spec: int | None
+
+
+@dataclass(frozen=True)
+class PoolRollup:
+    rows: int
+    priced: int
+    low_spot: int | None
+    high_spot: int | None
+    open_spot: int | None
+    close_spot: int | None
+    first_tao: int | None
+    last_tao: int | None
+    tao_in: int | None
+    alpha_in: int | None
+    alpha_out: int | None
 
 
 @dataclass(frozen=True)
@@ -186,7 +201,7 @@ def _run(
     unsupported = None if blocked is None else f"block {blocked.block_number} spec {blocked.spec_version} is not in {list(allowed)}"
     if end < start:
         _health(session, stream, UNSUPPORTED, previous, unsupported, moment)
-        return ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported)
+        return _done(session, ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported))
     try:
         with session.begin_nested():
             outcome = step(session, settings, start, end, previous, moment)
@@ -195,15 +210,15 @@ def _run(
     except Exception as exc:
         detail = f"{type(exc).__name__}: {exc}"[:500]
         _health(session, stream, FAILED, previous, detail, moment)
-        return ModuleResult(stream, FAILED, previous, 0, detail)
+        return _done(session, ModuleResult(stream, FAILED, previous, 0, detail))
     if outcome.status != PROCESSED:
         _health(session, stream, outcome.status, previous, outcome.detail, moment)
-        return ModuleResult(stream, outcome.status, previous, outcome.rows, outcome.detail)
+        return _done(session, ModuleResult(stream, outcome.status, previous, outcome.rows, outcome.detail))
     if unsupported is not None:
         _health(session, stream, UNSUPPORTED, end, unsupported, moment)
-        return ModuleResult(stream, UNSUPPORTED, end, outcome.rows, unsupported)
+        return _done(session, ModuleResult(stream, UNSUPPORTED, end, outcome.rows, unsupported))
     _health(session, stream, PROCESSED, end, None, moment)
-    return ModuleResult(stream, PROCESSED, end, outcome.rows)
+    return _done(session, ModuleResult(stream, PROCESSED, end, outcome.rows))
 
 
 def _bind_unseen_specs(session: Session, start: int, end: int) -> None:
@@ -211,23 +226,19 @@ def _bind_unseen_specs(session: Session, start: int, end: int) -> None:
     from app.blockchain.adaptation import load_compatible
     from app.blockchain.runtimes import EXTRA, PROFILES
 
-    specs = session.scalars(select(Block.spec_version).where(Block.block_number.between(start, end)))
-    if any(spec is not None and spec not in PROFILES and spec not in EXTRA for spec in specs):
+    specs = session.execute(select(Block.spec_version).where(Block.block_number.between(start, end))).yield_per(4000)
+    if any(spec is not None and spec not in PROFILES and spec not in EXTRA for (spec,) in specs):
         load_compatible(session)
 
 
 def _trades(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
-    specs = {row.block_number: row.spec_version for row in session.scalars(select(Block).where(Block.block_number.between(start, end)))}
-    events = _events(session, start, end)
-    companions: dict[tuple[int, int], set[str]] = {}
-    for event in events:
-        if event.extrinsic_index is not None:
-            companions.setdefault((event.block_number, event.extrinsic_index), set()).add(event.event_name)
     stored = 0
-    for event in events:
+    for event in _iter_events(session, start, end):
         if event.module != "SubtensorModule" or event.event_name not in STAKE_EVENTS:
             continue
-        if session.get(MarketTransaction, (event.block_number, event.event_index)) is not None:
+        existing = session.get(MarketTransaction, (event.block_number, event.event_index))
+        if existing is not None:
+            session.expunge(existing)
             continue
         attributes = event.attributes
         if not isinstance(attributes, list) or len(attributes) < 6:
@@ -239,6 +250,9 @@ def _trades(session: Session, settings: Settings, start: int, end: int, previous
             continue
         pool = session.get(SubnetPoolSnapshot, (event.block_number, lifecycle.id))
         fee_rate = None if pool is None else pool.fee_rate
+        spot = None if pool is None or pool.spot_price_rao is None else int(pool.spot_price_rao)
+        if pool is not None:
+            session.expunge(pool)
         if lifecycle.market_kind == "alpha_amm" and fee_rate is None:
             _issue(session, event, "missing_fee", "Swap.FeeRate was not observed at the block")
             continue
@@ -250,11 +264,11 @@ def _trades(session: Session, settings: Settings, start: int, end: int, previous
             event_name=event.event_name,
             attributes=attributes,
             market_kind=lifecycle.market_kind,
-            companion_events=frozenset(companions.get((event.block_number, event.extrinsic_index), set())),
-            spot_price_rao=None if pool is None or pool.spot_price_rao is None else int(pool.spot_price_rao),
+            companion_events=_companion_names(session, event.block_number, event.extrinsic_index),
+            spot_price_rao=spot,
             # Root rows do not read the fee rate.
             fee_rate=FEE_RATE if fee_rate is None else fee_rate,
-            spec_version=specs[event.block_number],
+            spec_version=_spec_at(session, event.block_number),
         )
         if trade is not None:
             stored += 1
@@ -274,10 +288,11 @@ def _candles(session: Session, settings: Settings, start: int, end: int, previou
                 key = ("spot_state", interval, bucket, lifecycle.id)
                 if session.get(MarketCandle, key) is not None:
                     continue
-                series = pools.get(lifecycle.id, [])
-                prices = [int(row.spot_price_rao) for row in series]
-                if len(series) != len(inside) or any(row.spot_price_rao is None for row in series):
+                rollup = pools.get(lifecycle.id)
+                if rollup is None or rollup.rows != len(inside) or rollup.priced != rollup.rows:
                     prices = []
+                else:
+                    prices = [rollup.open_spot, rollup.high_spot, rollup.low_spot, rollup.close_spot]
                 executed = [trade for trade in trades.get(lifecycle.id, []) if trade.tx_type in {"alpha_buy", "alpha_sell"}]
                 apply_candles(
                     session,
@@ -305,8 +320,8 @@ def _flows(session: Session, settings: Settings, start: int, end: int, previous:
             universe = {lifecycle.id for lifecycle in lifecycles}
             inputs = []
             for lifecycle in lifecycles:
-                series = pools.get(lifecycle.id, [])
-                complete = len(series) == len(inside)
+                rollup = pools.get(lifecycle.id)
+                complete = rollup is not None and rollup.rows == len(inside)
                 rows = trades.get(lifecycle.id, [])
                 inputs.append(
                     FlowInput(
@@ -315,11 +330,11 @@ def _flows(session: Session, settings: Settings, start: int, end: int, previous:
                         buys=[trade for trade in rows if trade.tx_type == "alpha_buy"],
                         sells=[trade for trade in rows if trade.tx_type == "alpha_sell"],
                         transfer_tao_equivalent_rao=sum(trade.tao_rao for trade in rows if trade.tx_type == "stake_transfer"),
-                        reserve_first_rao=_int(series[0].tao_reserve_rao) if complete else None,
-                        reserve_last_rao=_int(series[-1].tao_reserve_rao) if complete else None,
-                        emission_tao_in_rao=_total(series, "tao_in_emission_rao", complete),
-                        emission_alpha_in_rao=_total(series, "alpha_in_emission_rao", complete),
-                        emission_alpha_out_rao=_total(series, "alpha_out_emission_rao", complete),
+                        reserve_first_rao=None if not complete else rollup.first_tao,
+                        reserve_last_rao=None if not complete else rollup.last_tao,
+                        emission_tao_in_rao=None if not complete else rollup.tao_in,
+                        emission_alpha_in_rao=None if not complete else rollup.alpha_in,
+                        emission_alpha_out_rao=None if not complete else rollup.alpha_out,
                     )
                 )
             closed += 1
@@ -355,17 +370,20 @@ def rescan_whale_thresholds(session: Session, settings: Settings) -> int:
 
 
 def _whales(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
-    times = {row.block_number: row.block_time for row in session.scalars(select(Block).where(Block.block_number.between(start, end)))}
+    times: dict[int, datetime] = {}
     stored = 0
     prior_sizes: dict[int, list[int]] = {}
     for row in session.scalars(
         select(MarketTransaction)
         .where(MarketTransaction.block_number.between(start, end))
         .order_by(MarketTransaction.block_number, MarketTransaction.event_index)
-    ):
+    ).yield_per(1000):
         trade = _trade(row)
         pool = session.get(SubnetPoolSnapshot, (row.block_number, row.lifecycle_id))
         reserve = None if pool is None else _int(pool.tao_reserve_rao)
+        if pool is not None:
+            session.expunge(pool)
+        session.expunge(row)
         history = prior_sizes.get(row.lifecycle_id, [])
         hits = buy_hits(
             trade,
@@ -388,10 +406,10 @@ def _whales(session: Session, settings: Settings, start: int, end: int, previous
                 hit,
                 block_number=row.block_number,
                 event_index=row.event_index,
-                event_time=times[row.block_number],
+                event_time=_block_time(session, times, row.block_number),
                 lifecycle_id=row.lifecycle_id,
             )
-    for event in _events(session, start, end):
+    for event in _iter_events(session, start, end):
         if event.module == "Balances" and event.event_name == "Transfer" and isinstance(event.attributes, dict):
             hits = transfer_hits(parse_transfer(event.attributes), settings.whales)
             lifecycle_id = None
@@ -407,7 +425,7 @@ def _whales(session: Session, settings: Settings, start: int, end: int, previous
                 hit,
                 block_number=event.block_number,
                 event_index=event.event_index,
-                event_time=times[event.block_number],
+                event_time=_block_time(session, times, event.block_number),
                 lifecycle_id=lifecycle_id,
             )
     return Outcome(PROCESSED, stored)
@@ -496,41 +514,72 @@ def _closed_five_minute(session: Session, end: int, previous: int | None) -> lis
 
 
 def _short(session: Session, end: int, buckets: int, label: str) -> str:
-    stored = len(_closed_buckets(session, "5m", end, None))
+    stored = sum(1 for _ in _closed_buckets(session, "5m", end, None))
     return f"needs {buckets + 1} closed 5m buckets ({label} plus the base bucket) before an as-of bucket; {stored} are stored"
 
 
 def _closed_buckets(
     session: Session, interval: str, end: int, previous: int | None
-) -> list[tuple[datetime, list[BlockFact]]]:
-    """Buckets that closed by `end` and whose every height is stored, including one block on each side."""
+) -> Iterator[tuple[datetime, list[BlockFact]]]:
+    """Yield closed buckets one at a time. Blocks are read in order and then dropped."""
     width = timedelta(seconds=WINDOW_SECONDS[interval])
-    end_time = session.get(Block, end).block_time
+    anchor = session.get(Block, end)
+    if anchor is None:
+        return
+    end_time = anchor.block_time
     since = None if previous is None else session.get(Block, previous).block_time - width
-    query = select(Block).where(Block.block_number <= end).order_by(Block.block_number)
+    stream = iter(_block_facts(session, end, since, width))
+    try:
+        fact = next(stream)
+    except StopIteration:
+        return
+    group = [fact]
+    key = bucket_start(fact.time, interval)
+    preceding: int | None = None
+    for fact in stream:
+        start = bucket_start(fact.time, interval)
+        if start == key:
+            group.append(fact)
+            continue
+        accepted = _closed_group(key, group, fact.number, preceding, end_time, width, since)
+        if accepted is not None:
+            yield accepted
+        preceding = group[-1].number
+        group = [fact]
+        key = start
+    accepted = _closed_group(key, group, None, preceding, end_time, width, since)
+    if accepted is not None:
+        yield accepted
+
+
+def _block_facts(session: Session, end: int, since: datetime | None, width: timedelta) -> Iterator[BlockFact]:
+    query = select(Block.block_number, Block.block_time, Block.spec_version).where(Block.block_number <= end).order_by(Block.block_number)
     if since is not None:
         query = query.where(Block.block_time >= since - width)
-    facts = [BlockFact(row.block_number, row.block_time, row.spec_version) for row in session.scalars(query)]
-    grouped: dict[datetime, list[BlockFact]] = {}
-    for fact in facts:
-        grouped.setdefault(bucket_start(fact.time, interval), []).append(fact)
-    numbers = {fact.number for fact in facts}
-    closed = []
-    for start, inside in sorted(grouped.items()):
-        if start + width > end_time:
-            continue
-        if since is not None and start <= since:
-            continue
-        before = inside[0].number - 1
-        after = inside[-1].number + 1
-        if before not in numbers or after not in numbers:
-            continue
-        if inside[-1].number - inside[0].number + 1 != len(inside):
-            continue
-        if len({fact.spec for fact in inside}) != 1:
-            continue
-        closed.append((start, inside))
-    return closed
+    for number, when, spec in session.execute(query).yield_per(4000):
+        yield BlockFact(int(number), when, None if spec is None else int(spec))
+
+
+def _closed_group(
+    start: datetime,
+    facts: list[BlockFact],
+    following: int | None,
+    preceding: int | None,
+    end_time: datetime,
+    width: timedelta,
+    since: datetime | None,
+) -> tuple[datetime, list[BlockFact]] | None:
+    if start + width > end_time:
+        return None
+    if since is not None and start <= since:
+        return None
+    if facts[-1].number - facts[0].number + 1 != len(facts):
+        return None
+    if len({fact.spec for fact in facts}) != 1:
+        return None
+    if preceding != facts[0].number - 1 or following != facts[-1].number + 1:
+        return None
+    return start, facts
 
 
 def _covered_lifecycles(session: Session, inside: list[BlockFact]) -> list[SubnetLifecycle]:
@@ -551,32 +600,74 @@ def _alpha_lifecycles(session: Session, inside: list[BlockFact]) -> list[SubnetL
     )
 
 
-def _pools(session: Session, inside: list[BlockFact]) -> dict[int, list[SubnetPoolSnapshot]]:
-    grouped: dict[int, list[SubnetPoolSnapshot]] = {}
-    for row in session.scalars(
-        select(SubnetPoolSnapshot)
-        .where(SubnetPoolSnapshot.block_number.between(inside[0].number, inside[-1].number))
-        .order_by(SubnetPoolSnapshot.block_number)
-    ):
-        grouped.setdefault(row.lifecycle_id, []).append(row)
+def _pools(session: Session, inside: list[BlockFact]) -> dict[int, PoolRollup]:
+    """One aggregate row per lifecycle. The block range is not copied into the session."""
+    if not inside:
+        return {}
+    rows = session.execute(
+        text(
+            "WITH span AS ("
+            " SELECT lifecycle_id, count(*) AS n, count(spot_price_rao) AS priced,"
+            " min(spot_price_rao) AS low_spot, max(spot_price_rao) AS high_spot,"
+            " min(block_number) AS first_block, max(block_number) AS last_block,"
+            " bool_and(tao_in_emission_rao IS NOT NULL) AS tao_in_full,"
+            " bool_and(alpha_in_emission_rao IS NOT NULL) AS alpha_in_full,"
+            " bool_and(alpha_out_emission_rao IS NOT NULL) AS alpha_out_full,"
+            " sum(tao_in_emission_rao) AS tao_in_sum,"
+            " sum(alpha_in_emission_rao) AS alpha_in_sum,"
+            " sum(alpha_out_emission_rao) AS alpha_out_sum"
+            " FROM btis.subnet_pool_snapshots"
+            " WHERE block_number BETWEEN :lo AND :hi"
+            " GROUP BY lifecycle_id"
+            ") "
+            "SELECT span.lifecycle_id, span.n, span.priced, span.low_spot, span.high_spot,"
+            " span.tao_in_full, span.alpha_in_full, span.alpha_out_full,"
+            " span.tao_in_sum, span.alpha_in_sum, span.alpha_out_sum,"
+            " first_row.spot_price_rao AS open_spot, first_row.tao_reserve_rao AS first_tao,"
+            " last_row.spot_price_rao AS close_spot, last_row.tao_reserve_rao AS last_tao"
+            " FROM span"
+            " JOIN btis.subnet_pool_snapshots AS first_row"
+            " ON first_row.lifecycle_id = span.lifecycle_id AND first_row.block_number = span.first_block"
+            " JOIN btis.subnet_pool_snapshots AS last_row"
+            " ON last_row.lifecycle_id = span.lifecycle_id AND last_row.block_number = span.last_block"
+        ),
+        {"lo": inside[0].number, "hi": inside[-1].number},
+    ).mappings()
+    grouped: dict[int, PoolRollup] = {}
+    for row in rows:
+        grouped[int(row["lifecycle_id"])] = PoolRollup(
+            rows=int(row["n"]),
+            priced=int(row["priced"]),
+            low_spot=_int(row["low_spot"]),
+            high_spot=_int(row["high_spot"]),
+            open_spot=_int(row["open_spot"]),
+            close_spot=_int(row["close_spot"]),
+            first_tao=_int(row["first_tao"]),
+            last_tao=_int(row["last_tao"]),
+            tao_in=None if row["tao_in_full"] is not True else _int(row["tao_in_sum"]),
+            alpha_in=None if row["alpha_in_full"] is not True else _int(row["alpha_in_sum"]),
+            alpha_out=None if row["alpha_out_full"] is not True else _int(row["alpha_out_sum"]),
+        )
     return grouped
 
 
 def _stored_trades(session: Session, first: int, last: int) -> dict[int, list[ClassifiedTrade]]:
     grouped: dict[int, list[ClassifiedTrade]] = {}
-    for row in session.scalars(
+    rows = session.scalars(
         select(MarketTransaction)
         .where(MarketTransaction.block_number.between(first, last))
         .order_by(MarketTransaction.block_number, MarketTransaction.event_index)
-    ):
+    ).yield_per(1000)
+    for row in rows:
         grouped.setdefault(row.lifecycle_id, []).append(_trade(row))
+        session.expunge(row)
     return grouped
 
 
 def _unclassified(session: Session, first: int, last: int) -> set[int]:
     """Lifecycles with a stake event that has no trade row. Their flow is not a complete scan."""
     missing: set[int] = set()
-    for event in _events(session, first, last):
+    for event in _iter_events(session, first, last):
         if event.module != "SubtensorModule" or event.event_name not in STAKE_EVENTS:
             continue
         if session.get(MarketTransaction, (event.block_number, event.event_index)) is not None:
@@ -620,14 +711,44 @@ def _trade(row: MarketTransaction) -> ClassifiedTrade:
     )
 
 
-def _events(session: Session, first: int, last: int) -> list[BlockchainEvent]:
-    return list(
-        session.scalars(
-            select(BlockchainEvent)
-            .where(BlockchainEvent.block_number.between(first, last))
-            .order_by(BlockchainEvent.block_number, BlockchainEvent.event_index)
+def _iter_events(session: Session, first: int, last: int) -> Iterator[BlockchainEvent]:
+    rows = session.scalars(
+        select(BlockchainEvent)
+        .where(BlockchainEvent.block_number.between(first, last))
+        .order_by(BlockchainEvent.block_number, BlockchainEvent.event_index)
+    ).yield_per(1000)
+    for row in rows:
+        yield row
+        session.expunge(row)
+
+
+def _companion_names(session: Session, block_number: int, extrinsic_index: int | None) -> frozenset[str]:
+    if extrinsic_index is None:
+        return frozenset()
+    names = session.execute(
+        select(BlockchainEvent.event_name).where(
+            BlockchainEvent.block_number == block_number,
+            BlockchainEvent.extrinsic_index == extrinsic_index,
         )
     )
+    return frozenset(name for (name,) in names)
+
+
+def _spec_at(session: Session, block_number: int) -> int | None:
+    spec = session.execute(select(Block.spec_version).where(Block.block_number == block_number)).scalar()
+    return None if spec is None else int(spec)
+
+
+def _block_time(session: Session, cache: dict[int, datetime], block_number: int) -> datetime:
+    if block_number not in cache:
+        cache[block_number] = session.execute(select(Block.block_time).where(Block.block_number == block_number)).scalar_one()
+    return cache[block_number]
+
+
+def _done(session: Session, result: ModuleResult) -> ModuleResult:
+    session.flush()
+    session.expunge_all()
+    return result
 
 
 def _lifecycle_at(session: Session, netuid: int, block_number: int) -> SubnetLifecycle | None:
