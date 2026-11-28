@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — btss and btbs schema usage — 2026-11-28
+
+Status: revision `0346_schema_usage` grants `USAGE` on `btss` and `btbs` to `btis_writer` and `btis_reader`. `execution_enabled` stays false. The writer role was not given DDL.
+
+- `0004` and `0005` never granted schema `USAGE`, so table grants could not be used. `0346` also repeats `SELECT` for the reader and writer DML on existing tables in those schemas. Downgrade revokes `USAGE` only.
+
 ## Goal A — analytics spec 497 — 2026-11-28
 
 Status: the analytics worker binds stored COMPATIBLE decoders, including ones stored after the process starts. `execution_enabled` stays false. An unverified spec is not accepted.
