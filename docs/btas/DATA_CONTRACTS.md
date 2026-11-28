@@ -17,7 +17,8 @@ Production is still Alembic `0001`. Phase 02 migrations come after approval and 
 | `market_candles` | `basis` separates spot from `executed_trade`. Empty execution buckets stay NULL |
 | `capital_flows` | Formula `capital-flow-spec491-v1` |
 | `whale_events` | Evidence rows. They do not assert common ownership |
-| `trading_features` | Point-in-time. Undefined indicators remain NULL |
+| `trading_features` | Point-in-time. A missing input stays NULL |
+| `technical_indicators` | One row per lifecycle, interval, bucket, indicator, and parameter set. `method_version` and `as_of_block` name `btas-indicators-v1` and the block that closed the bucket. A repeat write updates that row |
 | `data_quality_issues` | Blocks a score when the issue covers an input the score uses |
 
 ## Proposed tables

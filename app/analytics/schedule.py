@@ -1,4 +1,8 @@
-"""One analytics pass. The ingestion checkpoint is read and never written."""
+"""One analytics checkpoint walk. The ingestion checkpoint is read and never written.
+
+Indicator values are not computed here. `app.analytics.pipeline` publishes them
+on the same `btas.schedule_seconds` cadence, after the 5-minute spot candles.
+"""
 
 from __future__ import annotations
 

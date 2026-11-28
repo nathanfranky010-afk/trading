@@ -15,7 +15,7 @@ Updated 2026-11-20 after the analytics pipeline was added.
 - Liquidity estimates have no pass, because the quote sizes are not approved. The score's liquidity factor is the TAO reserve only.
 - Fundamentals in the score are chain emission only. A vendor source is not approved.
 - Anomaly rows written before 2026-11-20 used a window that included the scored return. They keep that parameter set. New rows use the prior baseline.
-- EMA, RSI, MACD, Bollinger, and ATR have no approved formula.
+- EMA, RSI, MACD, Bollinger, and ATR use `btas-indicators-v1` on 5-minute spot bars. A gap or a short warm-up stays NULL. RSI is NULL when average gain and average loss are both zero. They are not trading instructions.
 - Anomalies need 31 consecutive 5-minute returns (30 prior plus the scored one), about 2.6 hours of contiguous blocks, with at least 10 non-zero prior returns.
 - The production schema revision is `0001`. Production was not read or written in this work.
 - Scores, when they exist later, are research priorities. They are not trading instructions.

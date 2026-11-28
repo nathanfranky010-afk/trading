@@ -52,6 +52,29 @@ class PassResult:
     evaluated: int
 
 
+def indicators(session: Session, settings, end: int, previous: int | None) -> PassResult:
+    """Publish 5-minute spot indicators. The analytics schedule calls this with the candle checkpoint."""
+    from app.analytics.indicators.compute import publish_spot_indicators
+
+    rows = publish_spot_indicators(
+        session,
+        version=settings.version,
+        interval=settings.interval,
+        end=end,
+        previous=previous,
+        sma_length=settings.bollinger_length,
+        ema_lengths=settings.ema_lengths,
+        rsi_length=settings.rsi_length,
+        macd_fast=settings.macd_fast,
+        macd_slow=settings.macd_slow,
+        macd_signal=settings.macd_signal,
+        bollinger_length=settings.bollinger_length,
+        bollinger_stdev=settings.bollinger_stdev,
+        atr_length=settings.atr_length,
+    )
+    return PassResult(rows, rows)
+
+
 def aligned_points(closed: list[tuple[datetime, int]], every_buckets: int) -> list[AsOf]:
     """Closed 5m buckets whose end is a multiple of `every_buckets * 5m` since the epoch."""
     step = every_buckets * BUCKET_SECONDS
