@@ -29,7 +29,6 @@ The mission requires these results. The calculation is not approved yet, so no p
 
 | Result | Open point |
 | --- | --- |
-| EMA, RSI, MACD, Bollinger, ATR | `btas-indicators-v1` | Approved formulas below. NULL until warm-up or across a gap |
 | Realized volatility, momentum beyond flow momentum | No window, annualization, or return definition |
 | Trend, breakout, support and resistance | No explicit method |
 | Flow acceleration baselines and liquidity normalization | Flow momentum and acceleration already exist as differences of `user_net_tao_rao`. A historical baseline and a reserve divisor are not specified |

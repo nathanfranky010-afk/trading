@@ -1,4 +1,4 @@
-"""Technical indicators. EMA, RSI, MACD, Bollinger, and ATR stay NULL."""
+"""Technical indicators. Approved formulas are `btas-indicators-v1`. A short window or a gap stays NULL."""
 
 from app.analytics.indicators.compute import (
     UNDEFINED,
