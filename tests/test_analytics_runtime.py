@@ -75,6 +75,23 @@ class _PassSession:
             return None
         return None
 
+    def execute(self, query):
+        statement = str(query)
+        if "event_name" in statement:
+            return iter([("StakeAdded",)])
+
+        class _Result:
+            def yield_per(self, _size: int):
+                return iter([(497,), (497,)])
+
+            def scalar(self):
+                return 497
+
+        return _Result()
+
+    def expunge_all(self) -> None:
+        return None
+
     def scalars(self, query):
         text = str(query)
         entity = query.column_descriptions[0]["entity"]
@@ -91,6 +108,9 @@ class _PassSession:
         self.added.append(row)
 
     def flush(self) -> None:
+        return None
+
+    def expunge(self, _row) -> None:
         return None
 
     @contextmanager
@@ -168,7 +188,7 @@ def test_a_stored_compatible_497_row_lets_analytics_trades_process(monkeypatch) 
 
         session = _PassSession(allow=True)
         monkeypatch.setattr("app.analytics.pipeline.accepted_spec_versions", lambda _session: (491, 492, 493, 494, 495, 497))
-        monkeypatch.setattr("app.analytics.pipeline._events", lambda _session, start, end: [_Event()])
+        monkeypatch.setattr("app.analytics.pipeline._iter_events", lambda _session, start, end: iter([_Event()]))
         monkeypatch.setattr("app.analytics.pipeline._lifecycle_at", lambda _session, netuid, block: _Life())
         result = _run(session, object(), TRADES, Segment(HEIGHT, END, 2), END, _trades, WHEN)
         assert result.status == "processed"
@@ -241,7 +261,7 @@ def test_the_next_pass_binds_a_decoder_inserted_after_the_failure(monkeypatch, c
             return False
 
     monkeypatch.setattr("sqlalchemy.orm.Session", _Factory)
-    monkeypatch.setattr("app.analytics.pipeline._events", lambda _session, start, end: [_Event()])
+    monkeypatch.setattr("app.analytics.pipeline._iter_events", lambda _session, start, end: iter([_Event()]))
     monkeypatch.setattr("app.analytics.pipeline._lifecycle_at", lambda _session, netuid, block: _Life())
     EXTRA.pop(497, None)
     try:
@@ -297,6 +317,12 @@ def test_follow_reloads_stored_decoders_before_each_pass(monkeypatch) -> None:
             return False
 
         def commit(self) -> None:
+            return None
+
+        def flush(self) -> None:
+            return None
+
+        def expunge_all(self) -> None:
             return None
 
     @contextmanager

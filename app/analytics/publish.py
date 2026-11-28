@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -14,6 +14,7 @@ from app.analytics.market import (
     LifecycleView,
     MarketInputs,
     PoolPoint,
+    closed_bucket,
     overview_row,
     store_overview,
     store_subnet_rows,
@@ -39,11 +40,13 @@ def publish(session: Session) -> PublishResult:
     ingestion = session.get(CollectionCheckpoint, INGESTION_STREAM)
     if ingestion is None or ingestion.last_block is None:
         return PublishResult(0, 0, ())
-    inputs = _inputs(session, ingestion.last_block)
+    lifecycles = _lifecycles(session)
+    head = _latest_pools(session, ingestion.last_block)
+    span = _span(session, ingestion.last_block)
     streams: list[str] = []
     overviews = 0
     for window in WINDOW_SECONDS:
-        row = overview_row(inputs, window)
+        row = _overview(lifecycles, span, window, session, ingestion.last_block)
         if row is None:
             continue
         ensure_upcoming_partitions(
@@ -56,49 +59,120 @@ def publish(session: Session) -> PublishResult:
     if overviews:
         _mark(session, OVERVIEW_STREAM, ingestion)
         streams.append(OVERVIEW_STREAM)
-    snapshots = subnet_rows(inputs, ingestion.last_block)
+    snapshots = subnet_rows(MarketInputs(tuple(lifecycles), head), ingestion.last_block)
     if snapshots:
         store_subnet_rows(session, snapshots)
         _mark(session, ANALYSIS_STREAM, ingestion)
         streams.append(ANALYSIS_STREAM)
     session.flush()
     _guard(session, ingestion)
+    session.expunge_all()
     return PublishResult(overviews, len(snapshots), tuple(streams))
 
 
-def _inputs(session: Session, as_of_block: int) -> MarketInputs:
-    lifecycles = []
-    for row in session.scalars(select(SubnetLifecycle)):
-        lifecycles.append(
-            LifecycleView(
-                row.id,
-                row.netuid,
-                row.market_kind,
-                row.registered_at_block,
-                row.first_seen_block,
-                row.ended_block,
-            )
+def _overview(lifecycles: list[LifecycleView], span: tuple[PoolPoint, PoolPoint, PoolPoint] | None, window: str, session: Session, head: int):
+    if span is None:
+        return None
+    earliest, latest, _oldest = span
+    bucket = closed_bucket(earliest.block_time, latest.block_time, window)
+    if bucket is None:
+        return None
+    end = bucket + timedelta(seconds=WINDOW_SECONDS[window])
+    inside = _one(
+        session,
+        select(
+            SubnetPoolSnapshot.block_number,
+            SubnetPoolSnapshot.lifecycle_id,
+            SubnetPoolSnapshot.tao_reserve_rao,
+            SubnetPoolSnapshot.alpha_reserve_rao,
+            SubnetPoolSnapshot.spot_price_rao,
+            Block.block_time,
         )
-    times = {
-        row.block_number: row.block_time
-        for row in session.scalars(select(Block).where(Block.block_number <= as_of_block))
-    }
-    pools = []
-    stored = session.scalars(
-        select(SubnetPoolSnapshot).where(SubnetPoolSnapshot.block_number <= as_of_block)
+        .join(Block, Block.block_number == SubnetPoolSnapshot.block_number)
+        .where(
+            SubnetPoolSnapshot.block_number <= head,
+            Block.block_time >= bucket,
+            Block.block_time < end,
+        )
+        .order_by(SubnetPoolSnapshot.block_number.desc())
+        .limit(1),
     )
-    for pool in stored:
-        pools.append(
-            PoolPoint(
-                pool.block_number,
-                times[pool.block_number],
-                pool.lifecycle_id,
-                _rao(pool.tao_reserve_rao),
-                _rao(pool.alpha_reserve_rao),
-                _rao(pool.spot_price_rao),
-            )
+    if inside is None:
+        return None
+    as_of = int(inside.block_number)
+    pools = (earliest, latest, span[2], _point(inside), *_latest_pools(session, as_of))
+    return overview_row(MarketInputs(tuple(lifecycles), pools), window)
+
+
+def _lifecycles(session: Session) -> list[LifecycleView]:
+    rows = session.execute(
+        select(
+            SubnetLifecycle.id,
+            SubnetLifecycle.netuid,
+            SubnetLifecycle.market_kind,
+            SubnetLifecycle.registered_at_block,
+            SubnetLifecycle.first_seen_block,
+            SubnetLifecycle.ended_block,
         )
-    return MarketInputs(tuple(lifecycles), tuple(pools))
+    )
+    return [
+        LifecycleView(int(row.id), int(row.netuid), row.market_kind, int(row.registered_at_block), int(row.first_seen_block), None if row.ended_block is None else int(row.ended_block))
+        for row in rows
+    ]
+
+
+def _span(session: Session, as_of_block: int) -> tuple[PoolPoint, PoolPoint, PoolPoint] | None:
+    base = (
+        select(
+            SubnetPoolSnapshot.block_number,
+            SubnetPoolSnapshot.lifecycle_id,
+            SubnetPoolSnapshot.tao_reserve_rao,
+            SubnetPoolSnapshot.alpha_reserve_rao,
+            SubnetPoolSnapshot.spot_price_rao,
+            Block.block_time,
+        )
+        .join(Block, Block.block_number == SubnetPoolSnapshot.block_number)
+        .where(SubnetPoolSnapshot.block_number <= as_of_block)
+    )
+    earliest = _one(session, base.order_by(Block.block_time, SubnetPoolSnapshot.block_number, SubnetPoolSnapshot.lifecycle_id).limit(1))
+    if earliest is None:
+        return None
+    latest = _one(session, base.order_by(Block.block_time.desc(), SubnetPoolSnapshot.block_number.desc(), SubnetPoolSnapshot.lifecycle_id.desc()).limit(1))
+    oldest = _one(session, base.order_by(SubnetPoolSnapshot.block_number, SubnetPoolSnapshot.lifecycle_id).limit(1))
+    return _point(earliest), _point(latest), _point(oldest)
+
+
+def _latest_pools(session: Session, as_of_block: int) -> tuple[PoolPoint, ...]:
+    ranked = (
+        select(
+            SubnetPoolSnapshot.block_number,
+            SubnetPoolSnapshot.lifecycle_id,
+            SubnetPoolSnapshot.tao_reserve_rao,
+            SubnetPoolSnapshot.alpha_reserve_rao,
+            SubnetPoolSnapshot.spot_price_rao,
+            Block.block_time,
+        )
+        .join(Block, Block.block_number == SubnetPoolSnapshot.block_number)
+        .where(SubnetPoolSnapshot.block_number <= as_of_block)
+        .distinct(SubnetPoolSnapshot.lifecycle_id)
+        .order_by(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.block_number.desc())
+    )
+    return tuple(_point(row) for row in session.execute(ranked))
+
+
+def _one(session: Session, statement):
+    return session.execute(statement).first()
+
+
+def _point(row) -> PoolPoint:
+    return PoolPoint(
+        int(row.block_number),
+        row.block_time,
+        int(row.lifecycle_id),
+        _rao(row.tao_reserve_rao),
+        _rao(row.alpha_reserve_rao),
+        _rao(row.spot_price_rao),
+    )
 
 
 def _mark(session: Session, stream: str, ingestion: CollectionCheckpoint) -> None:

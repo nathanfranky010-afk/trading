@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — analytics memory — 2026-11-28
+
+Status: `publish()` and the analytics pass no longer load every stored block and pool. `execution_enabled` stays false. No migration was added.
+
+- Market publish reads min/max pool times, one pool in each closed bucket, and the latest pool per lifecycle. Candles and flows aggregate one snapshot range per lifecycle. Events are streamed and dropped. The session is cleared between publish and each stream.
+- A 30-day window of 128 lifecycles stays a few hundred megabytes in Python, not the full chain. An index was not required for that bound.
+
 ## Goal A — analytics spec 497 — 2026-11-28
 
 Status: the analytics worker binds stored COMPATIBLE decoders, including ones stored after the process starts. `execution_enabled` stays false. An unverified spec is not accepted.

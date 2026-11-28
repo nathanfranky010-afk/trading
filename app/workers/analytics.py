@@ -53,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
             with role_lock(engine, LOCK):
                 with Session(engine) as session:
                     publish(session)
+                    session.expunge_all()
                     for result in run_pipeline(session, settings):
                         log.info(
                             "%s %s last_block=%s rows=%s %s",
@@ -63,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
                             result.detail or "",
                             extra={"stream": result.stream, "status": result.status, "height": result.last_block, "rows": result.rows},
                         )
+                    session.flush()
+                    session.expunge_all()
                     session.commit()
                     try:
                         safe_deliver(engine, settings)

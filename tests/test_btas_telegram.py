@@ -254,6 +254,12 @@ def test_analytics_continues_when_delivery_raises(monkeypatch, caplog) -> None:
         def commit(self) -> None:
             return None
 
+        def flush(self) -> None:
+            return None
+
+        def expunge_all(self) -> None:
+            return None
+
     monkeypatch.setattr(analytics, "load_config", lambda *args, **kwargs: _settings(enabled=True))
     monkeypatch.setattr(analytics, "configure_logging", lambda *args, **kwargs: None)
     monkeypatch.setattr(analytics, "create_engine", lambda *args, **kwargs: SimpleNamespace(dispose=lambda: None))
