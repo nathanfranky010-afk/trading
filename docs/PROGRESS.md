@@ -7,6 +7,13 @@ Status: Phase 12 exports published scores at one cutoff. `execution_enabled` sta
 - `python -m app.workers.handoff --as-of-block N` writes CSV, Parquet, and `manifest.json` for scores and components with `as_of_block <= N`. `make handoff AS_OF=N` does the same. Files go to `exports/btas`, which is gitignored.
 - A score of 25 at block 10 is unchanged after a score of 99 is stored at block 11. The cutoff-10 checksum matches a second export.
 
+## Goal A — BTAS indicators — 2026-11-28
+
+Status: EMA, RSI, MACD, Bollinger, and ATR are approved as `btas-indicators-v1`. `execution_enabled` stays false. No chain call was added.
+
+- The formulas live in `app/analytics/indicators`. They read stored 5-minute spot candles. A missing bucket or a NULL close resets the warm-up. RSI is NULL when both Wilder averages are zero.
+- The analytics pass writes `btis.technical_indicators` after candles. Migration `0344_indicator_version` adds `method_version` and `as_of_block`. `GET /v1/indicators` already reads that table.
+
 ## Goal A — faster live catch-up — 2026-11-27
 
 Status: `live_blocks` catch-up reads several finalized heights at once and commits them in order. `execution_enabled` stays false. The collector was not restarted, so this is not a measured archive timing.
