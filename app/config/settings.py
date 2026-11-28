@@ -324,6 +324,20 @@ class RegimeSettings(BaseModel):
         return _buckets(self.lookback, "btas.regime.lookback")
 
 
+class TelegramSettings(BaseModel):
+    """Outbound Telegram alerts. The bot token and chat id stay in the environment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+
+
+class AlertSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    telegram: TelegramSettings = Field(default_factory=TelegramSettings)
+
+
 class IndicatorSettings(BaseModel):
     """Approved EMA, RSI, MACD, Bollinger, and ATR parameters. The interval is 5-minute spot bars."""
 
@@ -395,7 +409,8 @@ class BtasSettings(BaseModel):
     correlation: CorrelationSettings | None = None
     regime: RegimeSettings | None = None
     indicators: IndicatorSettings | None = None
-    alert_cooldown_seconds: int | None = None
+    alert_cooldown_seconds: int | None = 3600
+    alerts: AlertSettings = Field(default_factory=AlertSettings)
     schedule_seconds: int | None = None
 
     @field_validator("windows")

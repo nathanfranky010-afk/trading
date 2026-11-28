@@ -7,6 +7,14 @@ Status: Phase 12 exports published scores at one cutoff. `execution_enabled` sta
 - `python -m app.workers.handoff --as-of-block N` writes CSV, Parquet, and `manifest.json` for scores and components with `as_of_block <= N`. `make handoff AS_OF=N` does the same. Files go to `exports/btas`, which is gitignored.
 - A score of 25 at block 10 is unchanged after a score of 99 is stored at block 11. The cutoff-10 checksum matches a second export.
 
+## Goal A — Telegram alert delivery — 2026-11-28
+
+Status: open `analysis_alerts` can be sent with Telegram `sendMessage`. `execution_enabled` stays false. Delivery stays off until `btas.alerts.telegram.enabled` is true.
+
+- The bot token and chat id are `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID`. They are blank in `.env.example` and are not logged.
+- The same `alert_key` is not sent again inside `btas.alert_cooldown_seconds` (3600). Revision `0345_telegram_delivery` records the send so a restart does not repeat it. The parent revision is `0344_indicator_version`.
+- A failed send retries on a later analytics pass, at most 3 times. The failure does not roll back analytics and the live collector does not call Telegram. `make telegram-test` sends one test message. Steps are in `docs/btas/TELEGRAM.md`.
+
 ## Goal A — BTAS indicators — 2026-11-28
 
 Status: EMA, RSI, MACD, Bollinger, and ATR are approved as `btas-indicators-v1`. `execution_enabled` stays false. No chain call was added.

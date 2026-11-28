@@ -236,7 +236,7 @@ Status: **accepted** when Phase 10 was requested.
 
 `app/api/app.py` adds the research GET routes on the existing error document. `consistent=true` with no `analytics_%` checkpoint returns 503 `not_ready`. A dataset with no checkpoint returns 409 `coverage_gap`. A covered dataset with no rows returns an empty list. An unknown sort returns 400 `invalid_argument`. A missing lifecycle returns 404 `not_found`. Rao values are JSON strings. Rankings omit excluded scores. The detail route still returns the exclusion.
 
-`app/analytics/alerts.py` writes `analysis_alerts` only. A second row inside an explicit cooldown is not inserted. The configured cooldown is still unset, so the default call does not invent a duration: it refuses a second copy only while the latest row for that key is open. No webhook, email, or other delivery was added. No chain call was added.
+`app/analytics/alerts.py` writes `analysis_alerts` only. A second row inside an explicit cooldown is not inserted. When the caller omits the cooldown, the default call does not invent a duration: it refuses a second copy only while the latest row for that key is open. Telegram delivery was added later, stays off by default, and does not run inside `record_alert`. No chain call was added.
 
 ### Tests
 
@@ -326,3 +326,9 @@ Status: **accepted**. The export is read-only. `execution_enabled` stays false.
 | CSV and Parquet plus manifest and coverage | Yes |
 | A score of 25 at block 10 stays 25 after a score of 99 at block 11 | Yes |
 | Read-only | Yes |
+
+## Telegram delivery
+
+Status: **accepted**. `execution_enabled` stays false. `btas.alerts.telegram.enabled` stays false in `config/base.yaml`.
+
+`app/analytics/telegram.py` reads open `analysis_alerts` after an analytics commit and calls Telegram `sendMessage` when delivery is enabled. The token and chat id are `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID`. `btas.alert_cooldown_seconds` is 3600. `btis.alert_deliveries` (revision `0345_telegram_delivery`, parent `0344_indicator_version`) records `sent` so a restart does not send the same row again. A failed send retries on a later pass, at most 3 times, and does not fail the analytics pass or the live collector. `make telegram-test` sends one test message. Setup is in `docs/btas/TELEGRAM.md`.
