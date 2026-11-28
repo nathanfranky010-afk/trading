@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.blockchain.runtimes import PROFILES, SPEC_NAME, bind_compatible, runtime_profile
+from app.blockchain.runtimes import EXTRA, PROFILES, SPEC_NAME, bind_compatible, runtime_profile
 from app.config.loader import project_root
 from app.core.errors import ChainUnavailable
 from app.database.models import RuntimeDecoder
@@ -114,19 +115,34 @@ def conclude(digests: dict, spec_name: str, probes: dict | None) -> str:
     return "COMPATIBLE"
 
 
+def bind_stored_decoders(engine) -> int:
+    """Bind stored COMPATIBLE decoders for this process. Live and analytics both start here."""
+    from sqlalchemy.orm import Session as OrmSession
+
+    with OrmSession(engine) as session:
+        return load_compatible(session)
+
+
 def load_compatible(session: Session) -> int:
-    """Bind stored specs that pass the shared fingerprint rule. Seeded profiles are left as they are."""
+    """Bind stored specs that pass the shared fingerprint rule. Seeded profiles are left as they are.
+
+    A later call binds only specs that are not already in this process. Nothing is accepted
+    unless the stored row is COMPATIBLE and the fingerprint still matches.
+    """
     from sqlalchemy import select
 
     from app.blockchain.acceptance import decoder_accepted
 
+    log = logging.getLogger("btis.runtime")
     bound = 0
     rows = session.scalars(select(RuntimeDecoder).where(RuntimeDecoder.status == "COMPATIBLE")).all()
     for row in rows:
-        if row.spec_version in PROFILES or not decoder_accepted(session, row.spec_version):
+        spec = row.spec_version
+        if spec in PROFILES or spec in EXTRA or not decoder_accepted(session, spec):
             continue
-        bind_compatible(row.spec_version)
+        bind_compatible(spec)
         bound += 1
+        log.info("bound stored decoder for spec %s", spec, extra={"spec_version": spec})
     return bound
 
 

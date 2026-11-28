@@ -31,7 +31,7 @@ from app.database.partitions import ensure_upcoming_partitions
 from app.processing.anomalies import percent_change, record_return
 from app.processing.apply import apply_candles, apply_stake_event
 from app.processing.candles import bucket_start
-from app.processing.flows import FORMULA_VERSIONS as FLOW_VERSIONS
+from app.processing.flows import flow_formula
 from app.processing.flows import FlowInput, build_flows, store_flows
 from app.processing.trades import FEE_RATE, ClassifiedTrade, execution_price_rao
 from app.processing.wallets import (
@@ -171,6 +171,7 @@ def _run(
     start = segment.first if previous is None or previous < segment.first else previous + 1
     if start > limit:
         return ModuleResult(stream, UP_TO_DATE, previous, 0)
+    _bind_unseen_specs(session, start, limit)
     allowed = accepted_spec_versions(session)
     blocked = session.scalars(
         select(Block)
@@ -203,6 +204,16 @@ def _run(
         return ModuleResult(stream, UNSUPPORTED, end, outcome.rows, unsupported)
     _health(session, stream, PROCESSED, end, None, moment)
     return ModuleResult(stream, PROCESSED, end, outcome.rows)
+
+
+def _bind_unseen_specs(session: Session, start: int, end: int) -> None:
+    """Bind a stored COMPATIBLE decoder when this window contains a spec this process has not loaded."""
+    from app.blockchain.adaptation import load_compatible
+    from app.blockchain.runtimes import EXTRA, PROFILES
+
+    specs = session.scalars(select(Block.spec_version).where(Block.block_number.between(start, end)))
+    if any(spec is not None and spec not in PROFILES and spec not in EXTRA for spec in specs):
+        load_compatible(session)
 
 
 def _trades(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
@@ -312,7 +323,7 @@ def _flows(session: Session, settings: Settings, start: int, end: int, previous:
                     )
                 )
             closed += 1
-            version = FLOW_VERSIONS[inside[-1].spec]
+            version = flow_formula(inside[-1].spec)
             fresh = [
                 replace(row, formula_version=version)
                 for row in build_flows(inputs, universe=universe, when=bucket, interval=interval)

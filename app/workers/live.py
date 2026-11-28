@@ -38,12 +38,9 @@ def main(argv: list[str] | None = None) -> int:
 
     preflight(settings, service=is_service(), urls=(settings.database_url,))
     engine = create_engine(settings.database_url, poolclass=NullPool)
-    from sqlalchemy.orm import Session
+    from app.blockchain.adaptation import bind_stored_decoders
 
-    from app.blockchain.adaptation import load_compatible
-
-    with Session(engine) as session:
-        load_compatible(session)
+    bind_stored_decoders(engine)
     try:
         with role_lock(engine, LOCK):
             run_until_signal(serve_with_retry(lambda: serve(settings), progress=lambda: live_checkpoint(engine)))

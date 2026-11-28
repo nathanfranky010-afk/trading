@@ -42,12 +42,13 @@ def main(argv: list[str] | None = None) -> int:
     preflight(settings, service=is_service(), urls=(settings.database_url,))
     _install_stop_handlers()
     engine = create_engine(settings.database_url)
-    from app.blockchain.adaptation import load_compatible
+    from app.blockchain.adaptation import bind_stored_decoders
 
-    with Session(engine) as session:
-        load_compatible(session)
+    bind_stored_decoders(engine)
 
     def once() -> None:
+        if args.follow:
+            bind_stored_decoders(engine)
         try:
             with role_lock(engine, LOCK):
                 with Session(engine) as session:

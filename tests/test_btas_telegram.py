@@ -262,7 +262,7 @@ def test_analytics_continues_when_delivery_raises(monkeypatch, caplog) -> None:
     monkeypatch.setattr("app.workers.service.is_service", lambda: False)
     monkeypatch.setattr("app.analytics.publish.publish", lambda session: None)
     monkeypatch.setattr("app.analytics.pipeline.run_pipeline", lambda *args, **kwargs: [])
-    monkeypatch.setattr("app.blockchain.adaptation.load_compatible", lambda session: None)
+    monkeypatch.setattr("app.blockchain.adaptation.bind_stored_decoders", lambda engine: 0)
     monkeypatch.setattr("app.database.locks.role_lock", _lock)
     monkeypatch.setattr(analytics, "safe_deliver", lambda engine, settings: (_ for _ in ()).throw(RuntimeError(TOKEN)))
     with caplog.at_level(logging.WARNING, logger="btis.workers"):
