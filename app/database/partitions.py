@@ -1,7 +1,9 @@
-"""Create the next block-range and month partitions, then grant the data roles.
+"""Create missing block-range and month partitions, then grant the data roles.
 
 PostgreSQL requires every unique key on a partitioned table to include the
 partition key, so callers add partitions before inserting a new range.
+Existence is checked first. When every needed partition is already there, no
+DDL or GRANT runs. CREATE on schema btis stays with btis_migrate.
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 
 from sqlalchemy import Connection
+from sqlalchemy.exc import ProgrammingError
 
 BLOCK_WIDTH = 1_000_000
 FORWARD_STEPS = 3
@@ -32,6 +35,10 @@ MONTH_TABLES = (
     "technical_indicators",
     "trading_features",
 )
+
+
+class PartitionPrivilegeError(Exception):
+    """The connected role cannot create a partition that is not already there."""
 
 
 def block_partition_bounds(block_number: int) -> tuple[int, int]:
@@ -79,10 +86,68 @@ def ensure_block_span(connection: Connection, first_block: int, end_exclusive: i
 
 def _block_partition_exists(connection: Connection, start: int) -> bool:
     names = [f"btis.{table}_b{start:010d}" for table in BLOCK_TABLES]
+    return _relations_exist(connection, names)
+
+
+def _month_partition_exists(connection: Connection, month_start: date) -> bool:
+    names = [
+        f"btis.{table}_{month_start.year:04d}{month_start.month:02d}" for table in MONTH_TABLES
+    ]
+    return _relations_exist(connection, names)
+
+
+def _relations_exist(connection: Connection, names: list[str]) -> bool:
     found = connection.exec_driver_sql(
         "SELECT count(to_regclass(name)) FROM unnest(%s::text[]) AS name", (names,)
     ).scalar()
     return found == len(names)
+
+
+def _can_create_in_schema(connection: Connection) -> bool:
+    return bool(
+        connection.exec_driver_sql(
+            "SELECT has_schema_privilege(current_user, 'btis', 'CREATE')"
+        ).scalar()
+    )
+
+
+def _is_privilege_error(exc: ProgrammingError) -> bool:
+    orig = getattr(exc, "orig", None)
+    name = type(orig).__name__ if orig is not None else ""
+    text = str(exc).lower()
+    return name == "InsufficientPrivilege" or "permission denied" in text or "must be owner" in text
+
+
+def _privilege_message(block_starts: list[int], month_starts: list[date]) -> str:
+    ranges = ", ".join(str(start) for start in block_starts) if block_starts else "none"
+    months = ", ".join(item.isoformat() for item in month_starts) if month_starts else "none"
+    anchor_block = block_starts[0] if block_starts else 0
+    if month_starts:
+        time_expr = (
+            f"datetime.fromisoformat('{month_starts[0].isoformat()}').replace(tzinfo=timezone.utc)"
+        )
+    else:
+        time_expr = "datetime.now(timezone.utc)"
+    command = (
+        "BTIS_DATABASE_URL=<postgresql url for btis_migrate> "
+        ".venv/bin/python -c \""
+        "from datetime import datetime, timezone; "
+        "from sqlalchemy import create_engine; "
+        "import os; "
+        "from app.database.partitions import ensure_upcoming_partitions; "
+        "engine = create_engine(os.environ['BTIS_DATABASE_URL']); "
+        "connection = engine.connect(); "
+        "transaction = connection.begin(); "
+        f"ensure_upcoming_partitions(connection, anchor_block={anchor_block}, anchor_time={time_expr}); "
+        "transaction.commit(); "
+        "connection.close()\""
+    )
+    return (
+        "A partition is missing and the current role cannot CREATE on schema btis. "
+        f"Missing block-range starts: {ranges}. Missing month starts: {months}. "
+        "Create them with the migrate role. Do not grant DDL to btis_writer. "
+        + command
+    )
 
 
 def _lock_ddl(connection: Connection) -> None:
@@ -97,14 +162,32 @@ def ensure_upcoming_partitions(
     anchor_block: int,
     anchor_time: datetime,
 ) -> None:
-    """Create the anchor range plus the next two, and the anchor month plus the next two."""
-    _lock_ddl(connection)
-    for start in upcoming_block_starts(anchor_block):
-        _create_block_partition(connection, start)
+    """Create the anchor range plus the next two, and the anchor month plus the next two.
+
+    When every one of those partitions exists, this returns without DDL or GRANT.
+    A missing partition is created only when the current role can CREATE on schema
+    btis. Otherwise the call fails and names the migrate role.
+    """
     moment = anchor_time if anchor_time.tzinfo else anchor_time.replace(tzinfo=timezone.utc)
-    for month_start in upcoming_month_starts(moment.date()):
-        _create_month_partition(connection, month_start)
-    grant_data_roles(connection)
+    block_starts = upcoming_block_starts(anchor_block)
+    month_starts = upcoming_month_starts(moment.date())
+    missing_blocks = [start for start in block_starts if not _block_partition_exists(connection, start)]
+    missing_months = [month for month in month_starts if not _month_partition_exists(connection, month)]
+    if not missing_blocks and not missing_months:
+        return
+    if not _can_create_in_schema(connection):
+        raise PartitionPrivilegeError(_privilege_message(missing_blocks, missing_months))
+    try:
+        _lock_ddl(connection)
+        for start in missing_blocks:
+            _create_block_partition(connection, start)
+        for month_start in missing_months:
+            _create_month_partition(connection, month_start)
+        grant_data_roles(connection)
+    except ProgrammingError as exc:
+        if not _is_privilege_error(exc):
+            raise
+        raise PartitionPrivilegeError(_privilege_message(missing_blocks, missing_months)) from exc
 
 
 def grant_data_roles(connection: Connection) -> None:
