@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Callable, Iterator
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, inspect as sa_inspect, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.analytics import derived
@@ -112,6 +112,7 @@ def run_pipeline(session: Session, settings: Settings, *, now: datetime | None =
     if ingestion is None or ingestion.last_block is None:
         return []
     target = ingestion.last_block
+    # Pin the height. A later read can see the collector move live_blocks; that is not an analytics write.
     marker = (ingestion.last_block, ingestion.last_hash)
     from app.collectors.segments import segment_at
 
@@ -147,9 +148,8 @@ def run_pipeline(session: Session, settings: Settings, *, now: datetime | None =
             _health(session, stream, status, None, detail, moment)
             results[stream] = ModuleResult(stream, status, None, 0, detail)
             continue
-        results[stream] = _run(session, settings, stream, segment, limit, step, moment)
-    current = session.get(CollectionCheckpoint, INGESTION)
-    if current is None or (current.last_block, current.last_hash) != marker:
+        results[stream] = _run(session, settings, stream, segment, limit, step, moment, marker)
+    if _wrote_ingestion(session, marker):
         raise RuntimeError("analytics pipeline changed the ingestion checkpoint")
     return list(results.values())
 
@@ -178,6 +178,7 @@ def _run(
     limit: int,
     step: Step,
     moment: datetime,
+    marker: tuple[int | None, str | None] | None = None,
 ) -> ModuleResult:
     previous = _last(session, stream)
     limit = min(limit, segment.last)
@@ -201,7 +202,7 @@ def _run(
     unsupported = None if blocked is None else f"block {blocked.block_number} spec {blocked.spec_version} is not in {list(allowed)}"
     if end < start:
         _health(session, stream, UNSUPPORTED, previous, unsupported, moment)
-        return _done(session, ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported))
+        return _done(session, ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported), marker)
     try:
         with session.begin_nested():
             outcome = step(session, settings, start, end, previous, moment)
@@ -210,15 +211,15 @@ def _run(
     except Exception as exc:
         detail = f"{type(exc).__name__}: {exc}"[:500]
         _health(session, stream, FAILED, previous, detail, moment)
-        return _done(session, ModuleResult(stream, FAILED, previous, 0, detail))
+        return _done(session, ModuleResult(stream, FAILED, previous, 0, detail), marker)
     if outcome.status != PROCESSED:
         _health(session, stream, outcome.status, previous, outcome.detail, moment)
-        return _done(session, ModuleResult(stream, outcome.status, previous, outcome.rows, outcome.detail))
+        return _done(session, ModuleResult(stream, outcome.status, previous, outcome.rows, outcome.detail), marker)
     if unsupported is not None:
         _health(session, stream, UNSUPPORTED, end, unsupported, moment)
-        return _done(session, ModuleResult(stream, UNSUPPORTED, end, outcome.rows, unsupported))
+        return _done(session, ModuleResult(stream, UNSUPPORTED, end, outcome.rows, unsupported), marker)
     _health(session, stream, PROCESSED, end, None, moment)
-    return _done(session, ModuleResult(stream, PROCESSED, end, outcome.rows))
+    return _done(session, ModuleResult(stream, PROCESSED, end, outcome.rows), marker)
 
 
 def _bind_unseen_specs(session: Session, start: int, end: int) -> None:
@@ -745,7 +746,30 @@ def _block_time(session: Session, cache: dict[int, datetime], block_number: int)
     return cache[block_number]
 
 
-def _done(session: Session, result: ModuleResult) -> ModuleResult:
+def _wrote_ingestion(session: Session, marker: tuple[int | None, str | None]) -> bool:
+    """True when this session wrote live_blocks. Another transaction's commit does not count."""
+    identity = getattr(session, "identity_map", None)
+    if identity is None:
+        return False
+    for obj in list(identity.values()):
+        if not isinstance(obj, CollectionCheckpoint) or obj.stream != INGESTION:
+            continue
+        state = sa_inspect(obj)
+        if state.expired:
+            continue
+        if session.is_modified(obj, include_collections=False):
+            return True
+        if (obj.last_block, obj.last_hash) != marker:
+            return True
+    for obj in list(session.new) + list(session.deleted):
+        if isinstance(obj, CollectionCheckpoint) and obj.stream == INGESTION:
+            return True
+    return False
+
+
+def _done(session: Session, result: ModuleResult, marker: tuple[int | None, str | None] | None = None) -> ModuleResult:
+    if marker is not None and _wrote_ingestion(session, marker):
+        raise RuntimeError("analytics pipeline changed the ingestion checkpoint")
     session.flush()
     session.expunge_all()
     return result
