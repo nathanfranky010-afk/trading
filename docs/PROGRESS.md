@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — analytics partitions under btis_writer — 2026-11-28
+
+Status: `ensure_upcoming_partitions` checks `to_regclass` before DDL. `execution_enabled` stays false. `btis_writer` was not given CREATE.
+
+- The analytics pass calls that helper for the anchor block range and month plus the next two. When those relations exist, it does not `CREATE` or `GRANT`. A missing partition and a role without CREATE on schema `btis` raises `PartitionPrivilegeError` and names `btis_migrate`.
+- Revision `0001_initial_schema` already builds block ranges through 12,000,000 and months 2026-11, 2026-12, and 2027-01. A fresh database at head is not missing the ~9.6M range or the current and next months.
+
 ## Goal A — BTAS handoff — 2026-11-28
 
 Status: Phase 12 exports published scores at one cutoff. `execution_enabled` stays false. The database is read-only.
