@@ -244,3 +244,31 @@ class AnalysisAlert(Base):
     as_of_block: Mapped[int] = mapped_column(BigInteger)
     evidence: Mapped[dict | None] = mapped_column(JSONB)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AlertDelivery(Base):
+    """One outbound attempt for an alert. A sent row is not sent again."""
+
+    __tablename__ = "alert_deliveries"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'sent', 'failed')",
+            name="alert_delivery_status",
+        ),
+        CheckConstraint("attempt_count >= 0", name="alert_delivery_attempts"),
+        ForeignKeyConstraint(
+            ["alert_key", "opened_at"],
+            ["analysis_alerts.alert_key", "analysis_alerts.opened_at"],
+            ondelete="RESTRICT",
+            name="fk_alert_deliveries_alert",
+        ),
+    )
+
+    alert_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    destination: Mapped[str] = mapped_column(Text, primary_key=True)
+    status: Mapped[str] = mapped_column(Text)
+    attempt_count: Mapped[int] = mapped_column(Integer)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

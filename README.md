@@ -35,6 +35,7 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 | Live collector | `python -m app.workers.live` | `BTIS_DATABASE_URL`. Catch-up uses `BTIS_LIVE_CONCURRENCY` (default 4) |
 | Backfill | `python -m app.workers.backfill` | `BTIS_DATABASE_URL` |
 | Analytics | `python -m app.workers.analytics` | `BTIS_DATABASE_URL` |
+| Telegram test | `make telegram-test` | No database. Needs `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID` |
 | Strategies | `python -m app.workers.strategies` | `BTIS_DATABASE_URL` |
 | Backtests | `python -m app.workers.backtest` | `BTIS_DATABASE_URL` |
 | Paper ledger | `python -m app.workers.paper` | research URL, and the name must end in `_test` |
@@ -43,6 +44,27 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 | Warehouse JSON | `python -m uvicorn app.api.main:app --host 127.0.0.1 --port 8080` | `BTIS_DATABASE_URL_READER` |
 
 The worker commands above check configuration and return. `--collect` on the live worker opens the chain. `--run` on analytics, strategies, backtests, and paper opens the database. Details are in `docs/OPERATIONS.md`.
+
+## Telegram alerts
+
+Delivery of open `analysis_alerts` is off until `btas.alerts.telegram.enabled` is `true`. The token and chat id stay in the environment, blank in `.env.example`:
+
+```text
+BTIS_TELEGRAM_BOT_TOKEN=
+BTIS_TELEGRAM_CHAT_ID=
+```
+
+The same `alert_key` is not sent again inside `btas.alert_cooldown_seconds` (3600). A sent row in `btis.alert_deliveries` is not sent again after a restart. A failed send does not roll back analytics, and the live collector does not call Telegram. Each alert is plain text: type, subnet, value, block, and UTC time.
+
+1. In Telegram, open `@BotFather` and send `/newbot`.
+2. Choose a display name and a username that ends in `bot`.
+3. Put the token BotFather returns in `BTIS_TELEGRAM_BOT_TOKEN`. Do not commit it.
+4. Open the bot and send `/start`. For a group, add the bot and send a message there.
+5. Request `https://api.telegram.org/bot<token>/getUpdates` once and copy `message.chat.id` into `BTIS_TELEGRAM_CHAT_ID`.
+6. Run `make telegram-test`. The bot should show one test line. It does not print the token.
+7. Set `btas.alerts.telegram.enabled` to `true` and restart the analytics worker.
+
+The same steps are in `docs/OPERATIONS.md` and `docs/btas/TELEGRAM.md`.
 
 ## Market desk
 

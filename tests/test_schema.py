@@ -59,6 +59,7 @@ EXPECTED_TABLES = {
     "opportunity_scores",
     "score_components",
     "analysis_alerts",
+    "alert_deliveries",
 }
 
 

@@ -17,6 +17,7 @@ Phase 01 has no new test module. The measurements in `BTIS_READINESS.md` are SQL
 - Score weights that are not the approved set fail validation.
 - The same inputs produce the same rank order.
 - A repeated alert inside the cooldown does not insert a second open row.
+- Telegram delivery is off unless `btas.alerts.telegram.enabled` is true. Tests mock HTTP. A sent `alert_key` is not sent again inside `alert_cooldown_seconds` (default 3600), including a second call that stands in for a restart. A temporary failure backs off and stops after 3 attempts. The bot token is absent from the failure log. `make telegram-test` is covered without a network call. A delivery exception does not fail the analytics pass, and the live collector does not import the sender.
 - Restart continues from the analysis checkpoint and does not move `live_blocks`.
 - An analytics pass does not stop the live collector. That test is meaningful only once both processes run.
 

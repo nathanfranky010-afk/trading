@@ -11,6 +11,18 @@ python -m app.workers.backfill
 
 `--run` on the analytics and strategy commands opens `BTIS_DATABASE_URL` and commits one pass. `--follow` repeats that pass after `btas.schedule_seconds`, which is 300 seconds, the same gap as `btis-analytics.timer`. The timer unit is not installed. A stop between passes leaves the last committed checkpoint in place.
 
+## Telegram alerts
+
+After the analytics commit, open `analysis_alerts` can be sent with Telegram `sendMessage` when `btas.alerts.telegram.enabled` is true. That flag is false in `config/base.yaml`. The message is plain text with the alert type, subnet, value, block, and UTC time. A missing subnet or value is left blank. `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID` are read from the environment and are not logged. The same `alert_key` waits `btas.alert_cooldown_seconds` (3600) and a stored `sent` row is not sent again after a restart. A failed send retries on a later pass, at most 3 times, and does not roll back the pass. The live collector does not call Telegram.
+
+1. In Telegram, open `@BotFather` and send `/newbot`.
+2. Choose a display name and a username that ends in `bot`.
+3. Put the token BotFather returns in `BTIS_TELEGRAM_BOT_TOKEN`. Do not commit it.
+4. Open the bot and send `/start`. For a group, add the bot and send a message there.
+5. Request `https://api.telegram.org/bot<token>/getUpdates` once and copy `message.chat.id` into `BTIS_TELEGRAM_CHAT_ID`.
+6. Run `make telegram-test`. One test message is sent. The command does not open the database and does not print the token.
+7. Set `btas.alerts.telegram.enabled` to `true` and restart the analytics worker.
+
 - `python -m app.workers.analytics --run` reads `live_blocks` and stored chain rows. It writes `analytics_market_overviews` only when a closed window fits in the stored span, and `analytics_subnet_analysis` only when a subnet snapshot is stored. It then runs `app/analytics/pipeline.py` in this order: trades, then candles, flows, and whales, then anomalies. `live_blocks` is not moved.
 - `python -m app.workers.strategies --run` evaluates the research rules against stored pools. It writes signals and the `btss_registry` checkpoint only when at least one signal is stored. Every stored signal has `execution_enabled` false and `validation_status` UNVALIDATED. A missing history or feature becomes `BLOCKED` or `NO_SIGNAL`. No signal is written when `live_blocks` is absent.
 
