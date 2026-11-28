@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.models import OpportunityScore, ScoreComponent
+from app.database.models import Block, OpportunityScore, ScoreComponent
 
 STATEMENT = "Research priorities. Not trading instructions. Not a profitability claim."
 SCORE_COLUMNS = (
@@ -36,8 +36,18 @@ COMPONENT_COLUMNS = (
 )
 
 
-def export_scores(session: Session, directory: Path, as_of_block: int) -> dict[str, object]:
-    """Write CSV, Parquet, and a manifest for scores at or before `as_of_block`."""
+def export_scores(
+    session: Session,
+    directory: Path,
+    as_of_block: int,
+    *,
+    config_version: str = "btas-handoff-v1",
+) -> dict[str, object]:
+    """Write CSV, Parquet, and a manifest for scores at or before `as_of_block`.
+
+    The database is only read. A score stored at a later block is not included and
+    does not change a file that was already written for an earlier cutoff.
+    """
     directory.mkdir(parents=True, exist_ok=True)
     scores = [
         _score_row(row)
@@ -46,6 +56,7 @@ def export_scores(session: Session, directory: Path, as_of_block: int) -> dict[s
             .where(OpportunityScore.as_of_block <= as_of_block)
             .order_by(OpportunityScore.lifecycle_id, OpportunityScore.as_of_block, OpportunityScore.score_version)
         ).all()
+        if int(row.as_of_block) <= as_of_block
     ]
     components = [
         _component_row(row)
@@ -59,12 +70,22 @@ def export_scores(session: Session, directory: Path, as_of_block: int) -> dict[s
                 ScoreComponent.factor,
             )
         ).all()
+        if int(row.as_of_block) <= as_of_block
     ]
+    blocks = sorted({int(row["as_of_block"]) for row in scores})
+    times = _block_times(session, blocks)
     score_files = _write(directory, "opportunity_scores", SCORE_COLUMNS, scores)
     component_files = _write(directory, "score_components", COMPONENT_COLUMNS, components)
     manifest = {
         "as_of_block": as_of_block,
         "statement": STATEMENT,
+        "config_version": config_version,
+        "score_versions": sorted({row["score_version"] for row in scores}),
+        "block_range": {"first": blocks[0] if blocks else None, "last": blocks[-1] if blocks else None},
+        "time_range": {
+            "first": times.get(blocks[0]) if blocks else None,
+            "last": times.get(blocks[-1]) if blocks else None,
+        },
         "coverage": {
             "source": "opportunity_scores",
             "included_through_block": as_of_block,
@@ -118,6 +139,14 @@ def _component_row(row: ScoreComponent) -> dict[str, str]:
         "factor_score": _text(row.factor_score),
         "contribution": _text(row.contribution),
     }
+
+
+def _block_times(session: Session, blocks: list[int]) -> dict[int, str]:
+    if not blocks:
+        return {}
+    wanted = {blocks[0], blocks[-1]}
+    found = session.scalars(select(Block).where(Block.block_number.in_(wanted))).all()
+    return {int(row.block_number): row.block_time.isoformat() for row in found}
 
 
 def _text(value: object) -> str:

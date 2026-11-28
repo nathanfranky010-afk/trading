@@ -72,6 +72,10 @@ Primary key `(alert_key, opened_at)`.
 
 `alert_key` is a stable identity for the condition. A repeat inside the cooldown does not insert another open row. `evidence`, `as_of_block`, `closed_at`. No delivery column until an external destination is approved.
 
+## Handoff files
+
+`btis-handoff` does not write the database. It writes `opportunity_scores.csv`, `opportunity_scores.parquet`, `score_components.csv`, `score_components.parquet`, and `manifest.json` under `exports/btas` (or `BTIS_HANDOFF_DIR`). Rows with `as_of_block` after the cutoff are omitted. The manifest records `btas-handoff-v1`, the score versions present, the block and time range, coverage counts, and the SHA-256 of each data file. `exports/` is gitignored.
+
 ## Versions
 
 `model_version` and `score_version` are explicit strings. The initial score version name, once the missing normalization method is chosen, will not reuse `features-spec491-v1`. Changing a weight or a factor formula creates a new version and leaves old rows in place.

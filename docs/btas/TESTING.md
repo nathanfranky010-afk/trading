@@ -8,7 +8,7 @@ Phase 01 has no new test module. The measurements in `BTIS_READINESS.md` are SQL
 - Tests do not open a chain socket unless `BTIS_LIVE_TESTS=1`.
 - Fixture amounts that are not captured chain values are labeled as constructed.
 - NULL stays NULL. Tests fail if a missing price becomes 0.
-- A point-in-time test appends a later block and shows the earlier score unchanged.
+- A point-in-time test appends a later block and shows the earlier score unchanged. `tests/test_btas_handoff.py` exports cutoff 10, stores a score of 99 at block 11, and checks the cutoff-10 CSV bytes and checksum are unchanged. The command test checks `SET TRANSACTION READ ONLY` and a rollback.
 - Reused netuid is two lifecycles, and rankings follow `lifecycle_id`.
 - A failed or nested extrinsic does not become a trade unless the existing classifier says so.
 - A reserve change without a classified trade does not become volume.

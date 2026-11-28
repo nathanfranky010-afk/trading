@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — BTAS handoff — 2026-11-28
+
+Status: Phase 12 exports published scores at one cutoff. `execution_enabled` stays false. The database is read-only.
+
+- `python -m app.workers.handoff --as-of-block N` writes CSV, Parquet, and `manifest.json` for scores and components with `as_of_block <= N`. `make handoff AS_OF=N` does the same. Files go to `exports/btas`, which is gitignored.
+- A score of 25 at block 10 is unchanged after a score of 99 is stored at block 11. The cutoff-10 checksum matches a second export.
+
 ## Goal A — faster live catch-up — 2026-11-27
 
 Status: `live_blocks` catch-up reads several finalized heights at once and commits them in order. `execution_enabled` stays false. The collector was not restarted, so this is not a measured archive timing.
