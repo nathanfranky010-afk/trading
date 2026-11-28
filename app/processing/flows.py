@@ -8,13 +8,24 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.blockchain.runtimes import PROFILES
+from app.blockchain.runtimes import PROFILES, runtime_profile
+from app.core.errors import RuntimeUnsupported
 from app.database.models import CapitalFlow
 from app.processing.candles import bucket_start
 from app.processing.trades import ClassifiedTrade
 
 FORMULA_VERSION = PROFILES[491].flow_formula
 FORMULA_VERSIONS = {spec: profile.flow_formula for spec, profile in PROFILES.items()}
+
+
+def flow_formula(spec_version: int | None) -> str:
+    """Formula for this spec, including a decoder bound from a stored COMPATIBLE row."""
+    try:
+        return runtime_profile(spec_version).flow_formula
+    except RuntimeUnsupported as exc:
+        raise ValueError(f"spec {spec_version} has no flow formula version") from exc
+
+
 INTERVALS = ("1m", "5m", "15m", "1h", "4h", "24h", "7d", "30d")
 
 

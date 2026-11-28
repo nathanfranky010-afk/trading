@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — analytics spec 497 — 2026-11-28
+
+Status: the analytics worker binds stored COMPATIBLE decoders, including ones stored after the process starts. `execution_enabled` stays false. An unverified spec is not accepted.
+
+- Trade and flow formula versions come from `runtime_profile()` at call time. A spec with no stored COMPATIBLE row still fails. `--follow` re-reads `runtime_decoders` at the start of each pass. A block whose spec is not loaded yet triggers the same read. A new bind logs `bound stored decoder for spec`.
+
 ## Goal A — analytics partitions under btis_writer — 2026-11-28
 
 Status: `ensure_upcoming_partitions` checks `to_regclass` before DDL. `execution_enabled` stays false. `btis_writer` was not given CREATE.

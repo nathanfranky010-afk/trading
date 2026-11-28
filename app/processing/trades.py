@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from app.blockchain.parse import FEE_RATE_DENOMINATOR, StakeLeg
-from app.blockchain.runtimes import PROFILES
+from app.blockchain.runtimes import PROFILES, runtime_profile
+from app.core.errors import RuntimeUnsupported
 from app.database.models.base import RAO_PER_TAO
 
 FORMULA_VERSION = PROFILES[491].stake_formula
@@ -53,9 +54,10 @@ def classify_stake(
     spec_version: int = 491,
 ) -> ClassifiedTrade | None:
     """Map one stake event of a spec with golden fixtures. Transfers and unknown names return None."""
-    profile = PROFILES.get(spec_version)
-    if profile is None:
-        raise ValueError(f"spec {spec_version} has no stake formula version")
+    try:
+        profile = runtime_profile(spec_version)
+    except RuntimeUnsupported as exc:
+        raise ValueError(f"spec {spec_version} has no stake formula version") from exc
     if event_name == "StakeAdded":
         trade = _added(profile.stake_added(attributes), market_kind, fee_rate, attributes)
     elif event_name == "StakeRemoved":
