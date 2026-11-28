@@ -7,6 +7,12 @@ Status: `publish()` and the analytics pass no longer load every stored block and
 - Market publish reads min/max pool times, one pool in each closed bucket, and the latest pool per lifecycle. Candles and flows aggregate one snapshot range per lifecycle. Events are streamed and dropped. The session is cleared between publish and each stream.
 - A 30-day window of 128 lifecycles stays a few hundred megabytes in Python, not the full chain. An index was not required for that bound.
 
+## Goal A — btss and btbs schema usage — 2026-11-28
+
+Status: revision `0346_schema_usage` grants `USAGE` on `btss` and `btbs` to `btis_writer` and `btis_reader`. `execution_enabled` stays false. The writer role was not given DDL.
+
+- `0004` and `0005` never granted schema `USAGE`, so table grants could not be used. `0346` also repeats `SELECT` for the reader and writer DML on existing tables in those schemas. Downgrade revokes `USAGE` only.
+
 ## Goal A — analytics spec 497 — 2026-11-28
 
 Status: the analytics worker binds stored COMPATIBLE decoders, including ones stored after the process starts. `execution_enabled` stays false. An unverified spec is not accepted.
