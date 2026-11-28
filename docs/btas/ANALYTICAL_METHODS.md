@@ -29,7 +29,7 @@ The mission requires these results. The calculation is not approved yet, so no p
 
 | Result | Open point |
 | --- | --- |
-| EMA, RSI, MACD, Bollinger, ATR | Named in BTIS and stored as NULL with `*_undefined`. No formula in `MARKET_CALCULATIONS.md` |
+| EMA, RSI, MACD, Bollinger, ATR | `btas-indicators-v1` | Approved formulas below. NULL until warm-up or across a gap |
 | Realized volatility, momentum beyond flow momentum | No window, annualization, or return definition |
 | Trend, breakout, support and resistance | No explicit method |
 | Flow acceleration baselines and liquidity normalization | Flow momentum and acceleration already exist as differences of `user_net_tao_rao`. A historical baseline and a reserve divisor are not specified |
@@ -37,7 +37,19 @@ The mission requires these results. The calculation is not approved yet, so no p
 
 ## Phase 04 indicators
 
-SMA uses the mean above, with `parameter_set` `{"length": n}`. VWAP uses the execution ratio for that finished bucket only. A bucket whose end is after the as-of time is not written. EMA, RSI, MACD, the three Bollinger fields, and ATR are written as NULL with `inputs_ready` false.
+SMA uses the mean above, with `parameter_set` `{"length": n}`. VWAP uses the execution ratio for that finished bucket only. A bucket whose end is after the as-of time is not written.
+
+`btas-indicators-v1` reads stored 5-minute `spot_state` candles. Open is the first spot in the bucket, high and low are the max and min, and close is the last. A missing bucket is not stored as zero. The next bar starts a new warm-up. A NULL close does the same.
+
+| Indicator | Formula | First value |
+| --- | --- | --- |
+| EMA(n) | `a = 2/(n+1)`, `EMA_t = a*P_t + (1-a)*EMA_{t-1}`, seeded with the SMA of the first n closes | bar n. Lengths 12, 26, and 50 |
+| RSI(14) | Wilder average gain and loss. `RSI = 100 - 100/(1+RS)`. Zero loss is 100. Zero gain and zero loss is NULL | bar 15 |
+| MACD(12,26,9) | line = EMA12 − EMA26, signal = EMA9 of the line, histogram = line − signal | after both EMAs and the signal warm-up |
+| Bollinger(20, 2) | middle = SMA20. Bands are middle ± 2 times the population standard deviation | bar 20 |
+| ATR(14) | true range is `max(high-low, abs(high-prev_close), abs(low-prev_close))`, then Wilder over 14. The first bar of a run uses high − low | bar 14 |
+
+`as_of_block` is the last stored block inside the bucket. `method_version` is `btas-indicators-v1`. `GET /v1/indicators` reads these rows after the `analytics_indicators` checkpoint exists.
 
 ## Phase 03 rows
 

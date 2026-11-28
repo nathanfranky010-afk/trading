@@ -52,6 +52,7 @@ ANOMALIES = "analytics_anomalies"
 REGIMES = "analytics_regimes"
 CORRELATIONS = "analytics_correlations"
 SCORES = "analytics_scores"
+INDICATORS = "analytics_indicators"
 HEALTH_PREFIX = "btas:"
 STAKE_EVENTS = ("StakeAdded", "StakeRemoved")
 
@@ -117,6 +118,8 @@ def run_pipeline(session: Session, settings: Settings, *, now: datetime | None =
         modules.append((CORRELATIONS, (CANDLES,), _correlations))
     if settings.btas.scoring is not None:
         modules.append((SCORES, (REGIMES, FLOWS, WHALES, CANDLES), _scores))
+    if settings.btas.indicators is not None:
+        modules.append((INDICATORS, (CANDLES,), _indicators))
     results: dict[str, ModuleResult] = {}
     for stream, upstreams, step in modules:
         lasts = [_last(session, upstream) for upstream in upstreams]
@@ -397,6 +400,13 @@ def _whales(session: Session, settings: Settings, start: int, end: int, previous
                 lifecycle_id=lifecycle_id,
             )
     return Outcome(PROCESSED, stored)
+
+
+def _indicators(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
+    spec = settings.btas.indicators
+    if spec is None:
+        return Outcome(PROCESSED, 0)
+    return Outcome(PROCESSED, derived.indicators(session, spec, end, previous).rows)
 
 
 def _anomalies(session: Session, settings: Settings, start: int, end: int, previous: int | None, moment: datetime) -> Outcome:
