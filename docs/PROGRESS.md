@@ -8,6 +8,13 @@ Status: open `analysis_alerts` can be sent with Telegram `sendMessage`. `executi
 - The same `alert_key` is not sent again inside `btas.alert_cooldown_seconds` (3600). Revision `0345_telegram_delivery` records the send so a restart does not repeat it. The parent revision is `0344_indicator_version`.
 - A failed send retries on a later analytics pass, at most 3 times. The failure does not roll back analytics and the live collector does not call Telegram. `make telegram-test` sends one test message. Steps are in `docs/btas/TELEGRAM.md`.
 
+## Goal A — BTAS indicators — 2026-11-28
+
+Status: EMA, RSI, MACD, Bollinger, and ATR are approved as `btas-indicators-v1`. `execution_enabled` stays false. No chain call was added.
+
+- The formulas live in `app/analytics/indicators`. They read stored 5-minute spot candles. A missing bucket or a NULL close resets the warm-up. RSI is NULL when both Wilder averages are zero.
+- The analytics pass writes `btis.technical_indicators` after candles. Migration `0344_indicator_version` adds `method_version` and `as_of_block`. `GET /v1/indicators` already reads that table.
+
 ## Goal A — faster live catch-up — 2026-11-27
 
 Status: `live_blocks` catch-up reads several finalized heights at once and commits them in order. `execution_enabled` stays false. The collector was not restarted, so this is not a measured archive timing.

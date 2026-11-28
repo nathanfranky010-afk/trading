@@ -86,6 +86,17 @@ btas:
     telegram:
       enabled: false
   schedule_seconds: 300
+  indicators:
+    version: btas-indicators-v1
+    interval: 5m
+    ema_lengths: [12, 26, 50]
+    rsi_length: 14
+    macd_fast: 12
+    macd_slow: 26
+    macd_signal: 9
+    bollinger_length: 20
+    bollinger_stdev: "2"
+    atr_length: 14
 btbs:
   bar_interval: 5m
   history_bars: 64

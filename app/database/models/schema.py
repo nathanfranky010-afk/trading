@@ -676,6 +676,8 @@ class TechnicalIndicator(Base):
     parameter_set: Mapped[str] = mapped_column(Text)
     value: Mapped[Decimal | None] = mapped_column(Numeric)
     inputs_ready: Mapped[bool | None] = mapped_column(Boolean)
+    method_version: Mapped[str | None] = mapped_column(Text)
+    as_of_block: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class WhaleEvent(Base):

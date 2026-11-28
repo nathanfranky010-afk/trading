@@ -338,6 +338,53 @@ class AlertSettings(BaseModel):
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
 
 
+class IndicatorSettings(BaseModel):
+    """Approved EMA, RSI, MACD, Bollinger, and ATR parameters. The interval is 5-minute spot bars."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = "btas-indicators-v1"
+    interval: str = "5m"
+    ema_lengths: list[int] = Field(default_factory=lambda: [12, 26, 50])
+    rsi_length: int = 14
+    macd_fast: int = 12
+    macd_slow: int = 26
+    macd_signal: int = 9
+    bollinger_length: int = 20
+    bollinger_stdev: Decimal = Decimal(2)
+    atr_length: int = 14
+
+    @field_validator("bollinger_stdev", mode="before")
+    @classmethod
+    def as_decimal(cls, value: object) -> Decimal:
+        return _decimal(value)
+
+    @field_validator("version")
+    @classmethod
+    def named(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("btas.indicators.version is required")
+        return value
+
+    @field_validator("interval")
+    @classmethod
+    def five_minutes(cls, value: str) -> str:
+        if value != "5m":
+            raise ValueError("btas.indicators.interval must be 5m")
+        return value
+
+    @model_validator(mode="after")
+    def bounds(self) -> IndicatorSettings:
+        lengths = [self.rsi_length, self.macd_fast, self.macd_slow, self.macd_signal, self.bollinger_length, self.atr_length]
+        if any(length < 1 for length in [*lengths, *self.ema_lengths]) or len(set(self.ema_lengths)) != len(self.ema_lengths):
+            raise ValueError("btas.indicators lengths must be unique and >= 1")
+        if self.macd_fast >= self.macd_slow:
+            raise ValueError("btas.indicators macd_fast must be shorter than macd_slow")
+        if self.bollinger_stdev <= 0:
+            raise ValueError("btas.indicators.bollinger_stdev must be > 0")
+        return self
+
+
 class BtasSettings(BaseModel):
     """Research configuration. A method block left unset (None) keeps that pass reporting method_not_configured."""
 
@@ -361,6 +408,7 @@ class BtasSettings(BaseModel):
     scoring: ScoringSettings | None = None
     correlation: CorrelationSettings | None = None
     regime: RegimeSettings | None = None
+    indicators: IndicatorSettings | None = None
     alert_cooldown_seconds: int | None = 3600
     alerts: AlertSettings = Field(default_factory=AlertSettings)
     schedule_seconds: int | None = None
