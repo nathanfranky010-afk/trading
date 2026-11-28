@@ -81,10 +81,10 @@ btas:
     vol_baseline_windows: 7
     vol_high_ratio: "2.0"
     global_min_reserve_share: "0.9"
-  alert_cooldown_seconds: 3600
+  alert_cooldown_seconds: 12
   alerts:
     telegram:
-      enabled: false
+      enabled: true
   schedule_seconds: 300
   indicators:
     version: btas-indicators-v1
