@@ -216,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     engine = create_engine(url, poolclass=NullPool)
+    from app.blockchain.adaptation import bind_stored_decoders
+
+    bind_stored_decoders(engine)
     try:
         with Session(engine) as session:
             if args.command == "list":

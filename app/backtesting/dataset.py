@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import CANDLES, FLOWS, TRADES
 from app.backtesting.warehouse import QUOTE_MODEL
-from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.blockchain.spec_gate import supported_versions
 from app.config.settings import DURATION_SECONDS
 from app.core.errors import ConfigError
 from app.database.models import (
@@ -155,7 +155,7 @@ def _coverage(
             .select_from(Block)
             .where(
                 Block.block_number.between(request.from_block, request.to_block),
-                Block.spec_version.is_(None) | Block.spec_version.not_in(tuple(SUPPORTED_SPECS)),
+                Block.spec_version.is_(None) | Block.spec_version.not_in(tuple(supported_versions())),
             )
         )
         or 0

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.backtesting.execution.runtime_quote import MODEL_VERSION, SPECS, StoredQuote
+from app.backtesting.execution.runtime_quote import MODEL_VERSION, StoredQuote, accepted_specs
 from app.backtesting.validation.preflight import BlockSample, HistorySample, LifecycleSample, PoolSample, PreflightFailure, preflight
 from app.config.settings import DURATION_SECONDS
 from app.database.models import (
@@ -318,7 +318,7 @@ def _preflight(window: Window) -> tuple[list[str], list[dict]]:
     if not sample.blocks:
         return [], []
     try:
-        report = preflight(sample, "strict", SPECS)
+        report = preflight(sample, "strict", accepted_specs())
     except PreflightFailure as failure:
         return list(failure.codes), []
     return [], [cell.__dict__ for cell in report.cells]

@@ -14,7 +14,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
 from app.config.loader import project_root
-from app.workers.service import repository_head
 
 REVISION = "0346_schema_usage"
 PARENT = "0345_telegram_delivery"
@@ -45,9 +44,8 @@ def test_0346_grants_usage_and_the_table_rights_the_schemas_intended() -> None:
     assert "DROP " not in downgrade
     assert "CREATE " not in upgrade
     script = _scripts()
-    assert script.get_heads() == [REVISION]
     assert script.get_revision(REVISION).down_revision == PARENT
-    assert repository_head() == REVISION
+    assert script.get_revision("0347_compatible_parser").down_revision == REVISION
 
 
 def _require_test_database(url: str) -> str:

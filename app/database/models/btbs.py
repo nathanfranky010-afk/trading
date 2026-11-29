@@ -42,8 +42,8 @@ class BacktestRun(BtbsBase):
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
         CheckConstraint("result_is_performance = false", name="not_a_performance_claim"),
         CheckConstraint(
-            "supported_parser = false OR spec_version IN (491, 492, 493)",
-            name="parser_supported_spec",
+            "supported_parser = false OR spec_version IS NOT NULL",
+            name="ck_backtest_runs_parser_supported_spec",
         ),
         CheckConstraint("status <> 'failed' OR error IS NOT NULL", name="failure_explained"),
         UniqueConstraint("run_key", name="uq_backtest_runs_run_key"),

@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — compatible spec for backtest and paper — 2026-11-29
+
+Status: backtest and paper bind stored COMPATIBLE decoders before they read a range. `execution_enabled` stays false. An unknown spec is still rejected.
+
+- The quote check and the backtest parser flag use the seeded profiles plus specs bound in this process. Spec 497 is not hardcoded. Revision `0347_compatible_parser` lets `supported_parser` be stored for a spec outside 491, 492, and 493. Risk budget, approval, and unsigned-execution gates are unchanged.
+
 ## Goal A — analytics ingestion pin — 2026-11-28
 
 Status: a follow pass no longer fails when the live collector advances `live_blocks`. `execution_enabled` stays false. No migration was added.

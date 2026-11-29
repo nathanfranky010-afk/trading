@@ -5,11 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.blockchain.parse import FEE_RATE_DENOMINATOR
+from app.blockchain.spec_gate import supported_versions
 from app.database.models.base import RAO_PER_TAO
 from app.processing.trades import execution_price_rao
 
 MODEL_VERSION = "runtime-quote-v1"
 SPECS = frozenset({491, 492, 493})
+
+
+def accepted_specs() -> frozenset[int]:
+    """Seeded parsers plus a spec bound from a stored COMPATIBLE decoder."""
+    return frozenset(supported_versions())
 DIRECTIONS = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao"}
 
 
@@ -97,7 +103,7 @@ def settle_quote(
 
 
 def _reject(request: QuoteRequest, quote: StoredQuote | None, market_kind: str, spec_version: int | None) -> str | None:
-    if spec_version not in SPECS:
+    if spec_version not in accepted_specs():
         return "unsupported_spec"
     if market_kind == "root":
         return "root_not_amm"

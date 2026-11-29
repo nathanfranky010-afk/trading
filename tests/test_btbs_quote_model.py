@@ -59,7 +59,7 @@ def test_missing_spot_keeps_cost_empty() -> None:
 @pytest.mark.parametrize(
     ("request_", "quote", "overrides", "reason"),
     [
-        (BUY, _quote(BUY, 1, 1), {"spec_version": 494}, "unsupported_spec"),
+        (BUY, _quote(BUY, 1, 1), {"spec_version": 496}, "unsupported_spec"),
         (BUY, _quote(BUY, 1, 1), {"spec_version": None}, "unsupported_spec"),
         (BUY, _quote(BUY, 1, 1), {"market_kind": "root"}, "root_not_amm"),
         (BUY, _quote(BUY, 1, 1), {"market_kind": "unknown"}, "unsupported_market"),
