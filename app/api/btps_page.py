@@ -5,11 +5,12 @@ from __future__ import annotations
 import html
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api import layout
 from app.config.loader import load_config
+from app.database.models.btss import Strategy, StrategyReview, StrategySignal, StrategyVersion
 from app.database.models.btps import (
     PaperAccount,
     PaperAlert,
@@ -35,40 +36,49 @@ def render_btps(
     account_id: int | None,
     error: str | None = None,
     form: dict[str, str] | None = None,
+    strategy: str | None = None,
+    netuid: int | None = None,
 ) -> tuple[int, str]:
     accounts = session.scalars(select(PaperAccount).order_by(PaperAccount.id).limit(50)).all()
-    notice = layout.state_block(400, "invalid_argument", error) if error else ""
-    parts = [
-        notice,
-        layout.section(
-            "Accounts",
-            _accounts(accounts),
-            "Simulated paper account. Not a blockchain transaction. execution_enabled stays false.",
-        ),
-        layout.section(
-            "Operations",
-            _operations(session),
-            "Real historical and real-time paper stay blocked until ingestion, warm-up, a human strategy approval, and an armed account are all present. This page cannot turn on live execution.",
-        ),
-        layout.section("Settings", _settings_form(session, account_id, form)),
-        layout.section(
-            "Readiness",
-            _readiness(session),
-            "Stored heights and configured windows. A missing checkpoint stays empty. This section does not write live_blocks.",
-        ),
-    ]
+    notice = _notice(error) if error else ""
+    parts = [notice, _setup_section(session, account_id)]
+    status = 200
+    if account_id is not None:
+        account = session.get(PaperAccount, account_id)
+        if account is None:
+            parts.append(layout.state_block(404, "not_found", "Paper account was not found."))
+            status = 404
+        else:
+            parts.append(_detail(session, account))
+    parts.extend(
+        [
+            layout.section(
+                "What is blocking a run",
+                _blocker_section(session),
+                "Real historical and real-time paper stay blocked until ingestion, warm-up, a human strategy approval, and an armed account are all present. This page cannot turn on live execution.",
+            ),
+            layout.section("Settings", _settings_form(session, account_id, form)),
+            layout.section(
+                "Strategy and signals",
+                _review_form(session, account_id, strategy=strategy, netuid=netuid),
+                "Approval and validation stay separate human actions. Live execution stays off.",
+            ),
+            layout.section(
+                "Accounts",
+                _accounts(accounts),
+                "Simulated paper account. Not a blockchain transaction. execution_enabled stays false. Open a name to see its balance.",
+            ),
+            layout.section(
+                "Readiness",
+                _readiness(session),
+                "Stored heights and configured windows. A missing checkpoint stays empty. This section does not write live_blocks.",
+            ),
+        ]
+    )
     if account_id is None and not accounts:
         parts.insert(0, layout.state_block(200, "no_accounts", "No paper account."))
         parts.append('<p class="muted">No paper account.</p>')
-        return 200, layout.page("Paper", "".join(parts), active="/btps")
-    if account_id is None:
-        return 200, layout.page("Paper", "".join(parts), active="/btps")
-    account = session.get(PaperAccount, account_id)
-    if account is None:
-        parts.insert(0, layout.state_block(404, "not_found", "Paper account was not found."))
-        return 404, layout.page("Paper", "".join(parts), active="/btps")
-    parts.append(_detail(session, account))
-    return 200, layout.page("Paper", "".join(parts), active="/btps")
+    return status, layout.page("Paper", "".join(parts), active="/btps")
 
 
 def _accounts(rows: list[PaperAccount]) -> str:
@@ -100,8 +110,8 @@ def _detail(session: Session, account: PaperAccount) -> str:
             ["Reserved", layout.tao(view.reserved_rao)],
             ["Available", layout.tao(view.available_rao)],
             ["Equity", layout.tao(None if latest is None else latest.equity_tao_rao)],
-            ["Realized", layout.tao(view.realized_tao_rao)],
-            ["Unrealized", layout.tao(None)],
+            ["Realized PnL", layout.tao(view.realized_tao_rao)],
+            ["Unrealized PnL", layout.tao(None)],
             ["Checkpoint", layout.text(None if worker is None else worker.last_signal_id)],
             ["Mode", layout.text(account.mode)],
             ["Run", layout.text(account.run_id)],
@@ -126,10 +136,18 @@ def _detail(session: Session, account: PaperAccount) -> str:
     curve = _curve(points)
     body = "".join(
         [
-            layout.section("Portfolio", balance + positions),
+            layout.section("Account dashboard", balance + positions, "Cash is the virtual balance. Realized PnL is stored. Unrealized PnL is withheld until a mark is stored."),
             layout.section("Equity", curve, "Stored snapshot equity. A missing equity point is not drawn as zero."),
-            layout.section("Orders", layout.table(["Status", "Action", "Reason", "Requested", "Output", "Fee"], order_rows, numeric={3, 4, 5})),
-            layout.section("Alerts", layout.table(["Code", "Message"], [[layout.text(row.code), layout.text(row.message)] for row in alerts])),
+            layout.section(
+                "Orders and fills",
+                layout.table(["Status", "Action", "Reason", "Requested", "Output", "Fee"], order_rows, numeric={3, 4, 5})
+                or '<p class="muted">No orders yet.</p>',
+            ),
+            layout.section(
+                "Alerts",
+                layout.table(["Code", "Message"], [[layout.text(row.code), layout.text(row.message)] for row in alerts])
+                or '<p class="muted">No alerts.</p>',
+            ),
             layout.section(
                 "Historical replay",
                 _replay_table(session, account.id),
@@ -148,6 +166,8 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
             values[name] = "on"
         values["max_spot_age_blocks"] = str(MAX_SPOT_AGE_BLOCKS)
     size_value = values.get("order_size_tao", "")
+    if not size_value and 1 in sizes:
+        size_value = "1"
     options = ['<option value="">Select a quote size</option>']
     for size in sizes:
         selected = " selected" if str(size) == size_value else ""
@@ -156,15 +176,15 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
     listed = ", ".join(str(size) for size in sizes)
     return (
         '<form class="settings" method="post" action="/paper/settings">'
-        "<fieldset><legend>Virtual account</legend>"
+        '<fieldset id="step-account"><legend>1. Create the account</legend>'
         "<label>Simulation mode"
-        '<select name="mode" required><option value="">Select a mode</option>'
-        f'<option value="HISTORICAL_REPLAY"{_selected(values.get("mode"), "HISTORICAL_REPLAY")}>HISTORICAL_REPLAY</option>'
-        f'<option value="REALTIME_PAPER"{_selected(values.get("mode"), "REALTIME_PAPER")}>REALTIME_PAPER</option>'
+        '<select name="mode" required>'
+        f'<option value="HISTORICAL_REPLAY"{_selected(values.get("mode") or "HISTORICAL_REPLAY", "HISTORICAL_REPLAY")}>Replay stored blocks</option>'
+        f'<option value="REALTIME_PAPER"{_selected(values.get("mode"), "REALTIME_PAPER")}>Follow new blocks</option>'
         "</select>"
-        '<span class="field-help">HISTORICAL_REPLAY reads a stored block range and does not write live_blocks. '
-        "REALTIME_PAPER is for fresh finalized data. Choosing a mode does not arm the worker, set a risk budget, "
-        "or approve a strategy. Nothing is selected until you choose one.</span></label>"
+        '<span class="field-help">Replay stored blocks is the starting choice. HISTORICAL_REPLAY reads a stored block range and does not write live_blocks. '
+        "REALTIME_PAPER follows fresh finalized blocks. Choosing a mode does not arm the worker, set a risk budget, "
+        "or approve a strategy.</span></label>"
         "<label>Run identity"
         f'<input name="run_id" required maxlength="100" autocomplete="off" value="{html.escape(values.get("run_id", ""))}">'
         '<span class="field-help">Name of this simulation. It is stored on the account and copied onto later paper orders '
@@ -179,15 +199,16 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
         '<span class="field-help">Virtual TAO credited once. 1 TAO is 1,000,000,000 rao, and more than 9 decimal places is refused. '
         "A second amount for the same name is refused, so saving again cannot mint capital. "
         "This is not a wallet deposit, and the field stays empty until you type an amount.</span></label>"
-        "<label>Order size"
+        '<label id="step-size">Order size'
         f'<select name="order_size_tao">{"".join(options)}</select>'
-        f'<span class="field-help">TAO quantity the paper worker asks to trade. Quotes are stored only for {html.escape(listed)} TAO, '
-        "so another size cannot fill. Nothing is selected until you choose one.</span></label>"
+        f'<span class="field-help">1 TAO is the starting choice when that size is quoted. Quotes are stored only for {html.escape(listed)} TAO, '
+        "so another size cannot fill. Pick Select a quote size if you are not ready to choose.</span></label>"
         "</fieldset>"
-        "<fieldset><legend>Risk</legend>"
+        '<fieldset id="step-risk"><legend>2. Set risk</legend>'
         "<label>Risk budget"
         f'<input name="risk_budget" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("risk_budget", ""))}">'
         '<span class="field-help">Fraction r in the existing rule floor(equity × r / d) rao. '
+        "Example: r = 0.01 and d = 0.05. With 100 TAO of equity, floor(100 × 0.01 / 0.05) = 20 TAO is the largest buy. "
         "Leave this and stop distance blank and every buy is refused with risk_budget_not_configured. "
         "This page does not fill in a budget for you.</span></label>"
         "<label>Stop distance"
@@ -216,6 +237,7 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
         "The run is saved paused. Resume it only when you want the clock to walk signals in that range.</span></label>"
         '<p class="field-help">Maximum positions, maximum loss, concentration, turnover, and portfolio exposure have no approved number. '
         "Those caps stay unset. This form does not invent one.</p>"
+        '<div id="step-arm"></div>'
         "<label>Arm the paper worker"
         f'<span><input type="checkbox" name="arm" value="on"{armed}> Store the worker as running</span>'
         '<span class="field-help">Unchecked saves the settings and leaves the worker paused, so a paper pass posts nothing. '
@@ -347,34 +369,303 @@ def _replay_table(session: Session, account_id: int) -> str:
     ) or '<p class="muted">No historical replay.</p>'
 
 
-def _operations(session: Session) -> str:
+FORM_HINTS = {
+    "confirm": (
+        "Check the confirmation box",
+        "Approve, validate, reject, revoke, and arm all need that box on the same form.",
+        "#step-approve",
+    ),
+    "expiry": (
+        "Choose an expiry in the future",
+        "Use 1 hour or 24 hours, or type a later date. A date that is not understood is refused.",
+        "#step-signals",
+    ),
+    "evidence": (
+        "Write what you reviewed",
+        "Evidence cannot be blank and cannot be a web address.",
+        "#step-approve",
+    ),
+    "version_id": (
+        "Pick a strategy version",
+        "Choose one from the list in step 3.",
+        "#step-approve",
+    ),
+    "signal_id": (
+        "Select a BUY signal",
+        "Tick at least one row in step 4, or type one signal id.",
+        "#step-signals",
+    ),
+    "unapproved_strategy": (
+        "That strategy version is not approved yet",
+        "Approve it in step 3, then validate its signals.",
+        "#step-approve",
+    ),
+    "role": (
+        "This action needs an admin sign-in",
+        "Sign in as an admin, then try again.",
+        "/login",
+    ),
+    "reviewer": (
+        "The signed-in name is blank",
+        "Sign in again. The form does not take a typed reviewer name.",
+        "/login",
+    ),
+    "mode": (
+        "Choose a simulation mode",
+        "Replay stored blocks is the usual choice.",
+        "#step-account",
+    ),
+    "run_id": (
+        "Type a run name",
+        "Use a short name. A chain address or a web address is refused.",
+        "#step-account",
+    ),
+    "wallet": (
+        "That name looks like a wallet address",
+        "Use a plain account name. This is not a chain account.",
+        "#step-account",
+    ),
+    "not_approved": (
+        "That version is not approved",
+        "Revoke applies only to a version that is already approved.",
+        "#step-approve",
+    ),
+    "already_validated": (
+        "That signal is already validated with a different expiry",
+        "Leave it, or revoke it before you set a new expiry.",
+        "#step-signals",
+    ),
+    "missing_version": (
+        "That version is not stored",
+        "Pick a version from the list.",
+        "#step-approve",
+    ),
+    "action": (
+        "That button is not a review action",
+        "Use Approve, Validate selected, Request review, Reject, or Revoke.",
+        "#step-approve",
+    ),
+    "not_pending": (
+        "That signal is not waiting for review",
+        "Request review first, or validate it directly from the table.",
+        "#step-signals",
+    ),
+    "not_validated": (
+        "That signal is not validated",
+        "Revoke applies only after a signal has been validated.",
+        "#step-signals",
+    ),
+}
+
+
+def plain_error(code: str) -> tuple[str, str, str] | None:
+    """A short code becomes a sentence, the next action, and the step that fixes it."""
+    return FORM_HINTS.get(code)
+
+
+def _notice(error: str) -> str:
+    known = plain_error(error)
+    if known is None:
+        return layout.state_block(400, "invalid_argument", error)
+    title, action, href = known
+    return (
+        layout.state_block(400, error, f"{title}. {action}")
+        + f'<p><a href="{html.escape(href)}">Open this step</a></p>'
+    )
+
+
+BLOCKERS = {
+    "no_ingestion": (
+        "No chain data is stored yet",
+        "Wait until the collector has written a checkpoint, then look at Readiness.",
+        "/readiness",
+    ),
+    "short_history": (
+        "There is not enough history yet",
+        "A window on the Readiness table is still short. Collect more blocks before arming.",
+        "/readiness",
+    ),
+    "no_strategy_approval": (
+        "No strategy version is approved",
+        "Open step 3, pick a version, write what you reviewed, and confirm.",
+        "#step-approve",
+    ),
+    "unarmed": (
+        "The paper worker is not running",
+        "Finish the account and risk steps, then arm the worker in step 5 and confirm.",
+        "#step-arm",
+    ),
+}
+
+
+def _guide(session: Session, account_id: int | None) -> str:
+    account = None if account_id is None else session.get(PaperAccount, account_id)
+    if account is None and account_id is None:
+        account = session.scalars(select(PaperAccount).order_by(PaperAccount.id).limit(1)).first()
+    worker = None if account is None else session.get(PaperWorker, account.id)
+    risk_done = worker is not None and worker.risk_budget is not None and worker.stop_distance is not None
+    approved = session.scalar(select(func.count()).select_from(StrategyReview).where(StrategyReview.status == "APPROVED")) or 0
+    validated = session.scalar(
+        select(func.count()).select_from(StrategySignal).where(
+            StrategySignal.action == "BUY",
+            StrategySignal.validation_status == "VALIDATED",
+        )
+    ) or 0
+    armed = worker is not None and worker.status == "running"
+    steps = (
+        (account is not None, "Create the account", "Name it, choose replay, and set the opening TAO.", "#step-account"),
+        (risk_done, "Set risk", "Enter r and d together. The example is 0.01 and 0.05.", "#step-risk"),
+        (bool(approved), "Approve a strategy", "Pick a version, write the evidence, and confirm.", "#step-approve"),
+        (bool(validated), "Validate BUY signals", f"{validated} validated so far. Each one still needs your confirmation.", "#step-signals"),
+        (armed, "Arm and run", "Check Arm and Confirm. Live execution stays off.", "#step-arm"),
+    )
+    next_open = next((index for index, (done, *_rest) in enumerate(steps, start=1) if not done), None)
+    items = []
+    for index, (done, title, detail, href) in enumerate(steps, start=1):
+        mark = "done" if done else ("next" if index == next_open else "")
+        state = "Done" if done else ("Do this next" if index == next_open else "Later")
+        items.append(
+            "<li>"
+            f'<span class="n {mark}">{index}</span>'
+            f'<div><a href="{href}">{html.escape(title)}</a> '
+            f'<span class="badge{" ok" if done else ""}">{state}</span>'
+            f"<p class=\"muted\">{html.escape(detail)}</p></div></li>"
+        )
+    return '<ol class="steps">' + "".join(items) + "</ol>"
+
+
+def _blocker_list(status: str, reasons: tuple[str, ...]) -> str:
+    if not reasons:
+        return '<p><span class="badge ok">Ready</span> The stored checks for a paper run are present. Live execution stays off.</p>'
+    rows = []
+    for code in reasons:
+        title, action, href = BLOCKERS.get(code, (code, "See the control table below.", "#step-account"))
+        rows.append(
+            "<li>"
+            f"<strong>{html.escape(title)}</strong> "
+            f'<span class="badge">{html.escape(code)}</span>'
+            f"<p>{html.escape(action)} <a href=\"{html.escape(href)}\">Open this step</a></p></li>"
+        )
+    label = "Not ready" if status == "BLOCKED" else status
+    return f'<p><span class="badge warn">{html.escape(label)}</span> Status {html.escape(status)}.</p><ul class="blockers">{"".join(rows)}</ul>'
+
+
+def _version_select(session: Session) -> str:
+    rows = session.execute(
+        select(StrategyVersion.id, StrategyVersion.strategy_id, StrategyVersion.version)
+        .order_by(StrategyVersion.id.desc())
+        .limit(100)
+    ).all()
+    options = ['<option value="">Choose a stored version</option>']
+    for row in rows:
+        label = f"{row.strategy_id} {row.version} (id {row.id})"
+        options.append(f'<option value="{int(row.id)}">{html.escape(label)}</option>')
+    return (
+        f'<select name="version_id">{"".join(options)}</select>'
+        if rows
+        else '<input name="version_id" inputmode="numeric" autocomplete="off">'
+    )
+
+
+def _signal_table(
+    session: Session,
+    strategy: str | None = None,
+    netuid: int | None = None,
+    account_id: int | None = None,
+) -> tuple[str, str]:
+    query = (
+        select(StrategySignal, StrategyVersion.strategy_id)
+        .join(StrategyVersion, StrategyVersion.id == StrategySignal.version_id)
+        .where(StrategySignal.action == "BUY", StrategySignal.validation_status == "UNVALIDATED")
+        .order_by(StrategySignal.as_of_block.desc())
+        .limit(100)
+    )
+    if strategy:
+        query = query.where(StrategyVersion.strategy_id == strategy)
+    if netuid is not None:
+        query = query.where(StrategySignal.netuid == netuid)
+    found = session.execute(query).all()
+    strategies = session.scalars(select(Strategy.id).order_by(Strategy.id).limit(50)).all()
+    strategy_options = ['<option value="">Any strategy</option>']
+    for name in strategies:
+        selected = " selected" if name == strategy else ""
+        strategy_options.append(f'<option value="{html.escape(str(name))}"{selected}>{html.escape(str(name))}</option>')
+    body = []
+    for signal, strategy_id in found:
+        body.append(
+            [
+                f'<input type="checkbox" name="signal_id" value="{html.escape(signal.signal_id)}">',
+                layout.text(strategy_id),
+                layout.text(signal.netuid),
+                layout.text(signal.as_of_block),
+                layout.text(signal.validation_status),
+                layout.text(signal.signal_id),
+            ]
+        )
+    table = layout.table(["Select", "Strategy", "Subnet", "Block", "Status", "Signal"], body, numeric={3}) or '<p class="muted">No unvalidated BUY signals.</p>'
+    filters = (
+        '<form class="filters" method="get" action="/btps">'
+        + (f'<input type="hidden" name="account" value="{int(account_id)}">' if account_id is not None else "")
+        +
+        f'<label>Strategy <select name="strategy">{"".join(strategy_options)}</select></label>'
+        f'<label>Subnet <input name="netuid" inputmode="numeric" value="{"" if netuid is None else int(netuid)}"></label>'
+        '<button type="submit">Filter signals</button></form>'
+    )
+    return filters, table
+
+
+def _setup_section(session: Session, account_id: int | None) -> str:
+    return layout.section(
+        "Setup",
+        _guide(session, account_id),
+        "Work the steps in order. A checked box is a human action. Nothing on this page turns on live execution.",
+    )
+
+
+def _blocker_section(session: Session) -> str:
     status, reasons = operational_status(session)
-    listed = ", ".join(reasons) if reasons else "none"
+    body = _blocker_list(status, reasons)
+    return body + "<details><summary>What each control is allowed to do</summary>" + _transition_table() + "</details>"
+
+
+def _review_form(session: Session, account_id: int | None = None, strategy: str | None = None, netuid: int | None = None) -> str:
     actor = CURRENT.get()
     name = "" if actor is None else actor.username
-    body = f"<p>Status {html.escape(status)}. Blockers: {html.escape(listed)}.</p>"
-    body += _transition_table()
-    return body + (
-        '<form class="settings" method="post" action="/paper/review">'
-        "<fieldset><legend>Strategy version</legend>"
-        '<label>Version id <input name="version_id" inputmode="numeric" autocomplete="off">'
-        '<span class="field-help">The stored strategy version to review. Blank evidence is refused. '
-        "Approving records a human review and leaves the strategy row UNVALIDATED. A repeat returns that review.</span></label>"
+    account = "" if account_id is None else str(account_id)
+    filters, signals = _signal_table(session, strategy, netuid, account_id)
+    return filters + (
+        '<form class="settings wide" method="post" action="/paper/review">'
+        f'<input type="hidden" name="account" value="{html.escape(account)}">'
+        '<fieldset id="step-approve"><legend>3. Approve a strategy</legend>'
+        f"<label>Strategy version {_version_select(session)}"
+        '<span class="field-help">The list shows stored versions, newest first. If none are stored, type the version id. '
+        "Blank evidence is refused. Approving records a human review and leaves the strategy row UNVALIDATED. "
+        "A repeat returns that review.</span></label>"
         f'<p>Reviewer {html.escape(name) or "not signed in"}. The form does not accept a different name.</p>'
         '<label>Evidence <input name="evidence" maxlength="500" autocomplete="off">'
-        '<span class="field-help">What was reviewed. A URL is refused. This form does not invent a backtest result.</span></label>'
-        '<label><span><input type="checkbox" name="confirm" value="on"> Confirm this review</span>'
-        '<span class="field-help">Required for approve, revoke, validate, reject, and revoke signal. Request review does not need it.</span></label>'
+        '<span class="field-help">What you reviewed, in your own words. A URL is refused. This form does not invent a backtest result.</span></label>'
         '<p><button name="action" value="approve">Approve version</button> '
         '<button name="action" value="revoke_strategy">Revoke version</button></p>'
         "</fieldset>"
-        "<fieldset><legend>Signal</legend>"
-        '<label>Signal id <input name="signal_id" maxlength="200" autocomplete="off">'
-        '<span class="field-help">One signal. There is no approve-all action.</span></label>'
-        '<label>Expiry <input name="expires_at" type="datetime-local">'
-        '<span class="field-help">Required to validate. It must be later than the review time. The same expiry returns the same signal.</span></label>'
-        '<p><button name="action" value="request">Request review</button> '
-        '<button name="action" value="validate">Validate</button> '
+        '<fieldset id="step-signals"><legend>4. Validate BUY signals</legend>'
+        + signals
+        + '<label>Expiry preset <select name="expiry_preset">'
+        '<option value="24h" selected>24 hours from now</option>'
+        '<option value="1h">1 hour from now</option>'
+        '<option value="">Use the date box instead</option>'
+        "</select>"
+        '<span class="field-help">Used when the date box is empty. 24 hours is the starting choice. The time must be later than this review. '
+        "Each selected signal is validated on its own, with this same expiry. "
+        "If one of them cannot be validated, none of the selected ones are saved.</span></label>"
+        '<label>Custom expiry <input name="expires_at" type="datetime-local">'
+        '<span class="field-help">Optional. If you fill this in, it is used instead of the preset.</span></label>'
+        '<label>One signal id <input name="signal_id" maxlength="200" autocomplete="off">'
+        '<span class="field-help">Use this only when the signal is not in the table. There is no approve-all action.</span></label>'
+        '<label><span><input type="checkbox" name="confirm" value="on"> Confirm this review</span>'
+        '<span class="field-help">Required for approve, revoke, validate, reject, and revoke signal. Request review does not need it. '
+        "Checking this box is the human confirmation for every signal you selected.</span></label>"
+        '<p><button name="action" value="validate">Validate selected</button> '
+        '<button name="action" value="request">Request review</button> '
         '<button name="action" value="reject">Reject</button> '
         '<button name="action" value="revoke_signal">Revoke signal</button></p>'
         "</fieldset></form>"

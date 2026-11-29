@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — paper setup guide — 2026-11-29
+
+Status: `/btps` walks account, risk, strategy approval, signal validation, and arming in that order. `execution_enabled` stays false. No migration was added.
+
+- Each blocker code is a sentence and a link to the step that fixes it. A short form code, such as confirm, expiry, or evidence, is shown the same way. A message that is already a sentence is left as it is. Risk budget and stop distance stay blank until typed, with an example of r = 0.01 and d = 0.05. Strategy versions are a dropdown. BUY signals can be selected together and are still validated one by one after the confirmation box.
+
 ## Goal A — compatible spec for backtest and paper — 2026-11-29
 
 Status: backtest and paper bind stored COMPATIBLE decoders before they read a range. `execution_enabled` stays false. An unknown spec is still rejected.
