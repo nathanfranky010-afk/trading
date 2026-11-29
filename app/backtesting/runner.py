@@ -16,7 +16,7 @@ from app.backtesting.execution.runtime_quote import MODEL_VERSION, QuotedFill, Q
 from app.backtesting.metrics import ClosedTrade, EquityPoint, Performance, measure
 from app.backtesting.risk import RiskOrder, RiskPolicy, check_order
 from app.backtesting.warehouse import DATASET_VERSION, DecisionPoint, RunSpec, Window, load, run_key, stored_quotes
-from app.blockchain.spec_gate import SUPPORTED_SPECS
+from app.blockchain.spec_gate import supported_versions
 from app.config.settings import Settings
 from app.core.errors import ConfigError
 from app.database.models.base import RAO_PER_TAO
@@ -192,7 +192,7 @@ def claim(session: Session, prepared: Prepared, *, now: datetime, retry: bool = 
         seed=spec.seed,
         network="finney",
         spec_version=single,
-        supported_parser=single is not None and single in SUPPORTED_SPECS,
+        supported_parser=single is not None and single in supported_versions(),
         execution_enabled=False,
         result_is_performance=False,
         statement=STATEMENT,
@@ -672,7 +672,7 @@ EXPLANATIONS = {
     "no_ingestion_checkpoint": "no live_blocks checkpoint is stored",
     "range_not_stored": "the first or last block of the range is not stored",
     "missing_block": "the range has a gap in stored blocks",
-    "unsupported_spec": "a block in the range has a spec outside 491, 492, 493, 494, and 495",
+    "unsupported_spec": "a block in the range has a spec with no seeded parser and no stored COMPATIBLE decoder",
     "missing_spot": "a pool row in the range has no spot price",
     "missing_fee": "a pool row in the range has no fee rate",
     "missing_reserve": "a pool row in the range has no reserve",

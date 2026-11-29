@@ -42,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
         log.error("%s", exc)
         return 78
     engine = create_engine(url)
+    from app.blockchain.adaptation import bind_stored_decoders
+
+    bind_stored_decoders(engine)
     try:
         with Session(engine) as session:
             account = session.scalar(select(PaperAccount).where(PaperAccount.name == args.account))
