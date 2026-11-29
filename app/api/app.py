@@ -6,7 +6,7 @@ import base64
 import json
 from pathlib import Path
 from collections.abc import Callable, Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -767,7 +767,12 @@ def create_app(
         return HTMLResponse(body, status_code=status_code)
 
     @app.get("/btps", response_class=HTMLResponse)
-    def btps_page(account: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
+    def btps_page(
+        account: str | None = None,
+        strategy: str | None = None,
+        netuid: str | None = None,
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
         try:
             account_id = int(account) if account else None
         except ValueError:
@@ -775,7 +780,16 @@ def create_app(
                 layout.page("Paper", layout.state_block(400, "invalid_argument", "account takes a whole number."), active="/btps"),
                 status_code=400,
             )
-        status_code, body = render_btps(session, account_id=account_id)
+        subnet = None
+        if netuid:
+            try:
+                subnet = int(netuid)
+            except ValueError:
+                return HTMLResponse(
+                    layout.page("Paper", layout.state_block(400, "invalid_argument", "netuid takes a whole number."), active="/btps"),
+                    status_code=400,
+                )
+        status_code, body = render_btps(session, account_id=account_id, strategy=strategy or None, netuid=subnet)
         return HTMLResponse(body, status_code=status_code)
 
     @app.post("/paper/settings", response_class=HTMLResponse)
@@ -808,7 +822,7 @@ def create_app(
             session.commit()
         except ConfigError as exc:
             session.rollback()
-            status_code, body = render_btps(session, account_id=None, error=str(exc), form=form)
+            status_code, body = render_btps(session, account_id=_account_id(form), error=str(exc), form=form)
             return HTMLResponse(body, status_code=400)
         return RedirectResponse(f"/btps?account={account.account_id}", status_code=303)
 
@@ -835,9 +849,11 @@ def create_app(
             session.commit()
         except ConfigError as exc:
             session.rollback()
-            status_code, body = render_btps(session, account_id=None, error=str(exc), form=form)
+            status_code, body = render_btps(session, account_id=_account_id(form), error=str(exc), form=form)
             return HTMLResponse(body, status_code=400)
-        return RedirectResponse("/btps", status_code=303)
+        account = form.get("account", "")
+        target = f"/btps?account={account}" if account.isdigit() else "/btps"
+        return RedirectResponse(target, status_code=303)
 
     @app.get("/btes", response_class=HTMLResponse)
     def btes_page(order: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
@@ -1091,6 +1107,36 @@ def create_app(
     return app
 
 
+def _signal_ids(form: dict[str, str]) -> list[str]:
+    raw = form.get("signal_ids") or form.get("signal_id") or ""
+    seen: list[str] = []
+    for part in raw.replace(",", "\n").split("\n"):
+        item = part.strip()
+        if item and item not in seen:
+            seen.append(item)
+    return seen
+
+
+def _account_id(form: dict[str, str]) -> int | None:
+    raw = form.get("account", "")
+    return int(raw) if raw.isdigit() else None
+
+
+def _review_expiry(form: dict[str, str], reviewed_at: datetime) -> datetime:
+    raw = (form.get("expires_at") or "").strip()
+    if raw:
+        expiry = _time(raw, "expires_at")
+        if not isinstance(expiry, datetime):
+            raise ConfigError("expiry")
+        return expiry
+    preset = form.get("expiry_preset") or ""
+    if preset == "1h":
+        return reviewed_at + timedelta(hours=1)
+    if preset == "24h":
+        return reviewed_at + timedelta(hours=24)
+    raise ConfigError("expiry")
+
+
 def _apply_review(session: Session, form: dict[str, str], reviewed_at: datetime) -> None:
     action = form.get("action", "")
     operator = form.get("operator", "")
@@ -1116,10 +1162,12 @@ def _apply_review(session: Session, form: dict[str, str], reviewed_at: datetime)
         revoke_signal(session, signal_id, operator, reviewed_at)
         return
     if action == "validate":
-        expiry = _time(form.get("expires_at") or None, "expires_at")
-        if not isinstance(expiry, datetime):
-            raise ConfigError("expiry")
-        validate_signal(session, signal_id, operator, expiry, reviewed_at)
+        expiry = _review_expiry(form, reviewed_at)
+        ids = _signal_ids(form)
+        if not ids:
+            raise ConfigError("signal_id")
+        for one_id in ids:
+            validate_signal(session, one_id, operator, expiry, reviewed_at)
         return
     raise ConfigError("action")
 

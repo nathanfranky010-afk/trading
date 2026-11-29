@@ -80,6 +80,7 @@ section:not(:has(table, form, .state, .scroll, ul, svg, .summary, .cards)):has(>
 form.filters{display:flex;flex-wrap:wrap;gap:.85rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:.9rem 1rem;margin-bottom:1rem}
 form.filters label,form.auth label,form.settings label{display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--muted);gap:.3rem}
 form.settings{display:grid;gap:1rem;max-width:42rem}
+form.settings.wide{max-width:none}
 form.settings fieldset{border:1px solid var(--line);border-radius:12px;margin:0;padding:.9rem 1rem 1rem}
 form.settings legend{font-weight:700;padding:0 .25rem}
 .field-help{font-weight:400;color:var(--muted);font-size:13px;line-height:1.45}
@@ -108,6 +109,15 @@ tbody tr:hover td{background:#f7f9fc}
 .scroll table{margin:0}
 .muted{color:var(--muted)}
 time,.badge{white-space:nowrap}
+.steps{list-style:none;margin:0;padding:0 1rem 1rem;display:grid;gap:.55rem}
+.steps li{display:flex;gap:.7rem;align-items:flex-start}
+.steps .n{flex:none;width:1.45rem;height:1.45rem;border-radius:999px;display:grid;place-items:center;background:#111;color:#fff;font-size:11px;font-weight:700}
+.steps .n.done{background:var(--ok)}
+.steps .n.next{background:var(--warn)}
+.steps p{margin:.15rem 0 0}
+.blockers{margin:.2rem 1rem .8rem;padding:0;list-style:none}
+.blockers li{margin:.7rem 0}
+.blockers p{margin:.2rem 0 0}
 .note{color:var(--muted);font-size:13px;margin:.15rem 0 .75rem}
 .badge{display:inline-block;padding:.08rem .5rem;border-radius:999px;font-size:12px;font-weight:650;background:#eef1f6;color:var(--info)}
 .badge.ok{background:#e5f6ec;color:var(--ok)}

@@ -237,7 +237,12 @@ async def _form(request: Request) -> dict[str, str]:
     if len(body) > MAX_FORM_BYTES:
         return {}
     parsed = parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
-    return {key: values[0] for key, values in parsed.items()}
+    result = {key: values[0] for key, values in parsed.items() if values}
+    chosen = [item for item in parsed.get("signal_id", []) if item]
+    if chosen:
+        result["signal_id"] = chosen[0]
+        result["signal_ids"] = "\n".join(chosen)
+    return result
 
 
 def _safe_next(value: str) -> str:
