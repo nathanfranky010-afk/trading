@@ -13,6 +13,7 @@ from app.config.loader import load_config
 from app.core.errors import ConfigError
 from app.database.partitions import PartitionPrivilegeError
 from app.core.logging import configure_logging
+from app.workers.catchup import add_catchup_arguments, policy_from_args
 from app.workers.cli import build_parser
 from app.workers.schedule import install_stop, run_scheduled
 
@@ -24,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--run", action="store_true", help="Publish stored pools and their checkpoints once")
     mode.add_argument("--follow", action="store_true", help="Repeat the pass after btas.schedule_seconds")
+    add_catchup_arguments(parser)
     args = parser.parse_args(argv)
     settings = load_config(args.config, require_database=True)
     configure_logging(settings.log.level, "analytics")
@@ -33,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.follow and settings.btas.schedule_seconds is None:
         raise ConfigError("btas.schedule_seconds is not set")
+    catchup = policy_from_args("ANALYTICS", args)
     from app.analytics.pipeline import run_pipeline
     from app.analytics.publish import publish
     from app.core.errors import LockHeld
@@ -54,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
                 with Session(engine) as session:
                     publish(session)
                     session.expunge_all()
-                    for result in run_pipeline(session, settings):
+                    for result in run_pipeline(session, settings, catchup=catchup):
                         log.info(
                             "%s %s last_block=%s rows=%s %s",
                             result.stream,

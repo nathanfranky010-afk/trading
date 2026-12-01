@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.config.loader import load_config
 from app.core.errors import ConfigError
 from app.core.logging import configure_logging
+from app.workers.catchup import add_catchup_arguments, policy_from_args
 from app.workers.cli import build_parser
 from app.workers.schedule import install_stop, run_scheduled
 
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--run", action="store_true", help="Evaluate stored lifecycles and write signals once")
     mode.add_argument("--follow", action="store_true", help="Repeat the pass after btas.schedule_seconds")
+    add_catchup_arguments(parser)
     args = parser.parse_args(argv)
     settings = load_config(args.config, require_database=True)
     configure_logging(settings.log.level, "strategies")
@@ -39,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.follow and settings.btas.schedule_seconds is None:
         raise ConfigError("btas.schedule_seconds is not set")
+    catchup = policy_from_args("STRATEGIES", args)
     from app.core.errors import LockHeld
     from app.database.locks import role_lock
     from app.strategy.publish import StrategyInterrupted, publish, research_registry
@@ -58,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
                 with role_lock(engine, LOCK):
                     with Session(engine) as session:
                         try:
-                            result = publish(session, research_registry(), stop=lambda: _stop)
+                            result = publish(session, research_registry(), stop=lambda: _stop, catchup=catchup)
                         except StrategyInterrupted:
                             session.rollback()
                             log.info("stopped before commit", extra={"status": "stopped", "exit_code": 0})
@@ -66,10 +69,11 @@ def main(argv: list[str] | None = None) -> int:
                         session.commit()
                 elapsed = time.perf_counter() - started
                 log.info(
-                    "status=%s stored=%s rejected=%s decision=%s watermark=%s ingestion=%s lag_blocks=%s elapsed=%.3f",
+                    "status=%s stored=%s rejected=%s skipped=%s decision=%s watermark=%s ingestion=%s lag_blocks=%s elapsed=%.3f",
                     result.status,
                     result.stored,
                     result.rejected,
+                    result.skipped_blocks,
                     result.decision_block,
                     result.watermark_block,
                     result.ingestion_block,

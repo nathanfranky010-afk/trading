@@ -1,5 +1,14 @@
 # Progress
 
+## Goal A — strategy and analytics catch-up — 2026-12-01
+
+Status: a follower that is more than 300 blocks behind the stored head jumps forward. `execution_enabled` stays false. No migration was added. Nothing is written for the skipped blocks.
+
+- `BTIS_STRATEGIES_MAX_LAG_BLOCKS` and `BTIS_ANALYTICS_MAX_LAG_BLOCKS` default to 300. `0` turns the automatic jump off. `BTIS_CATCHUP_WARMUP_BLOCKS` defaults to 1,250, which is 50 five-minute bars. A worker can override that with `BTIS_STRATEGIES_WARMUP_BLOCKS` or `BTIS_ANALYTICS_WARMUP_BLOCKS`.
+- The strategy watermark lands `min(max lag, warm-up)` blocks behind the analytics coverage block. With the defaults that is 300 blocks. The jump is stored on `system_health.last_error` as `skipped:<count>:<first>-<last>:head=<head>` and logged with the count. The next pass keeps walking that tail until the chain moves more than the max lag past the recorded head.
+- A signal after the jump is stored only when a stored 5-minute candle covers the lookback. Candles from before a gap do not count. The analytics pass, when it is behind by more than its max lag, processes the lookback plus that tail and does not scan the skipped events. Its checkpoint still advances only through the blocks it processed.
+- `--skip-to-head` forces the jump. `--from-block N` moves the watermark to that block. The two flags are not combined. Restart analytics, let one pass commit, then restart strategies. Paper is unchanged and still ignores signals from before its own confirmation time.
+
 ## Goal A — partition maintenance — 2026-12-01
 
 Status: upcoming months are created by the migrate role. `execution_enabled` stays false. `btis_writer` was not given CREATE. No migration was added.

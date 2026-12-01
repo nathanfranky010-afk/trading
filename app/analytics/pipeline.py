@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextvars
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -34,6 +36,14 @@ from app.processing.candles import bucket_start
 from app.processing.flows import flow_formula
 from app.processing.flows import FlowInput, build_flows, store_flows
 from app.processing.trades import FEE_RATE, ClassifiedTrade, execution_price_rao
+from app.workers.catchup import (
+    CatchupPolicy,
+    analytics_resume_block,
+    parse_held_head,
+    policy_from_env,
+    skip_note,
+    stored_block_at_or_before,
+)
 from app.processing.wallets import (
     buy_hits,
     parse_transfer,
@@ -103,11 +113,26 @@ class Outcome:
 
 
 Step = Callable[[Session, Settings, int, int, int | None, datetime], Outcome]
+_POLICY: contextvars.ContextVar[CatchupPolicy | None] = contextvars.ContextVar("btis_analytics_catchup", default=None)
 
 
-def run_pipeline(session: Session, settings: Settings, *, now: datetime | None = None) -> list[ModuleResult]:
+def run_pipeline(
+    session: Session,
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+    catchup: CatchupPolicy | None = None,
+) -> list[ModuleResult]:
     """Trades, then candles, flows, and whales, then anomalies. No ingestion checkpoint means no work."""
     moment = now or datetime.now(timezone.utc)
+    token = _POLICY.set(catchup if catchup is not None else policy_from_env("ANALYTICS"))
+    try:
+        return _run_pipeline(session, settings, moment)
+    finally:
+        _POLICY.reset(token)
+
+
+def _run_pipeline(session: Session, settings: Settings, moment: datetime) -> list[ModuleResult]:
     ingestion = session.get(CollectionCheckpoint, INGESTION)
     if ingestion is None or ingestion.last_block is None:
         return []
@@ -164,10 +189,43 @@ def latest_status(session: Session, stream: str) -> tuple[str, str | None] | Non
     ).first()
     if row is None:
         return None
-    if row.last_error is None:
-        return PROCESSED, None
+    if row.last_error is None or row.last_error.startswith("skipped:"):
+        return PROCESSED, row.last_error
     code, _, detail = row.last_error.partition(": ")
     return code, detail or None
+
+
+def _resume(
+    session: Session,
+    stream: str,
+    previous: int | None,
+    segment_first: int,
+    limit: int,
+    policy: CatchupPolicy,
+) -> tuple[int, int | None]:
+    start, resume = analytics_resume_block(
+        previous,
+        segment_first,
+        limit,
+        policy,
+        held_head=parse_held_head(_stream_note(session, stream)),
+    )
+    if resume is None:
+        return start, None
+    snapped = stored_block_at_or_before(session, resume)
+    if snapped is None or previous is None or snapped <= previous:
+        walked = segment_first if previous is None or previous < segment_first else previous + 1
+        return walked, None
+    return snapped + 1, snapped
+
+
+def _stream_note(session: Session, stream: str) -> str | None:
+    return session.scalars(
+        select(SystemHealth.last_error)
+        .where(SystemHealth.process == HEALTH_PREFIX + stream)
+        .order_by(SystemHealth.sampled_at.desc())
+        .limit(1)
+    ).first()
 
 
 def _run(
@@ -184,7 +242,25 @@ def _run(
     limit = min(limit, segment.last)
     if previous is not None and previous >= limit:
         return ModuleResult(stream, UP_TO_DATE, previous, 0)
-    start = segment.first if previous is None or previous < segment.first else previous + 1
+    policy = _POLICY.get()
+    if policy is None:
+        policy = policy_from_env("ANALYTICS")
+    start, resume = _resume(session, stream, previous, segment.first, limit, policy)
+    previous_for_step = previous if resume is None else resume
+    note = None
+    if resume is not None and previous is not None and resume > previous:
+        count = resume - previous
+        note = skip_note(count, previous + 1, resume, limit)
+        logging.getLogger("btis.workers").info(
+            "skipped %s blocks %s through %s on %s; resume %s; lookback %s; head %s",
+            count,
+            previous + 1,
+            resume,
+            stream,
+            resume,
+            policy.warmup,
+            limit,
+        )
     if start > limit:
         return ModuleResult(stream, UP_TO_DATE, previous, 0)
     _bind_unseen_specs(session, start, limit)
@@ -205,7 +281,7 @@ def _run(
         return _done(session, ModuleResult(stream, UNSUPPORTED, previous, 0, unsupported), marker)
     try:
         with session.begin_nested():
-            outcome = step(session, settings, start, end, previous, moment)
+            outcome = step(session, settings, start, end, previous_for_step, moment)
             if outcome.status == PROCESSED:
                 _advance(session, stream, end, moment)
     except Exception as exc:
@@ -218,8 +294,8 @@ def _run(
     if unsupported is not None:
         _health(session, stream, UNSUPPORTED, end, unsupported, moment)
         return _done(session, ModuleResult(stream, UNSUPPORTED, end, outcome.rows, unsupported), marker)
-    _health(session, stream, PROCESSED, end, None, moment)
-    return _done(session, ModuleResult(stream, PROCESSED, end, outcome.rows), marker)
+    _health(session, stream, PROCESSED, end, note, moment)
+    return _done(session, ModuleResult(stream, PROCESSED, end, outcome.rows, note), marker)
 
 
 def _bind_unseen_specs(session: Session, start: int, end: int) -> None:
@@ -838,7 +914,10 @@ def _health(session: Session, stream: str, status: str, last_block: int | None, 
         session.add(row)
     row.committed_height = last_block
     row.database_ok = True
-    row.last_error = None if status == PROCESSED else f"{status}: {detail or ''}".rstrip(": ")
+    if status == PROCESSED:
+        row.last_error = detail if detail is not None and detail.startswith("skipped:") else None
+    else:
+        row.last_error = f"{status}: {detail or ''}".rstrip(": ")
     session.flush()
 
 
