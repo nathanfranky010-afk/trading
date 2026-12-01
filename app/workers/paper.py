@@ -175,6 +175,17 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
         account = session.get(PaperAccount, account_id)
         if account is None:
             return
+        if account.mode == "REALTIME_PAPER":
+            from app.paper.policy_validate import apply_new_signal_policy
+
+            try:
+                validated = apply_new_signal_policy(session, account.id, datetime.now(timezone.utc))
+            except Exception as exc:
+                session.rollback()
+                log.warning("new-signal policy skipped: %s", type(exc).__name__)
+                return
+            if validated:
+                log.info("validated %s new signals", validated)
         result = run_once(session, account.id, limit=limit)
         session.commit()
     log.info("status=%s processed=%s reason=%s", result.status, result.processed, result.reason)

@@ -41,7 +41,9 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 | Backtests | `python -m app.workers.backtest` | `BTIS_RESEARCH_DATABASE_URL` |
 | Paper ledger | `python -m app.workers.paper` | research URL for historical replay; `BTIS_PAPER_DATABASE_URL`, else `BTIS_DATABASE_URL`, for `REALTIME_PAPER`. The name must end in `_test` |
 | Users | `python -m app.workers.users` | research URL, or `--database main` |
-| Research pages | `python -m uvicorn app.api.research:app --host 127.0.0.1 --port 8766` | `BTIS_RESEARCH_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL` |
+| Research pages | `python -m uvicorn app.api.research:app --host 127.0.0.1 --port 8766` | `BTIS_RESEARCH_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL`. With `BTIS_ENVIRONMENT=test` and those unset, `BTIS_DATABASE_URL` |
+| Setup | Open `/setup` on the research app | Same database as paper when the URLs match |
+| Environment | Open `/environment` on the research app | The paper database when it is separate, else the research database |
 | Warehouse JSON | `python -m uvicorn app.api.main:app --host 127.0.0.1 --port 8080` | `BTIS_DATABASE_URL_READER` |
 
 The worker commands above check configuration and return. `--collect` on the live worker opens the chain. `--run` on analytics, strategies, backtests, and paper opens the database. Details are in `docs/OPERATIONS.md`.
@@ -117,4 +119,5 @@ make desk
 | [docs/SECURITY.md](docs/SECURITY.md) | Read-only chain access and database roles |
 | [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | Phase plan and exit criteria |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | What has been run and what remains blocked |
+| [docs/architecture-unified.md](docs/architecture-unified.md) | How the modules share one database, and where they still do not |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Gaps the implementation does not paper over |

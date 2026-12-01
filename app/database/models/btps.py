@@ -100,6 +100,10 @@ class PaperWorker(BtpsBase):
     last_block: Mapped[int | None] = mapped_column(BigInteger)
     last_signal_id: Mapped[str | None] = mapped_column(Text)
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
+    auto_validate: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_validate_hours: Mapped[int | None] = mapped_column(Integer)
+    auto_validate_limit: Mapped[int | None] = mapped_column(Integer)
+    auto_validate_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
