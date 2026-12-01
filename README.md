@@ -38,13 +38,32 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 | Analytics | `python -m app.workers.analytics` | `BTIS_DATABASE_URL` |
 | Telegram test | `make telegram-test` | No database. Needs `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID` |
 | Strategies | `python -m app.workers.strategies` | `BTIS_DATABASE_URL` |
-| Backtests | `python -m app.workers.backtest` | `BTIS_DATABASE_URL` |
-| Paper ledger | `python -m app.workers.paper` | research URL, and the name must end in `_test` |
+| Backtests | `python -m app.workers.backtest` | `BTIS_RESEARCH_DATABASE_URL` |
+| Paper ledger | `python -m app.workers.paper` | research URL for historical replay; `BTIS_PAPER_DATABASE_URL`, else `BTIS_DATABASE_URL`, for `REALTIME_PAPER`. The name must end in `_test` |
 | Users | `python -m app.workers.users` | research URL, or `--database main` |
 | Research pages | `python -m uvicorn app.api.research:app --host 127.0.0.1 --port 8766` | `BTIS_RESEARCH_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL` |
 | Warehouse JSON | `python -m uvicorn app.api.main:app --host 127.0.0.1 --port 8080` | `BTIS_DATABASE_URL_READER` |
 
 The worker commands above check configuration and return. `--collect` on the live worker opens the chain. `--run` on analytics, strategies, backtests, and paper opens the database. Details are in `docs/OPERATIONS.md`.
+
+`BTIS_PAPER_DATABASE_URL` is the live collector database for a `REALTIME_PAPER` account. When it is unset, that mode uses `BTIS_DATABASE_URL`. Backtests and historical replay keep using `BTIS_RESEARCH_DATABASE_URL` (or `BTIS_TEST_DATABASE_URL`). Do not point any of these at the production database `btis`. A name that does not end in `_test` is refused when `BTIS_MODE=test`, and the paper worker and the backfill command refuse it in every mode.
+
+```text
+python -m app.workers.paper --follow --account NAME
+ionice -c 3 nice -n 19 python -m app.workers.backfill range --from 9521466 --to 9584696
+```
+
+The paper command repeats one pass until the account is paused or stopped, or until SIGTERM or SIGINT. It does not arm the account, approve a strategy, or validate a signal. Quotes for a new BUY, SELL, or REDUCE signal are stored at that signal's block for 1, 10, 100, and 1000 TAO. The chain call is read-only.
+
+The backfill range is the history gap 9,521,466–9,584,696. The same command resumes from the stored cursor. It waits one second between blocks (`--interval 0` turns the wait off) and writes only to a database whose name ends in `_test`. `ionice -c 3` is the idle I/O class and `nice -n 19` is the lowest CPU priority, so the catch-up does not saturate a SATA SSD. Nothing in this repository installs that command.
+
+`deployment/paper-follow.sh` is a template. It is not installed. Copy it to `~/.config/btis/paper.sh`, set `BTIS_ROOT` and `BTIS_PAPER_ACCOUNT`, and start it by hand. A reboot line, also not installed, is:
+
+```text
+@reboot $HOME/.config/btis/paper.sh
+```
+
+The script uses `setsid` and `nohup` and appends to `~/.local/state/btis/paper.log`.
 
 ## Telegram alerts
 

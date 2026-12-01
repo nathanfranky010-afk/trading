@@ -1,5 +1,14 @@
 # Progress
 
+## Goal A — real-time paper follow — 2026-12-01
+
+Status: a `REALTIME_PAPER` account reads the live collector database. `execution_enabled` stays false. No migration was added.
+
+- `BTIS_PAPER_DATABASE_URL` selects that database. When it is unset, real-time paper uses `BTIS_DATABASE_URL`. Historical replay and backtests stay on `BTIS_RESEARCH_DATABASE_URL`. A database named `btis`, and any name that does not end in `_test`, is refused.
+- New BUY, SELL, and REDUCE signals get a stored quote at the signal block for 1, 10, 100, and 1000 TAO. The quote call is the backtest worker's read-only runtime quote. Nothing is approved, validated, or armed.
+- `python -m app.workers.paper --follow --account NAME` repeats the pass. Pause and stop are the worker status. SIGTERM and SIGINT exit 0. Analytics and strategies raise the same stop instead of waiting out the current sleep.
+- The history gap command is `ionice -c 3 nice -n 19 python -m app.workers.backfill range --from 9521466 --to 9584696`. The job resumes from its cursor, waits one second between blocks, and writes only to a `_test` database. `deployment/paper-follow.sh` and the `@reboot` line are templates. Neither is installed.
+
 ## Goal A — paper setup guide — 2026-11-29
 
 Status: `/btps` walks account, risk, strategy approval, signal validation, and arming in that order. `execution_enabled` stays false. No migration was added.

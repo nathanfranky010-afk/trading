@@ -8,7 +8,6 @@ The advisory lock name is `strategies`.
 from __future__ import annotations
 
 import logging
-import signal
 import time
 
 from sqlalchemy import create_engine
@@ -19,7 +18,7 @@ from app.config.loader import load_config
 from app.core.errors import ConfigError
 from app.core.logging import configure_logging
 from app.workers.cli import build_parser
-from app.workers.schedule import run_scheduled
+from app.workers.schedule import install_stop, run_scheduled
 
 LOCK = "strategies"
 _RETRY_DELAY_SECONDS = 2
@@ -46,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     from app.workers.service import is_service, preflight
 
     preflight(settings, service=is_service(), urls=(settings.database_url,))
-    _install_stop_handlers()
+    restore_stop = _install_stop_handlers()
     engine = create_engine(settings.database_url)
     from app.blockchain.adaptation import bind_stored_decoders
 
@@ -100,18 +99,20 @@ def main(argv: list[str] | None = None) -> int:
             sleep=time.sleep,
             stop=lambda: _stop,
         )
+    except KeyboardInterrupt:
+        log.info("stopped")
+        return 0
     finally:
+        restore_stop()
         engine.dispose()
 
 
-def _install_stop_handlers() -> None:
-    def request(signum, _frame) -> None:
-        del signum
+def _install_stop_handlers():
+    def mark() -> None:
         global _stop
         _stop = True
 
-    signal.signal(signal.SIGTERM, request)
-    signal.signal(signal.SIGINT, request)
+    return install_stop(mark)
 
 
 if __name__ == "__main__":
