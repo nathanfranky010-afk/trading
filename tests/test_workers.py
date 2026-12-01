@@ -1,4 +1,5 @@
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -30,6 +31,27 @@ def test_missing_database_url_fails(entry, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("BTIS_ENV_FILE", str(MISSING_ENV))
     with pytest.raises(ConfigError, match="BTIS_DATABASE_URL"):
         entry(["--config", str(BASE)])
+
+
+def test_worker_modules_call_main_and_paper_help_runs() -> None:
+    missing = []
+    for path in (project_root() / "app" / "workers").glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "def main(" not in text:
+            continue
+        if 'if __name__ == "__main__":' not in text:
+            missing.append(path.name)
+    assert missing == []
+    result = subprocess.run(
+        [sys.executable, "-m", "app.workers.paper", "--help"],
+        cwd=project_root(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert "--follow" in result.stdout
+    assert result.stderr == ""
 
 
 def test_an_unset_interval_runs_one_pass_and_does_not_sleep() -> None:

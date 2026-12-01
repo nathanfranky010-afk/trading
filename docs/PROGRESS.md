@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — paper command entry — 2026-12-01
+
+Status: `python -m app.workers.paper` calls `main` and returns its exit code. `execution_enabled` stays false. No migration was added.
+
+- The module had no `__main__` block, so the follow command exited 0 before it logged anything. `btis-paper` is the console script. The other worker modules already called `main`.
+
 ## Goal A — beginner navigation — 2026-12-01
 
 Status: the research shell shows Home, Setup, Signals, Paper trading, and Backtests. `execution_enabled` stays false. No migration was added.

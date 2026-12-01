@@ -211,3 +211,9 @@ def _install_stop():
         _stop = True
 
     return install_stop(mark)
+
+
+if __name__ == "__main__":
+    from app.workers.service import main_entry
+
+    main_entry("paper", main)
