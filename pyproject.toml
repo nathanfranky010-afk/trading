@@ -34,6 +34,7 @@ btis-backfill = "app.workers.backfill:main"
 btis-handoff = "app.workers.handoff:main"
 btis-live = "app.workers.live:main"
 btis-paper = "app.workers.paper:main"
+btis-partitions = "app.workers.partitions:main"
 btis-telegram = "app.workers.telegram:main"
 btis-users = "app.workers.users:main"
 

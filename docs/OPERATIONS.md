@@ -26,6 +26,12 @@ After the analytics commit, open `analysis_alerts` can be sent with Telegram `se
 - `python -m app.workers.analytics --run` reads `live_blocks` and stored chain rows. It writes `analytics_market_overviews` only when a closed window fits in the stored span, and `analytics_subnet_analysis` only when a subnet snapshot is stored. It then runs `app/analytics/pipeline.py` in this order: trades, then candles, flows, and whales, then anomalies. `live_blocks` is not moved.
 - `python -m app.workers.strategies --run` evaluates the research rules against stored pools. It writes signals and the `btss_registry` checkpoint only when at least one signal is stored. Every stored signal has `execution_enabled` false and `validation_status` UNVALIDATED. A missing history or feature becomes `BLOCKED` or `NO_SIGNAL`. No signal is written when `live_blocks` is absent.
 
+`python -m app.workers.partitions` creates the current block range and month plus the following months. It reads `BTIS_MIGRATE_DATABASE_URL` and refuses the writer URL and a database named `btis` in test mode. It does not grant CREATE to `btis_writer`. When the partitions already exist it does not run DDL. The analytics worker, which cannot CREATE, returns without error in that case. If a month is missing it logs the migrate command once and exits 78, so a launcher that restarts on failure should not treat 78 as a crash to repeat. `deployment/partitions.sh` is a template. It is not installed. A monthly line, also not installed, is:
+
+```text
+@monthly BTIS_MIGRATE_DATABASE_URL=postgresql://btis_migrate@127.0.0.1:5432/btis_test $HOME/.config/btis/partitions.sh
+```
+
 `BTIS_ENVIRONMENT=test` makes an unset research URL use `BTIS_DATABASE_URL` and refuses a database named `btis`. Open `/setup` for the beginner path and `/environment` for the pipeline. After pulling this change, run `alembic upgrade head` as `btis_migrate` (revision `0348_setup_flow`) and restart the research app. The old pages stay available.
 
 The research page `/btps` creates a Follow new blocks account on `BTIS_PAPER_DATABASE_URL`, or on `BTIS_DATABASE_URL` when that is unset. Replay stored blocks stays on `BTIS_RESEARCH_DATABASE_URL`. The mode list starts empty. Approval, validation, and arming for an open account use that account's database, and the signal table is read from the same one. Restart the research app after deploying this. An account already stored as replay is left where it is.

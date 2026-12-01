@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — partition maintenance — 2026-12-01
+
+Status: upcoming months are created by the migrate role. `execution_enabled` stays false. `btis_writer` was not given CREATE. No migration was added.
+
+- `python -m app.workers.partitions` uses `BTIS_MIGRATE_DATABASE_URL` and keeps the anchor month plus the next five ready. Existing partitions are left alone. A database named `btis` is refused in test mode.
+- The analytics worker still checks the anchor month and the next two. When they exist it does not run DDL. When one is missing it logs the migrate command once and exits 78. `deployment/partitions.sh` and the `@monthly` line are templates. Neither is installed.
+
 ## Goal A — paper command entry — 2026-12-01
 
 Status: `python -m app.workers.paper` calls `main` and returns its exit code. `execution_enabled` stays false. No migration was added.

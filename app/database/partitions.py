@@ -121,32 +121,11 @@ def _is_privilege_error(exc: ProgrammingError) -> bool:
 def _privilege_message(block_starts: list[int], month_starts: list[date]) -> str:
     ranges = ", ".join(str(start) for start in block_starts) if block_starts else "none"
     months = ", ".join(item.isoformat() for item in month_starts) if month_starts else "none"
-    anchor_block = block_starts[0] if block_starts else 0
-    if month_starts:
-        time_expr = (
-            f"datetime.fromisoformat('{month_starts[0].isoformat()}').replace(tzinfo=timezone.utc)"
-        )
-    else:
-        time_expr = "datetime.now(timezone.utc)"
-    command = (
-        "BTIS_DATABASE_URL=<postgresql url for btis_migrate> "
-        ".venv/bin/python -c \""
-        "from datetime import datetime, timezone; "
-        "from sqlalchemy import create_engine; "
-        "import os; "
-        "from app.database.partitions import ensure_upcoming_partitions; "
-        "engine = create_engine(os.environ['BTIS_DATABASE_URL']); "
-        "connection = engine.connect(); "
-        "transaction = connection.begin(); "
-        f"ensure_upcoming_partitions(connection, anchor_block={anchor_block}, anchor_time={time_expr}); "
-        "transaction.commit(); "
-        "connection.close()\""
-    )
     return (
         "A partition is missing and the current role cannot CREATE on schema btis. "
         f"Missing block-range starts: {ranges}. Missing month starts: {months}. "
-        "Create them with the migrate role. Do not grant DDL to btis_writer. "
-        + command
+        "Run `python -m app.workers.partitions` with BTIS_MIGRATE_DATABASE_URL set to the "
+        "btis_migrate role. Do not grant DDL to btis_writer."
     )
 
 
@@ -161,16 +140,20 @@ def ensure_upcoming_partitions(
     *,
     anchor_block: int,
     anchor_time: datetime,
+    steps: int = FORWARD_STEPS,
 ) -> None:
-    """Create the anchor range plus the next two, and the anchor month plus the next two.
+    """Create the anchor range and month, then `steps - 1` ranges and months after them.
 
-    When every one of those partitions exists, this returns without DDL or GRANT.
-    A missing partition is created only when the current role can CREATE on schema
-    btis. Otherwise the call fails and names the migrate role.
+    The default is the anchor plus the next two. When every one of those partitions
+    exists, this returns without DDL or GRANT. A missing partition is created only
+    when the current role can CREATE on schema btis. Otherwise the call fails and
+    names the migrate command. btis_writer is not granted CREATE.
     """
+    if steps < 1:
+        raise ValueError("steps must be at least 1")
     moment = anchor_time if anchor_time.tzinfo else anchor_time.replace(tzinfo=timezone.utc)
-    block_starts = upcoming_block_starts(anchor_block)
-    month_starts = upcoming_month_starts(moment.date())
+    block_starts = upcoming_block_starts(anchor_block, steps)
+    month_starts = upcoming_month_starts(moment.date(), steps)
     missing_blocks = [start for start in block_starts if not _block_partition_exists(connection, start)]
     missing_months = [month for month in month_starts if not _month_partition_exists(connection, month)]
     if not missing_blocks and not missing_months:
