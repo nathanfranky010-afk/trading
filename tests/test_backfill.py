@@ -43,6 +43,7 @@ def test_a_historical_range_fetches_one_height_unless_asked() -> None:
 
     args = _parser().parse_args(["range", "--from", "9544050", "--to", "9549350"])
     assert args.batch == 1
+    assert args.interval == 1.0
 
 
 def test_backoff_grows_and_keeps_a_fixed_jitter() -> None:

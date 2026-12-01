@@ -18,6 +18,8 @@ from app.workers.cli import build_parser
 LIVE_LOCK = "live_blocks"
 RANGE_LOCK = "backfill_range"
 ARCHIVE_BATCH = 1
+# Blocks 9,521,466 through 9,584,696 are the stored history gap. The range command resumes inside it.
+HISTORY_GAP = (9_521_466, 9_584_696)
 
 
 def _parser():
@@ -29,6 +31,7 @@ def _parser():
     span.add_argument("--from", dest="start", type=int)
     span.add_argument("--to", dest="end", type=int)
     span.add_argument("--batch", type=int, default=ARCHIVE_BATCH, help="Heights fetched together. One avoids a 24-way archive fan-out.")
+    span.add_argument("--interval", type=float, default=1.0, help="Seconds to wait between blocks. 0 disables the wait.")
     commands.add_parser("status", help="List block backfill jobs")
     return parser
 
@@ -41,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         log.info("configuration accepted; pass gap, range, or status")
         return 0
+    require_backfill_database(settings.database_url)
     if args.command == "range":
         args.start, args.end = range_bounds(args.span, args.start, args.end)
     from sqlalchemy import create_engine
@@ -59,9 +63,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "gap":
             return _gap(settings, engine)
-        return _range(settings, engine, args.start, args.end, args.batch)
+        return _range(settings, engine, args.start, args.end, args.batch, args.interval)
     finally:
         engine.dispose()
+
+
+def require_backfill_database(url: str) -> str:
+    """Backfill writes only to a database whose name ends in `_test`. Production `btis` is refused."""
+    from sqlalchemy.engine import make_url
+
+    from app.core.errors import ConfigError
+
+    name = make_url(url).database or ""
+    if name == "btis" or not name.endswith("_test"):
+        raise ConfigError(f"backfill writes only to a database whose name ends in _test, not {name!r}")
+    return url
 
 
 def range_bounds(span: str | None, start: int | None, end: int | None) -> tuple[int, int]:
@@ -126,7 +142,7 @@ def _gap(settings, engine) -> int:
     return 0
 
 
-def _range(settings, engine, start: int, end: int, batch: int) -> int:
+def _range(settings, engine, start: int, end: int, batch: int, interval: float = 0) -> int:
     from sqlalchemy.orm import Session
 
     from app.blockchain.sdk import SdkChainReader
@@ -144,7 +160,7 @@ def _range(settings, engine, start: int, end: int, batch: int) -> int:
             reader = SdkChainReader(settings.chain)
             try:
                 await reader.connect()
-                job = await run_range(reader, engine, job_id, batch=batch)
+                job = await run_range(reader, engine, job_id, batch=batch, interval=interval)
             finally:
                 await reader.close()
             if job.status == "paused":

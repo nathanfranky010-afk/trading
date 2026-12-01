@@ -237,15 +237,28 @@ def environment_value(name: str, *, environ: Mapping[str, str] | None = None, en
 
 
 RESEARCH_URL_NAMES = ("BTIS_RESEARCH_DATABASE_URL", "BTIS_TEST_DATABASE_URL")
+PAPER_URL_NAMES = ("BTIS_PAPER_DATABASE_URL", "BTIS_DATABASE_URL")
 
 
 def research_database_url() -> str:
     """The research pages and btis-users read BTIS_RESEARCH_DATABASE_URL, else BTIS_TEST_DATABASE_URL."""
-    for name in RESEARCH_URL_NAMES:
+    return _first_url(RESEARCH_URL_NAMES, "the research pages")
+
+
+def paper_database_url() -> str:
+    """Real-time paper reads the live collector database.
+
+    BTIS_PAPER_DATABASE_URL wins. Otherwise the worker uses BTIS_DATABASE_URL.
+    """
+    return _first_url(PAPER_URL_NAMES, "real-time paper")
+
+
+def _first_url(names: tuple[str, ...], purpose: str) -> str:
+    for name in names:
         value = environment_value(name)
         if value:
             return _database_url(value, name)
-    raise ConfigError(f"set one of {', '.join(RESEARCH_URL_NAMES)} for the research pages")
+    raise ConfigError(f"set one of {', '.join(names)} for {purpose}")
 
 
 def _require_database(settings: Settings, require_database: bool) -> None:

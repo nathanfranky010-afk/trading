@@ -1,26 +1,37 @@
-"""Paper-trading command. It does not open the chain, and it refuses a database whose name does not end with `_test`.
+"""Paper-trading command. It does not sign or submit a transaction.
 
-The default command does not open the database. `--run` processes one checkpointed pass.
+REALTIME_PAPER reads BTIS_PAPER_DATABASE_URL, or BTIS_DATABASE_URL when that is unset.
+Historical replay stays on the research database. Both names must end in `_test`.
+
+The default command does not open a database. `--run` processes one pass. `--follow` repeats it.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from app.config.loader import load_config, research_database_url
+from app.config.loader import load_config, paper_database_url, research_database_url
 from app.core.errors import ConfigError
 from app.core.logging import configure_logging
-from app.database.models.btps import PaperAccount
-from app.paper.worker import emergency_stop, pause, require_test_database, resume, run_once
+from app.database.models.btps import PaperAccount, PaperWorker
+from app.paper.database import guarded_url, select_account_url
+from app.paper.worker import emergency_stop, pause, resume, run_once
 from app.workers.cli import build_parser
+from app.workers.schedule import install_stop
+
+FOLLOW_SECONDS = 12
+_stop = False
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser("btis-paper")
     parser.add_argument("--run", action="store_true", help="Process the next stored signals for one paper account")
+    parser.add_argument("--follow", action="store_true", help="Repeat the pass until pause, stop, or a signal")
     parser.add_argument("--pause", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--stop", action="store_true")
@@ -30,24 +41,39 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_config(args.config, require_database=False)
     configure_logging(settings.log.level, "paper")
     log = logging.getLogger("btis.workers")
-    if not (args.run or args.pause or args.resume or args.stop):
-        log.info("configuration accepted; pass --run to open the test database")
+    chosen = [name for name in ("run", "follow", "pause", "resume", "stop") if getattr(args, name)]
+    if not chosen:
+        log.info("configuration accepted; pass --run or --follow to open the test database")
         return 0
+    if len(chosen) > 1:
+        log.error("pass only one of --run, --follow, --pause, --resume, --stop")
+        return 78
     if not args.account:
         log.error("an account name is required")
         return 78
     try:
-        url = require_test_database(research_database_url())
+        url, account_id = locate(args.account)
     except ConfigError as exc:
         log.error("%s", exc)
-        return 78
+        return 1 if "not found" in str(exc) else 78
+    log.info("paper database %s", make_url(url).database)
     engine = create_engine(url)
     from app.blockchain.adaptation import bind_stored_decoders
 
     bind_stored_decoders(engine)
+    restore = _install_stop()
     try:
+        if args.follow:
+            return follow_loop(
+                once=lambda: _running_pass(engine, account_id, settings, args.limit),
+                prepare=lambda: _prepare(engine, account_id, settings, args.limit),
+                status=lambda: _status(engine, account_id),
+                sleep=_sleep,
+                stop=lambda: _stop,
+                interval=FOLLOW_SECONDS,
+            )
         with Session(engine) as session:
-            account = session.scalar(select(PaperAccount).where(PaperAccount.name == args.account))
+            account = session.get(PaperAccount, account_id)
             if account is None:
                 log.error("paper account was not found")
                 return 1
@@ -59,9 +85,118 @@ def main(argv: list[str] | None = None) -> int:
             elif args.resume:
                 resume(session, account.id, moment)
             else:
+                _prepare_session(session, account, settings, args.limit)
                 result = run_once(session, account.id, limit=args.limit)
                 log.info("status=%s processed=%s reason=%s", result.status, result.processed, result.reason)
             session.commit()
+    except KeyboardInterrupt:
+        log.info("stopped")
+        return 0
     finally:
+        restore()
         engine.dispose()
     return 0
+
+
+def follow_loop(*, once, status, sleep, stop, prepare=None, interval: float = FOLLOW_SECONDS) -> int:
+    """Repeat until the worker is stopped or `stop` is set. A paused worker stores quotes and posts nothing."""
+    prepare = prepare or (lambda: None)
+    while not stop():
+        state = status()
+        if state == "stopped":
+            return 0
+        prepare()
+        if state == "running":
+            once()
+        waited = 0.0
+        while waited < interval:
+            if stop():
+                return 0
+            step = min(1.0, interval - waited)
+            sleep(step)
+            waited += step
+    return 0
+
+
+def locate(name: str) -> tuple[str, int]:
+    """Find the account on the database its mode is allowed to use."""
+    research = guarded_url(research_database_url)
+    paper = guarded_url(paper_database_url)
+    if research is None and paper is None:
+        raise ConfigError("set one of BTIS_RESEARCH_DATABASE_URL, BTIS_PAPER_DATABASE_URL, BTIS_DATABASE_URL for paper")
+    found: list[tuple[str, str, int]] = []
+    for url in dict.fromkeys(item for item in (research, paper) if item):
+        engine = create_engine(url)
+        try:
+            with Session(engine) as session:
+                account = session.scalar(select(PaperAccount).where(PaperAccount.name == name))
+                if account is not None:
+                    found.append((url, account.mode or "", int(account.id)))
+        finally:
+            engine.dispose()
+    return select_account_url(found, research, paper)
+
+
+def _prepare(engine, account_id: int, settings, limit: int) -> None:
+    with Session(engine) as session:
+        account = session.get(PaperAccount, account_id)
+        if account is None:
+            return
+        _prepare_session(session, account, settings, limit)
+        session.commit()
+
+
+def _prepare_session(session: Session, account: PaperAccount, settings, limit: int) -> None:
+    if account.mode != "REALTIME_PAPER":
+        return
+    from app.paper.quotes import record_quotes, signals_needing_quotes
+    from app.workers.backtest import chain_fetcher
+
+    log = logging.getLogger("btis.workers")
+    try:
+        stored = record_quotes(
+            session,
+            signals_needing_quotes(session, limit),
+            settings.quotes.sizes_tao,
+            chain_fetcher(settings),
+            now=datetime.now(timezone.utc),
+        )
+    except Exception as exc:
+        session.rollback()
+        log.warning("quote fetch failed: %s", type(exc).__name__)
+        return
+    if stored:
+        log.info("stored %s quotes", stored)
+
+
+def _running_pass(engine, account_id: int, settings, limit: int) -> None:
+    log = logging.getLogger("btis.workers")
+    with Session(engine) as session:
+        account = session.get(PaperAccount, account_id)
+        if account is None:
+            return
+        result = run_once(session, account.id, limit=limit)
+        session.commit()
+    log.info("status=%s processed=%s reason=%s", result.status, result.processed, result.reason)
+
+
+def _status(engine, account_id: int) -> str:
+    with Session(engine) as session:
+        worker = session.get(PaperWorker, account_id)
+        if worker is None:
+            return "unarmed"
+        return worker.status
+
+
+def _sleep(seconds: float) -> None:
+    import time
+
+    time.sleep(seconds)
+
+
+def _install_stop():
+    def mark() -> None:
+        global _stop
+        _stop = True
+
+    return install_stop(mark)

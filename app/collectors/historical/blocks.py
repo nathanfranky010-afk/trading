@@ -70,7 +70,7 @@ def _store(session: Session, job: CollectionJob, bundle: BlockBundle) -> str:
     return outcome
 
 
-async def run_range(reader, engine, job_id: int, *, batch: int = BATCH, now=None) -> CollectionJob:
+async def run_range(reader, engine, job_id: int, *, batch: int = BATCH, interval: float = 0, now=None) -> CollectionJob:
     """Advance one job to its end. Returns the job with status completed, paused, or blocked."""
     market = MarketStateReader(reader)
     with Session(engine) as session:
@@ -112,6 +112,8 @@ async def run_range(reader, engine, job_id: int, *, batch: int = BATCH, now=None
             if bundle.number % 50 == 0 or bundle.number == end:
                 log.info(outcome, extra={"stream": f"backfill_{job_id}", "job_id": job_id, "height": bundle.number, "spec_version": bundle.spec_version})
         height = heights[-1] + 1
+        if height <= end:
+            await pause_between(interval)
     with Session(engine) as session:
         job = session.get(CollectionJob, job_id)
         job.status = "completed"
@@ -119,6 +121,12 @@ async def run_range(reader, engine, job_id: int, *, batch: int = BATCH, now=None
         session.refresh(job)
         session.expunge(job)
         return job
+
+
+async def pause_between(interval: float, sleep=asyncio.sleep) -> None:
+    """Wait between blocks so a catch-up does not saturate the disk. Zero does not wait."""
+    if interval > 0:
+        await sleep(interval)
 
 
 def _finish(engine, job_id: int, *, blocked: str | None = None, retry: BaseException | None = None, now=None) -> CollectionJob:
