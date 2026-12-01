@@ -46,6 +46,16 @@ from app.strategy.contracts import (
     SubnetIdentity,
 )
 from app.strategy.coverage import BAR, BAR_INTERVAL, HISTORY_STREAMS, closed_starts, coverage_limit, next_decisions
+from app.workers.catchup import (
+    CatchupPolicy,
+    lookback_span,
+    parse_held_head,
+    policy_from_env,
+    retained_blocks,
+    skip_note,
+    skip_watermark,
+    stored_block_at_or_before,
+)
 
 PROCESS = "strategies"
 from app.strategy.fusion import FusionStrategy
@@ -105,6 +115,7 @@ class PublishResult:
     ingestion_block: int | None
     lag_blocks: int | None
     rejected: int
+    skipped_blocks: int = 0
 
 
 def publish(
@@ -112,12 +123,15 @@ def publish(
     registry: Registry,
     updated_at: datetime | None = None,
     stop=None,
+    catchup: CatchupPolicy | None = None,
 ) -> PublishResult:
     """Store signals for decisions at or before the analytics checkpoints.
 
     The watermark moves only through decisions this pass finishes. A pass that
     stores nothing does not create the first checkpoint. A later pass that is
-    already at the coverage block does not move it. `stop` raises
+    already at the coverage block does not move it. When the coverage block is
+    further ahead than the configured max lag, an existing watermark jumps
+    forward. The skipped blocks get no signals. `stop` raises
     `StrategyInterrupted` between decisions so the caller can roll back.
     """
     ingestion = session.get(CollectionCheckpoint, INGESTION_STREAM)
@@ -145,16 +159,19 @@ def publish(
     watermark = None if checkpoint is None else checkpoint.watermark_block
     if segment is not None and watermark is not None and watermark < segment.first:
         watermark = None
+    moment = updated_at or datetime.now(timezone.utc)
+    policy = catchup if catchup is not None else policy_from_env("STRATEGIES")
+    watermark, skipped, skipped_note = _catch_up(session, watermark, coverage, policy, moment)
     if watermark is not None and coverage.block_number <= watermark:
         lag = ingestion.last_block - watermark
-        _health(session, ingestion.last_block, watermark, lag, None)
-        return PublishResult(0, "up_to_date", coverage.block_number, watermark, ingestion.last_block, lag, 0)
+        _health(session, ingestion.last_block, watermark, lag, skipped_note)
+        return PublishResult(0, "up_to_date", coverage.block_number, watermark, ingestion.last_block, lag, 0, skipped)
     decisions = _pending_decisions(session, watermark, coverage)
     if not decisions:
         lag = None if watermark is None else ingestion.last_block - watermark
-        _health(session, ingestion.last_block, watermark, lag, None)
-        return PublishResult(0, "waiting_for_bar", coverage.block_number, watermark, ingestion.last_block, lag, 0)
-    moment = updated_at or datetime.now(timezone.utc)
+        _health(session, ingestion.last_block, watermark, lag, skipped_note)
+        return PublishResult(0, "waiting_for_bar", coverage.block_number, watermark, ingestion.last_block, lag, 0, skipped)
+    ready_at = _ready_at(session, coverage, policy.warmup) if skipped else None
     lifecycles = [
         lifecycle
         for lifecycle in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.market_kind == "alpha_amm"))
@@ -169,6 +186,9 @@ def publish(
         block = session.get(Block, number)
         if block is None or block.block_number > coverage.block_number:
             break
+        if skipped and (ready_at is None or block.block_time < ready_at):
+            completed = block.block_number
+            continue
         stored_here, rejected_here = _evaluate_block(session, registry, lifecycles, block, moment)
         stored += stored_here
         rejected += rejected_here
@@ -177,12 +197,103 @@ def publish(
         _mark(session, completed, moment)
         watermark = completed
     lag = None if watermark is None else ingestion.last_block - watermark
-    _health(session, ingestion.last_block, watermark, lag, None if rejected == 0 else f"rejected:{rejected}")
+    error = None if rejected == 0 else f"rejected:{rejected}"
+    if skipped_note is not None:
+        error = skipped_note if error is None else f"{error} {skipped_note}"
+    _health(session, ingestion.last_block, watermark, lag, error)
     session.flush()
     held = session.get(CollectionCheckpoint, INGESTION_STREAM)
     if held is None or held.last_block != ingestion.last_block:
         raise RuntimeError("strategy publish changed the ingestion checkpoint")
-    return PublishResult(stored, "evaluated" if completed is not None else "no_decision", completed, watermark, ingestion.last_block, lag, rejected)
+    return PublishResult(
+        stored,
+        "evaluated" if completed is not None else "no_decision",
+        completed,
+        watermark,
+        ingestion.last_block,
+        lag,
+        rejected,
+        skipped,
+    )
+
+
+def _catch_up(
+    session: Session,
+    watermark: int | None,
+    coverage: Block,
+    policy: CatchupPolicy,
+    moment: datetime,
+) -> tuple[int | None, int, str | None]:
+    """Move an existing watermark forward. The gap is not evaluated."""
+    if watermark is None:
+        return None, 0, None
+    target = skip_watermark(watermark, coverage.block_number, policy, held_head=parse_held_head(_latest_note(session)))
+    if target is None:
+        return watermark, 0, None
+    ready = _first_ready_block(session, watermark, coverage, policy.warmup)
+    if ready is not None and ready > target + 1:
+        target = ready - 1
+    snapped = stored_block_at_or_before(session, target)
+    if snapped is None or snapped <= watermark or snapped >= coverage.block_number:
+        return watermark, 0, None
+    count = snapped - watermark
+    note = skip_note(count, watermark + 1, snapped, coverage.block_number)
+    logging.getLogger("btis.workers").info(
+        "skipped %s blocks %s through %s; watermark %s; retained %s; lookback %s; head %s",
+        count,
+        watermark + 1,
+        snapped,
+        snapped,
+        retained_blocks(policy),
+        policy.warmup,
+        coverage.block_number,
+    )
+    _mark(session, snapped, moment)
+    return snapped, count, note
+
+
+def _latest_note(session: Session) -> str | None:
+    return session.scalars(
+        select(SystemHealth.last_error).where(SystemHealth.process == PROCESS).order_by(SystemHealth.sampled_at.desc()).limit(1)
+    ).first()
+
+
+def _ready_at(session: Session, head: Block, warmup: int) -> datetime | None:
+    """Earliest decision time whose lookback is inside stored 5-minute candles.
+
+    A candle from before a skipped gap does not make a later decision warm.
+    The lookback has to reach a candle within one bar of its start.
+    """
+    span = lookback_span(warmup)
+    boundary = head.block_time - span
+    candles = (MarketCandle.interval == BAR_INTERVAL, MarketCandle.candle_basis == "spot_state")
+    edge = session.scalar(
+        select(func.max(MarketCandle.bucket_start)).where(*candles, MarketCandle.bucket_start <= boundary)
+    )
+    if edge is not None and edge >= boundary - BAR:
+        return boundary
+    opened = session.scalar(
+        select(func.min(MarketCandle.bucket_start)).where(
+            *candles,
+            MarketCandle.bucket_start > (boundary if edge is None else edge),
+        )
+    )
+    if opened is None:
+        return None
+    return opened + span
+
+
+def _first_ready_block(session: Session, watermark: int, head: Block, warmup: int) -> int | None:
+    ready_at = _ready_at(session, head, warmup)
+    if ready_at is None:
+        return None
+    found = session.scalars(
+        select(Block.block_number)
+        .where(Block.block_number > watermark, Block.block_number < head.block_number, Block.block_time >= ready_at)
+        .order_by(Block.block_number)
+        .limit(1)
+    ).first()
+    return None if found is None else int(found)
 
 
 def _pending_decisions(session: Session, watermark: int | None, coverage: Block) -> tuple[int, ...]:
