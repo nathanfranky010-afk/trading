@@ -207,6 +207,7 @@ class StrategyReview(BtssBase):
     reviewer: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
     evidence: Mapped[str] = mapped_column(Text)
+    backtest_run_id: Mapped[int | None] = mapped_column(BigInteger)
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

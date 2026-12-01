@@ -30,7 +30,7 @@ STATE_LABELS = {
 }
 
 NAV_GROUPS = (
-    ("Overview", (("/", "Home"), ("/readiness", "Readiness"))),
+    ("Overview", (("/", "Home"), ("/setup", "Setup"), ("/environment", "Environment"), ("/readiness", "Readiness"))),
     ("Markets", (("/desk", "Desk"), ("/dashboard", "Analytics"), ("/btss", "Signals"), ("/btss/settings", "Settings"))),
     ("Research", (("/btbs", "Simulations"), ("/btss/learning", "Learning"), ("/btss/compare", "Compare"), ("/btrs", "Risk"), ("/btps", "Paper"), ("/btes", "Dry run"))),
 )

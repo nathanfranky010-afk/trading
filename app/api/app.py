@@ -23,6 +23,8 @@ from app.api.btrs_page import VERDICTS, render_btrs
 from app.api.btes_page import render_btes
 from app.api.readiness import render_readiness
 from app.api.btps_page import render_btps
+from app.api.environment_page import render_environment
+from app.api.setup_page import apply_setup, plain_setup_error, render_setup
 from app.api.btbs_read import equity as btbs_equity
 from app.api.btbs_read import list_runs as btbs_runs
 from app.api.btbs_read import manifests as btbs_manifests
@@ -69,7 +71,7 @@ from app.api import layout
 from app.api.auth_web import _form, _same_origin, install_auth
 from app.api.tao_usd import quote_document
 from app.auth.service import CURRENT, Authenticator
-from app.config.loader import load_config
+from app.config.loader import environment_name, load_config
 from app.core.errors import ConfigError
 from app.paper.audit import confirmed, review_actor
 from app.paper.database import STORE_PAPER, database_name, store_for_mode
@@ -1167,6 +1169,80 @@ def create_app(
         )
         return Response(mark, media_type="image/svg+xml")
 
+    @app.get("/environment", response_class=HTMLResponse)
+    def environment_page(session: Session = Depends(sessions)) -> HTMLResponse:
+        paper = open_paper()
+        try:
+            active = paper or session
+            body = render_environment(
+                active,
+                environment=environment_name(),
+                research_name=_database_label(session),
+                paper_name=_database_label(paper) or _database_label(session),
+            )
+        finally:
+            close_paper(paper, session)
+        return HTMLResponse(body)
+
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup_page(
+        step: str | None = None,
+        account: str | None = None,
+        session: Session = Depends(sessions),
+    ) -> HTMLResponse:
+        paper = open_paper()
+        try:
+            view = render_setup(
+                paper or session,
+                step=step or "check",
+                account_id=_optional_account(account),
+                environment=environment_name(),
+                research_name=_database_label(session),
+                paper_name=_database_label(paper) or _database_label(session),
+                config_dir=_paper_config_dir(),
+                error=app.state.paper_error,
+            )
+        finally:
+            close_paper(paper, session)
+        return HTMLResponse(view.body, status_code=view.status)
+
+    @app.post("/setup", response_class=HTMLResponse)
+    async def setup_post(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        if not _same_origin(request):
+            return HTMLResponse(
+                layout.page("Setup", layout.state_block(403, "invalid_argument", "Setup request came from another site."), active="/setup"),
+                status_code=403,
+            )
+        if app.state.paper_error:
+            return HTMLResponse(
+                layout.page("Setup", layout.state_block(400, "invalid_argument", app.state.paper_error), active="/setup"),
+                status_code=400,
+            )
+        form = await _form(request)
+        paper = open_paper()
+        target = paper or session
+        try:
+            require_test_database(str(target.get_bind().url))
+            view = apply_setup(target, form, datetime.now(timezone.utc), _paper_config_dir())
+            if view.redirect is None:
+                target.rollback()
+            else:
+                target.commit()
+        except ConfigError as exc:
+            target.rollback()
+            view = render_setup(
+                target,
+                step=form.get("step", "check"),
+                account_id=_optional_account(form.get("account")),
+                error=plain_setup_error(str(exc)),
+                config_dir=_paper_config_dir(),
+            )
+        finally:
+            close_paper(paper, session)
+        if view.redirect:
+            return RedirectResponse(view.redirect, status_code=303)
+        return HTMLResponse(view.body, status_code=view.status)
+
     @app.get("/desk", response_model=None)
     def desk_page() -> FileResponse | HTMLResponse:
         return _desk_file("index.html")
@@ -1176,6 +1252,18 @@ def create_app(
         return _desk_file(asset)
 
     return app
+
+
+def _optional_account(value: str | None) -> int | None:
+    if value and value.isdigit():
+        return int(value)
+    return None
+
+
+def _paper_config_dir():
+    from pathlib import Path
+
+    return Path.home() / ".config" / "btis"
 
 
 def _settings_target(research: Session, paper: Session | None, mode: str, paper_error: str | None) -> tuple[Session, str]:

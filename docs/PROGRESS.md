@@ -1,5 +1,13 @@
 # Progress
 
+## Goal A — beginner setup — 2026-12-01
+
+Status: `/setup` walks one test environment. `execution_enabled` stays false. Revision `0348_setup_flow` adds the new-signal policy columns and a backtest id on a strategy review.
+
+- `BTIS_ENVIRONMENT=test` refuses a database named `btis` or any name that does not end in `_test`. An unset research URL then uses `BTIS_DATABASE_URL`, so the pages and the workers share one warehouse unless a research URL is set on purpose.
+- `/environment` lists collector, analytics, strategies, quotes, backtests, paper, and dry-run with the last stored write and the block lag. The dry-run page reads the paper worker and the latest paper order as readiness. It still cannot enable live execution.
+- The wizard fills Beginner as 100 TAO, a 1 TAO order, r = 0.01, d = 0.05, and Follow new blocks. It refuses a largest buy below the order size. Strategy approval, the new-signal policy, and arming each need a confirm. The policy defaults off and only covers new BUY signals of an approved strategy. Arm writes `~/.config/btis/paper-account`, which `deployment/paper-follow.sh` reads. The old pages stay in place.
+
 ## Goal A — paper page database — 2026-12-01
 
 Status: `/btps` writes Follow new blocks on the paper database and Replay stored blocks on the research database. `execution_enabled` stays false. No migration was added.

@@ -8,6 +8,7 @@ from typing import Mapping
 
 import yaml
 from pydantic import ValidationError
+from sqlalchemy.engine import make_url
 
 from app.config.settings import Settings
 from app.core.errors import ConfigError
@@ -240,9 +241,29 @@ RESEARCH_URL_NAMES = ("BTIS_RESEARCH_DATABASE_URL", "BTIS_TEST_DATABASE_URL")
 PAPER_URL_NAMES = ("BTIS_PAPER_DATABASE_URL", "BTIS_DATABASE_URL")
 
 
+def environment_name() -> str:
+    """`BTIS_ENVIRONMENT` is `test` or `production`. Unset keeps the older per-URL behavior."""
+    value = (environment_value("BTIS_ENVIRONMENT") or "").strip().lower()
+    if value and value not in {"test", "production"}:
+        raise ConfigError("BTIS_ENVIRONMENT must be test or production")
+    return value
+
+
 def research_database_url() -> str:
-    """The research pages and btis-users read BTIS_RESEARCH_DATABASE_URL, else BTIS_TEST_DATABASE_URL."""
-    return _first_url(RESEARCH_URL_NAMES, "the research pages")
+    """The research pages and btis-users read BTIS_RESEARCH_DATABASE_URL, else BTIS_TEST_DATABASE_URL.
+
+    In a test environment, an unset research URL uses BTIS_DATABASE_URL so the pages share the warehouse.
+    """
+    try:
+        url = _first_url(RESEARCH_URL_NAMES, "the research pages")
+    except ConfigError:
+        if environment_name() != "test":
+            raise
+        warehouse = environment_value("BTIS_DATABASE_URL") or ""
+        if not warehouse:
+            raise ConfigError("set one of BTIS_RESEARCH_DATABASE_URL, BTIS_TEST_DATABASE_URL, BTIS_DATABASE_URL for the research pages") from None
+        url = _database_url(warehouse, "BTIS_DATABASE_URL")
+    return guard_database_url(url, "research database")
 
 
 def paper_database_url() -> str:
@@ -250,7 +271,19 @@ def paper_database_url() -> str:
 
     BTIS_PAPER_DATABASE_URL wins. Otherwise the worker uses BTIS_DATABASE_URL.
     """
-    return _first_url(PAPER_URL_NAMES, "real-time paper")
+    return guard_database_url(_first_url(PAPER_URL_NAMES, "real-time paper"), "paper database")
+
+
+def guard_database_url(url: str, name: str) -> str:
+    """A test environment refuses `btis` and any name that does not end in `_test`."""
+    if not environment_name():
+        return url
+    database = make_url(url).database or ""
+    if environment_name() == "test" and (database == "btis" or not database.endswith("_test")):
+        raise ConfigError(f"{name} refuses database {database!r}; a test environment name ends in _test")
+    if environment_name() == "production" and database.endswith("_test"):
+        raise ConfigError(f"{name} refuses test database {database!r}")
+    return url
 
 
 def _first_url(names: tuple[str, ...], purpose: str) -> str:

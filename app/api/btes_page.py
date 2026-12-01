@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import html
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api import layout
 from app.api.btss_read import checkpoint as strategy_checkpoint
 from app.database.models import CollectionCheckpoint
+from app.database.models.btps import PaperOrder, PaperWorker
 from app.database.models.btes import ExecutionAlert, ExecutionCall, ExecutionCheckpoint, ExecutionEvent, ExecutionOrder
 from app.database.models.btrs import RiskDecision
 from app.execution.policy import SPECS
@@ -60,8 +61,25 @@ def _readiness(session: Session) -> str:
         ["Chain spec", _spec(None if live is None else live.spec_version)],
         ["Strategy watermark", layout.text(None if strategy is None else strategy.watermark_block)],
         ["Liquidity watermark", layout.text(None if liquidity is None else liquidity.last_block)],
+        ["Paper workers running", layout.text(_paper_running(session))],
+        ["Latest paper order", layout.text(_latest_paper_order(session))],
     ]
-    return layout.section("Upstream", layout.table(["Field", "Value"], rows), "Stored checkpoints. A missing value stays withheld.")
+    return layout.section(
+        "Upstream",
+        layout.table(["Field", "Value"], rows),
+        "Stored checkpoints. Paper results are a readiness input. A missing value stays withheld. Live execution stays off.",
+    )
+
+
+def _paper_running(session: Session) -> int:
+    return int(session.scalar(select(func.count()).select_from(PaperWorker).where(PaperWorker.status == "running")) or 0)
+
+
+def _latest_paper_order(session: Session) -> str | None:
+    row = session.scalars(select(PaperOrder).order_by(PaperOrder.id.desc()).limit(1)).first()
+    if row is None:
+        return None
+    return f"{row.id} {row.status}"
 
 
 def _spec(spec_version: int | None) -> str:
