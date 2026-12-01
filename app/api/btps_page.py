@@ -24,6 +24,7 @@ from app.auth.service import CURRENT
 from app.paper.acceptance import operational_status
 from app.paper.account import snapshot
 from app.paper.audit import TRANSITIONS
+from app.paper.database import STORE_PAPER, STORE_RESEARCH
 from app.paper.policy import FLAGS
 from app.paper.readiness import survey
 from app.paper.settings import RAO_PER_TAO
@@ -38,58 +39,94 @@ def render_btps(
     form: dict[str, str] | None = None,
     strategy: str | None = None,
     netuid: int | None = None,
+    paper: Session | None = None,
+    store: str = STORE_RESEARCH,
+    research_name: str = "",
+    paper_name: str = "",
+    paper_error: str | None = None,
 ) -> tuple[int, str]:
-    accounts = session.scalars(select(PaperAccount).order_by(PaperAccount.id).limit(50)).all()
+    chosen = store if store in {STORE_RESEARCH, STORE_PAPER} else STORE_RESEARCH
+    active = paper if chosen == STORE_PAPER and paper is not None else session
+    view_id = None if chosen == STORE_PAPER and paper is None and paper_error else account_id
+    accounts = _account_rows(session, paper, research_name, paper_name)
     notice = _notice(error) if error else ""
-    parts = [notice, _setup_section(session, account_id)]
+    if paper_error and not error:
+        notice = _notice(paper_error) + notice
+    parts = [notice, _setup_section(active, view_id)]
     status = 200
-    if account_id is not None:
-        account = session.get(PaperAccount, account_id)
+    if view_id is not None:
+        account = active.get(PaperAccount, view_id)
         if account is None:
             parts.append(layout.state_block(404, "not_found", "Paper account was not found."))
             status = 404
         else:
-            parts.append(_detail(session, account))
+            label = paper_name if chosen == STORE_PAPER and paper is not None else research_name
+            parts.append(_detail(active, account, label))
+    where = paper_name or "the paper database" if chosen == STORE_PAPER else research_name or "the research database"
     parts.extend(
         [
             layout.section(
                 "What is blocking a run",
-                _blocker_section(session),
+                _blocker_section(active),
                 "Real historical and real-time paper stay blocked until ingestion, warm-up, a human strategy approval, and an armed account are all present. This page cannot turn on live execution.",
             ),
-            layout.section("Settings", _settings_form(session, account_id, form)),
+            layout.section("Settings", _settings_form(active, view_id, form, research_name, paper_name)),
             layout.section(
                 "Strategy and signals",
-                _review_form(session, account_id, strategy=strategy, netuid=netuid),
-                "Approval and validation stay separate human actions. Live execution stays off.",
+                _review_form(active, view_id, strategy=strategy, netuid=netuid, store=chosen),
+                f"Approval and validation on this screen use {where}. They stay separate human actions. Live execution stays off.",
             ),
             layout.section(
                 "Accounts",
                 _accounts(accounts),
-                "Simulated paper account. Not a blockchain transaction. execution_enabled stays false. Open a name to see its balance.",
+                "Simulated paper account. Not a blockchain transaction. execution_enabled stays false. Open a name to see its balance. Follow new blocks lives on the paper database. Replay stored blocks lives on the research database.",
             ),
             layout.section(
                 "Readiness",
-                _readiness(session),
-                "Stored heights and configured windows. A missing checkpoint stays empty. This section does not write live_blocks.",
+                _readiness(active),
+                "Stored heights and configured windows for the database opened above. A missing checkpoint stays empty. This section does not write live_blocks.",
             ),
         ]
     )
-    if account_id is None and not accounts:
+    if view_id is None and not accounts:
         parts.insert(0, layout.state_block(200, "no_accounts", "No paper account."))
         parts.append('<p class="muted">No paper account.</p>')
     return status, layout.page("Paper", "".join(parts), active="/btps")
 
 
-def _accounts(rows: list[PaperAccount]) -> str:
-    body = [
-        [f'<a href="/btps?account={row.id}">{layout.text(row.name)}</a>', layout.tao(row.initial_tao_rao), layout.text(False)]
-        for row in rows
-    ]
-    return layout.table(["Account", "Opening TAO", "execution_enabled"], body, numeric={1})
+def _account_rows(
+    research: Session,
+    paper: Session | None,
+    research_name: str,
+    paper_name: str,
+) -> list[tuple[str, str, PaperAccount]]:
+    rows = [(STORE_RESEARCH, research_name or STORE_RESEARCH, row) for row in _listed(research)]
+    if paper is not None and paper is not research:
+        rows.extend((STORE_PAPER, paper_name or STORE_PAPER, row) for row in _listed(paper))
+    return rows
 
 
-def _detail(session: Session, account: PaperAccount) -> str:
+def _listed(session: Session) -> list[PaperAccount]:
+    return list(session.scalars(select(PaperAccount).order_by(PaperAccount.id).limit(50)).all())
+
+
+def _accounts(rows: list[tuple[str, str, PaperAccount]]) -> str:
+    body = []
+    for store, database, row in rows:
+        href = f"/btps?account={int(row.id)}&store={store}"
+        body.append(
+            [
+                f'<a href="{href}">{layout.text(row.name)}</a>',
+                layout.text(row.mode or ""),
+                layout.text(database),
+                layout.tao(row.initial_tao_rao),
+                layout.text(False),
+            ]
+        )
+    return layout.table(["Account", "Mode", "Database", "Opening TAO", "execution_enabled"], body, numeric={3})
+
+
+def _detail(session: Session, account: PaperAccount, database: str = "") -> str:
     view = snapshot(session, account.id)
     latest = session.scalars(
         select(PaperSnapshot).where(PaperSnapshot.account_id == account.id).order_by(PaperSnapshot.id.desc())
@@ -113,6 +150,7 @@ def _detail(session: Session, account: PaperAccount) -> str:
             ["Realized PnL", layout.tao(view.realized_tao_rao)],
             ["Unrealized PnL", layout.tao(None)],
             ["Checkpoint", layout.text(None if worker is None else worker.last_signal_id)],
+            ["Database", layout.text(database or None)],
             ["Mode", layout.text(account.mode)],
             ["Run", layout.text(account.run_id)],
             ["execution_enabled", layout.text(False)],
@@ -158,7 +196,13 @@ def _detail(session: Session, account: PaperAccount) -> str:
     return body
 
 
-def _settings_form(session: Session, account_id: int | None, form: dict[str, str] | None) -> str:
+def _settings_form(
+    session: Session,
+    account_id: int | None,
+    form: dict[str, str] | None,
+    research_name: str = "",
+    paper_name: str = "",
+) -> str:
     sizes = [int(size) for size in load_config(require_database=False).quotes.sizes_tao]
     values = dict(form) if form is not None else _stored_fields(session, account_id)
     if form is None and "enforce_reserve" not in values:
@@ -177,14 +221,14 @@ def _settings_form(session: Session, account_id: int | None, form: dict[str, str
     return (
         '<form class="settings" method="post" action="/paper/settings">'
         '<fieldset id="step-account"><legend>1. Create the account</legend>'
+        f'<p class="field-help">Replay stored blocks is saved on {html.escape(research_name or "the research database")}. '
+        f'Follow new blocks is saved on {html.escape(paper_name or "the paper database")}. '
+        "The mode box starts empty. A save cannot pick replay for you.</p>"
         "<label>Simulation mode"
-        '<select name="mode" required>'
-        f'<option value="HISTORICAL_REPLAY"{_selected(values.get("mode") or "HISTORICAL_REPLAY", "HISTORICAL_REPLAY")}>Replay stored blocks</option>'
-        f'<option value="REALTIME_PAPER"{_selected(values.get("mode"), "REALTIME_PAPER")}>Follow new blocks</option>'
-        "</select>"
-        '<span class="field-help">Replay stored blocks is the starting choice. HISTORICAL_REPLAY reads a stored block range and does not write live_blocks. '
-        "REALTIME_PAPER follows fresh finalized blocks. Choosing a mode does not arm the worker, set a risk budget, "
-        "or approve a strategy.</span></label>"
+        + _mode_select(values.get("mode"))
+        + '<span class="field-help">Choose one. HISTORICAL_REPLAY reads a stored block range and does not write live_blocks. '
+        "REALTIME_PAPER follows fresh finalized blocks on the paper database. Choosing a mode does not arm the worker, set a risk budget, "
+        "or approve a strategy. An account already saved as replay stays on the research database.</span></label>"
         "<label>Run identity"
         f'<input name="run_id" required maxlength="100" autocomplete="off" value="{html.escape(values.get("run_id", ""))}">'
         '<span class="field-help">Name of this simulation. It is stored on the account and copied onto later paper orders '
@@ -412,7 +456,12 @@ FORM_HINTS = {
     ),
     "mode": (
         "Choose a simulation mode",
-        "Replay stored blocks is the usual choice.",
+        "The list starts empty. Replay stored blocks saves on the research database. Follow new blocks saves on the paper database.",
+        "#step-account",
+    ),
+    "store": (
+        "Open the account on its own database",
+        "Follow new blocks uses the paper database. Replay stored blocks uses the research database.",
         "#step-account",
     ),
     "run_id": (
@@ -567,11 +616,24 @@ def _version_select(session: Session) -> str:
     )
 
 
+def _mode_select(current: str | None) -> str:
+    """No mode is selected until the stored account or the submitted form has one."""
+    choice = current or ""
+    return (
+        '<select name="mode" required>'
+        f'<option value=""{_selected(choice, "")}>Choose a mode</option>'
+        f'<option value="HISTORICAL_REPLAY"{_selected(choice, "HISTORICAL_REPLAY")}>Replay stored blocks</option>'
+        f'<option value="REALTIME_PAPER"{_selected(choice, "REALTIME_PAPER")}>Follow new blocks</option>'
+        "</select>"
+    )
+
+
 def _signal_table(
     session: Session,
     strategy: str | None = None,
     netuid: int | None = None,
     account_id: int | None = None,
+    store: str = STORE_RESEARCH,
 ) -> tuple[str, str]:
     query = (
         select(StrategySignal, StrategyVersion.strategy_id)
@@ -605,6 +667,7 @@ def _signal_table(
     table = layout.table(["Select", "Strategy", "Subnet", "Block", "Status", "Signal"], body, numeric={3}) or '<p class="muted">No unvalidated BUY signals.</p>'
     filters = (
         '<form class="filters" method="get" action="/btps">'
+        + _hidden_store(store)
         + (f'<input type="hidden" name="account" value="{int(account_id)}">' if account_id is not None else "")
         +
         f'<label>Strategy <select name="strategy">{"".join(strategy_options)}</select></label>'
@@ -628,14 +691,21 @@ def _blocker_section(session: Session) -> str:
     return body + "<details><summary>What each control is allowed to do</summary>" + _transition_table() + "</details>"
 
 
-def _review_form(session: Session, account_id: int | None = None, strategy: str | None = None, netuid: int | None = None) -> str:
+def _review_form(
+    session: Session,
+    account_id: int | None = None,
+    strategy: str | None = None,
+    netuid: int | None = None,
+    store: str = STORE_RESEARCH,
+) -> str:
     actor = CURRENT.get()
     name = "" if actor is None else actor.username
     account = "" if account_id is None else str(account_id)
-    filters, signals = _signal_table(session, strategy, netuid, account_id)
+    filters, signals = _signal_table(session, strategy, netuid, account_id, store)
     return filters + (
         '<form class="settings wide" method="post" action="/paper/review">'
-        f'<input type="hidden" name="account" value="{html.escape(account)}">'
+        + _hidden_store(store)
+        + f'<input type="hidden" name="account" value="{html.escape(account)}">'
         '<fieldset id="step-approve"><legend>3. Approve a strategy</legend>'
         f"<label>Strategy version {_version_select(session)}"
         '<span class="field-help">The list shows stored versions, newest first. If none are stored, type the version id. '
@@ -715,6 +785,11 @@ def _readiness(session: Session) -> str:
     )
     spans = ", ".join(f"{start}–{end}" for start, end in report.ranges) or "none"
     return marks + features + f'<p class="field-help">Contiguous stored ranges: {html.escape(spans)}. Regime counts its lookback once for the current window and again for each volatility baseline window, then adds the base bucket. Scoring uses that same depth because it reads the regime. Correlation windows stay separate. Indicators have no configured lookback. A return is the stored spot change against the previous adjacent block. Fewer than 2 returns leaves volatility missing. The reserve is not used as the price.</p>'
+
+
+def _hidden_store(store: str) -> str:
+    safe = store if store in {STORE_RESEARCH, STORE_PAPER} else STORE_RESEARCH
+    return f'<input type="hidden" name="store" value="{safe}">'
 
 
 def _selected(current: str | None, choice: str) -> str:

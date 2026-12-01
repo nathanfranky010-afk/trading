@@ -72,6 +72,7 @@ from app.auth.service import CURRENT, Authenticator
 from app.config.loader import load_config
 from app.core.errors import ConfigError
 from app.paper.audit import confirmed, review_actor
+from app.paper.database import STORE_PAPER, database_name, store_for_mode
 from app.paper.settings import apply_settings_form
 from app.paper.worker import require_test_database
 from app.strategy.configuration import load_configuration
@@ -129,10 +130,24 @@ def create_app(
     *,
     auth: Authenticator | None,
     close_sessions: bool = True,
+    paper_factory: Callable[[], Session] | None = None,
+    paper_error: str | None = None,
 ) -> FastAPI:
     """`auth=None` turns sign-in off and is meant for the test suite only."""
     app = FastAPI(title="BTAS")
+    app.state.paper_factory = paper_factory
+    app.state.paper_error = paper_error
     install_auth(app, auth, session_factory, close_sessions=close_sessions, pages=True)
+
+    def open_paper() -> Session | None:
+        factory = app.state.paper_factory
+        if factory is None:
+            return None
+        return factory()
+
+    def close_paper(extra: Session | None, research: Session) -> None:
+        if extra is not None and extra is not research:
+            extra.close()
 
     def sessions() -> Iterator[Session]:
         session = session_factory()
@@ -771,6 +786,7 @@ def create_app(
         account: str | None = None,
         strategy: str | None = None,
         netuid: str | None = None,
+        store: str | None = None,
         session: Session = Depends(sessions),
     ) -> HTMLResponse:
         try:
@@ -778,6 +794,11 @@ def create_app(
         except ValueError:
             return HTMLResponse(
                 layout.page("Paper", layout.state_block(400, "invalid_argument", "account takes a whole number."), active="/btps"),
+                status_code=400,
+            )
+        if store not in (None, "research", "paper"):
+            return HTMLResponse(
+                layout.page("Paper", layout.state_block(400, "invalid_argument", "store is research or paper."), active="/btps"),
                 status_code=400,
             )
         subnet = None
@@ -789,7 +810,21 @@ def create_app(
                     layout.page("Paper", layout.state_block(400, "invalid_argument", "netuid takes a whole number."), active="/btps"),
                     status_code=400,
                 )
-        status_code, body = render_btps(session, account_id=account_id, strategy=strategy or None, netuid=subnet)
+        paper = open_paper()
+        try:
+            status_code, body = render_btps(
+                session,
+                account_id=account_id,
+                strategy=strategy or None,
+                netuid=subnet,
+                paper=paper,
+                store=store or "research",
+                research_name=_database_label(session),
+                paper_name=_database_label(paper),
+                paper_error=app.state.paper_error,
+            )
+        finally:
+            close_paper(paper, session)
         return HTMLResponse(body, status_code=status_code)
 
     @app.post("/paper/settings", response_class=HTMLResponse)
@@ -810,21 +845,39 @@ def create_app(
         if not form and await request.body():
             status_code, body = render_btps(session, account_id=None, error="The settings form was too large.")
             return HTMLResponse(body, status_code=400)
+        paper = open_paper()
+        target: Session = session
+        store_name = "research"
         try:
-            if form.get("arm") == "on":
-                confirmed(form, "arm")
-            account = apply_settings_form(
-                session,
-                form,
-                load_config(require_database=False).quotes.sizes_tao,
-                datetime.now(timezone.utc),
-            )
-            session.commit()
-        except ConfigError as exc:
-            session.rollback()
-            status_code, body = render_btps(session, account_id=_account_id(form), error=str(exc), form=form)
-            return HTMLResponse(body, status_code=400)
-        return RedirectResponse(f"/btps?account={account.account_id}", status_code=303)
+            try:
+                target, store_name = _settings_target(session, paper, form.get("mode", ""), app.state.paper_error)
+                require_test_database(str(target.get_bind().url))
+                if form.get("arm") == "on":
+                    confirmed(form, "arm")
+                account = apply_settings_form(
+                    target,
+                    form,
+                    load_config(require_database=False).quotes.sizes_tao,
+                    datetime.now(timezone.utc),
+                )
+                target.commit()
+            except ConfigError as exc:
+                target.rollback()
+                status_code, body = render_btps(
+                    session,
+                    account_id=_account_id(form),
+                    error=str(exc),
+                    form=form,
+                    paper=paper,
+                    store=store_name,
+                    research_name=_database_label(session),
+                    paper_name=_database_label(paper),
+                    paper_error=app.state.paper_error,
+                )
+                return HTMLResponse(body, status_code=400)
+        finally:
+            close_paper(paper, session)
+        return RedirectResponse(f"/btps?account={account.account_id}&store={store_name}", status_code=303)
 
     @app.post("/paper/review", response_class=HTMLResponse)
     async def paper_review(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
@@ -842,18 +895,36 @@ def create_app(
             )
         form = await _form(request)
         reviewed_at = datetime.now(timezone.utc)
+        paper = open_paper()
+        target: Session = session
+        store_name = form.get("store", "") or "research"
         try:
-            form["operator"] = review_actor(CURRENT.get())
-            confirmed(form, form.get("action", ""))
-            _apply_review(session, form, reviewed_at)
-            session.commit()
-        except ConfigError as exc:
-            session.rollback()
-            status_code, body = render_btps(session, account_id=_account_id(form), error=str(exc), form=form)
-            return HTMLResponse(body, status_code=400)
+            try:
+                target, store_name = _review_target(session, paper, store_name, app.state.paper_error)
+                require_test_database(str(target.get_bind().url))
+                form["operator"] = review_actor(CURRENT.get())
+                confirmed(form, form.get("action", ""))
+                _apply_review(target, form, reviewed_at)
+                target.commit()
+            except ConfigError as exc:
+                target.rollback()
+                status_code, body = render_btps(
+                    session,
+                    account_id=_account_id(form),
+                    error=str(exc),
+                    form=form,
+                    paper=paper,
+                    store=store_name,
+                    research_name=_database_label(session),
+                    paper_name=_database_label(paper),
+                    paper_error=app.state.paper_error,
+                )
+                return HTMLResponse(body, status_code=400)
+        finally:
+            close_paper(paper, session)
         account = form.get("account", "")
-        target = f"/btps?account={account}" if account.isdigit() else "/btps"
-        return RedirectResponse(target, status_code=303)
+        location = f"/btps?account={account}&store={store_name}" if account.isdigit() else f"/btps?store={store_name}"
+        return RedirectResponse(location, status_code=303)
 
     @app.get("/btes", response_class=HTMLResponse)
     def btes_page(order: str | None = None, session: Session = Depends(sessions)) -> HTMLResponse:
@@ -1105,6 +1176,43 @@ def create_app(
         return _desk_file(asset)
 
     return app
+
+
+def _settings_target(research: Session, paper: Session | None, mode: str, paper_error: str | None) -> tuple[Session, str]:
+    """Follow new blocks is written on the paper session. Replay stays on the research session."""
+    store = store_for_mode(mode)
+    if store != STORE_PAPER:
+        return research, store
+    if paper_error:
+        raise ConfigError(paper_error)
+    if paper is None:
+        return research, store
+    return paper, store
+
+
+def _review_target(research: Session, paper: Session | None, store: str, paper_error: str | None) -> tuple[Session, str]:
+    """Approval and validation use the database of the account that was opened."""
+    if store != STORE_PAPER:
+        if store not in {"", "research"}:
+            raise ConfigError("store")
+        return research, "research"
+    if paper_error:
+        raise ConfigError(paper_error)
+    if paper is None:
+        return research, STORE_PAPER
+    return paper, STORE_PAPER
+
+
+def _database_label(session: Session | None) -> str:
+    """Database name for the page. A password in the URL is not included."""
+    if session is None:
+        return ""
+    try:
+        bind = session.get_bind()
+        target = bind.engine if isinstance(bind, Connection) else bind
+        return database_name(str(target.url))
+    except Exception:
+        return ""
 
 
 def _signal_ids(form: dict[str, str]) -> list[str]:
