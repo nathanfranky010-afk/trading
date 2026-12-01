@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.analytics.telegram import safe_deliver
 from app.config.loader import load_config
 from app.core.errors import ConfigError
+from app.database.partitions import PartitionPrivilegeError
 from app.core.logging import configure_logging
 from app.workers.cli import build_parser
 from app.workers.schedule import install_stop, run_scheduled
@@ -80,6 +81,9 @@ def main(argv: list[str] | None = None) -> int:
             sleep=time.sleep,
             stop=lambda: _stop,
         )
+    except PartitionPrivilegeError as exc:
+        log.error("%s", exc)
+        return 78
     except KeyboardInterrupt:
         log.info("stopped")
         return 0

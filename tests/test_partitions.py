@@ -31,6 +31,17 @@ def test_upcoming_months_cover_the_anchor_and_two_ahead() -> None:
     ]
 
 
+def test_six_months_from_december_include_february() -> None:
+    assert upcoming_month_starts(date(2026, 12, 1), 6) == [
+        date(2026, 12, 1),
+        date(2027, 1, 1),
+        date(2027, 2, 1),
+        date(2027, 3, 1),
+        date(2027, 4, 1),
+        date(2027, 5, 1),
+    ]
+
+
 def test_negative_block_is_rejected() -> None:
     with pytest.raises(ValueError):
         block_partition_bounds(-1)
@@ -102,9 +113,58 @@ def test_missing_partition_tells_the_operator_to_use_the_migrate_role() -> None:
         )
     message = str(raised.value)
     assert "Do not grant DDL to btis_writer" in message
+    assert "app.workers.partitions" in message
     assert "9000000" in message
     assert "2026-11-01" in message
     assert not any(statement.lstrip().upper().startswith(("CREATE", "GRANT")) for statement in connection.statements)
+
+
+def test_analytics_logs_a_missing_partition_once_and_exits_78(monkeypatch, caplog) -> None:
+    import logging
+
+    from app.database.partitions import PartitionPrivilegeError
+    from app.workers import analytics
+
+    monkeypatch.setattr("app.workers.service.preflight", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.workers.service.is_service", lambda: False)
+    monkeypatch.setattr(
+        analytics,
+        "load_config",
+        lambda *args, **kwargs: __import__("types").SimpleNamespace(
+            database_url="postgresql://u@localhost/btis_test",
+            log=__import__("types").SimpleNamespace(level="INFO"),
+            btas=__import__("types").SimpleNamespace(schedule_seconds=1),
+        ),
+    )
+    monkeypatch.setattr(analytics, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(analytics, "create_engine", lambda *args, **kwargs: __import__("types").SimpleNamespace(dispose=lambda: None))
+    monkeypatch.setattr("app.blockchain.adaptation.bind_stored_decoders", lambda engine: 0)
+    calls = {"n": 0}
+
+    def explode(*_args, **_kwargs):
+        calls["n"] += 1
+        raise PartitionPrivilegeError("missing month 2027-02-01. Run python -m app.workers.partitions as btis_migrate")
+
+    monkeypatch.setattr(analytics, "run_scheduled", explode)
+    with caplog.at_level(logging.ERROR, logger="btis.workers"):
+        assert analytics.main(["--follow"]) == 78
+    assert calls["n"] == 1
+    assert caplog.text.count("2027-02-01") == 1
+
+
+def test_partitions_command_refuses_a_missing_url_and_the_production_name(monkeypatch) -> None:
+    from app.workers.partitions import main as partitions_main
+
+    monkeypatch.setenv("BTIS_ENV_FILE", "/tmp/btis-no-such-env-file")
+    monkeypatch.delenv("BTIS_MIGRATE_DATABASE_URL", raising=False)
+    monkeypatch.delenv("BTIS_MODE", raising=False)
+    monkeypatch.delenv("BTIS_ENVIRONMENT", raising=False)
+    monkeypatch.setattr("app.workers.partitions.create_engine", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("connected")))
+    assert partitions_main([]) == 78
+    monkeypatch.setenv("BTIS_MIGRATE_DATABASE_URL", "postgresql://btis_migrate@127.0.0.1/btis")
+    assert partitions_main([]) == 78
+    monkeypatch.setenv("BTIS_MIGRATE_DATABASE_URL", "postgresql://btis_migrate@127.0.0.1/btis_test")
+    assert partitions_main(["--months", "1"]) == 78
 
 
 def test_create_refusal_after_a_privilege_check_still_names_the_migrate_role() -> None:
