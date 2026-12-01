@@ -55,6 +55,8 @@ ionice -c 3 nice -n 19 python -m app.workers.backfill range --from 9521466 --to 
 
 The paper command repeats one pass until the account is paused or stopped, or until SIGTERM or SIGINT. It does not arm the account, approve a strategy, or validate a signal. Quotes for a new BUY, SELL, or REDUCE signal are stored at that signal's block for 1, 10, 100, and 1000 TAO. The chain call is read-only.
 
+The research app writes a Follow new blocks account onto that same paper database. Replay stored blocks stays on the research database. The mode list on `/btps` starts empty. Restart the research app after changing this code. An account already saved as replay is not moved.
+
 The backfill range is the history gap 9,521,466–9,584,696. The same command resumes from the stored cursor. It waits one second between blocks (`--interval 0` turns the wait off) and writes only to a database whose name ends in `_test`. `ionice -c 3` is the idle I/O class and `nice -n 19` is the lowest CPU priority, so the catch-up does not saturate a SATA SSD. Nothing in this repository installs that command.
 
 `deployment/paper-follow.sh` is a template. It is not installed. Copy it to `~/.config/btis/paper.sh`, set `BTIS_ROOT` and `BTIS_PAPER_ACCOUNT`, and start it by hand. A reboot line, also not installed, is:

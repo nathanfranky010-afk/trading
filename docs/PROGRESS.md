@@ -1,5 +1,12 @@
 # Progress
 
+## Goal A — paper page database — 2026-12-01
+
+Status: `/btps` writes Follow new blocks on the paper database and Replay stored blocks on the research database. `execution_enabled` stays false. No migration was added.
+
+- The mode list starts empty. A save cannot choose replay on its own. Real-time risk settings, strategy approval, signal validation, and arming use the paper database. Signals in that list are read from the same database. The page names the database on each account and lists both databases.
+- An account already saved as replay, including one named Simba, stays on the research database. It is not moved. The research app has to be restarted before this split is in effect.
+
 ## Goal A — real-time paper follow — 2026-12-01
 
 Status: a `REALTIME_PAPER` account reads the live collector database. `execution_enabled` stays false. No migration was added.

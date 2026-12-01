@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from sqlalchemy.engine import make_url
+
 from app.config.loader import paper_database_url, research_database_url
 from app.core.errors import ConfigError
 from app.paper.worker import require_test_database
+
+STORE_RESEARCH = "research"
+STORE_PAPER = "paper"
 
 
 def url_for_paper_mode(mode: str) -> str:
@@ -12,6 +17,23 @@ def url_for_paper_mode(mode: str) -> str:
     if mode == "REALTIME_PAPER":
         return require_test_database(paper_database_url())
     return require_test_database(research_database_url())
+
+
+def store_for_mode(mode: str) -> str:
+    """Follow new blocks is the paper database. Replay stored blocks is the research database."""
+    if mode == "REALTIME_PAPER":
+        return STORE_PAPER
+    if mode == "HISTORICAL_REPLAY":
+        return STORE_RESEARCH
+    raise ConfigError("mode")
+
+
+def database_name(url: str) -> str:
+    """The database name only. A user, password, or host is not returned."""
+    name = make_url(url).database or ""
+    if name == "btis" or not name.endswith("_test"):
+        raise ConfigError("paper worker database name must end with _test")
+    return name
 
 
 def guarded_url(loader) -> str | None:
