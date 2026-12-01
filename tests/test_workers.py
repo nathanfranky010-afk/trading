@@ -1,3 +1,4 @@
+import signal
 import sys
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from app.core.errors import ConfigError
 from app.workers.analytics import main as analytics_main
 from app.workers.backfill import main as backfill_main
 from app.workers.live import main as live_main
-from app.workers.schedule import run_scheduled
+from app.workers.schedule import run_scheduled, stop_handler
 from app.workers.strategies import main as strategies_main
 
 BASE = project_root() / "config" / "base.yaml"
@@ -58,6 +59,13 @@ def test_a_set_interval_runs_again_after_the_wait_and_stops() -> None:
 
     assert run_scheduled(once, 5, sleep=sleep, stop=stop) == 0
     assert state == {"passes": 2, "slept": 5.0}
+
+
+def test_sigterm_raises_instead_of_being_ignored() -> None:
+    marked = {}
+    with pytest.raises(KeyboardInterrupt):
+        stop_handler(lambda: marked.setdefault("stopped", True))(signal.SIGTERM, None)
+    assert marked["stopped"] is True
 
 
 def test_live_accepts_config_without_importing_the_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
