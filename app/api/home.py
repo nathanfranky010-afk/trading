@@ -17,6 +17,17 @@ from app.api.live_view import REFRESH_SECONDS, live_section
 from app.database.models import CollectionCheckpoint
 
 
+def next_step(*, has_account: bool, approved: bool, running: bool, account_id: int | None) -> tuple[str, str]:
+    """The one action a beginner should take. Later steps stay links, not automatic actions."""
+    if not has_account or account_id is None:
+        return "Create your paper account", "/setup?step=account"
+    if not approved:
+        return "Approve a strategy", f"/setup?step=strategy&account={account_id}"
+    if not running:
+        return "Arm paper trading", f"/setup?step=arm&account={account_id}"
+    return "Paper trading is armed. Open it to see the balance.", f"/btps?account={account_id}&store=paper"
+
+
 def render_home(session: Session) -> str:
     ingestion = session.get(CollectionCheckpoint, INGESTION)
     analytics = session.scalars(
@@ -71,6 +82,7 @@ def render_home(session: Session) -> str:
         ),
         ("Operations", (("/readiness", "Readiness", _readiness(session)),)),
     )
+    guide = _guide(session)
     body = "".join(
         section(label, '<div class="cards">' + "".join(
             f'<a href="{href}"><b>{title}</b><p>{detail}</p></a>' for href, title, detail in cards
@@ -78,7 +90,48 @@ def render_home(session: Session) -> str:
         for label, cards in groups
     )
     refresh = None if ingestion is None or ingestion.last_block is None else REFRESH_SECONDS
-    return page("Research", live_section(session) + body, active="/", refresh=refresh)
+    return page("Home", live_section(session) + guide + body, active="/", refresh=refresh)
+
+
+def _guide(session: Session) -> str:
+    from app.database.models.btps import PaperWorker
+    from app.database.models.btss import StrategyReview
+    from app.paper.account import snapshot
+
+    account = session.scalars(select(PaperAccount).where(PaperAccount.mode == "REALTIME_PAPER").order_by(PaperAccount.id.desc())).first()
+    if account is None:
+        account = session.scalars(select(PaperAccount).order_by(PaperAccount.id.desc())).first()
+    approved = session.scalar(select(StrategyReview.id).where(StrategyReview.status == "APPROVED").limit(1)) is not None
+    worker = None if account is None else session.get(PaperWorker, account.id)
+    running = worker is not None and worker.status == "running"
+    title, href = next_step(
+        has_account=account is not None,
+        approved=approved,
+        running=running,
+        account_id=None if account is None else account.id,
+    )
+    checks = (
+        (account is not None, "Paper account"),
+        (approved, "Strategy approved"),
+        (running, "Paper trading armed"),
+    )
+    items = "".join(
+        f'<li><span class="n {"done" if done else "next"}">{index}</span><div><strong>{label}</strong></div></li>'
+        for index, (done, label) in enumerate(checks, start=1)
+    )
+    if account is None:
+        money = "<p>No paper account. The opening amount in Setup is 100 TAO, so a 1 TAO order can fit.</p>"
+    else:
+        try:
+            view = snapshot(session, account.id)
+            money = f"<p>{account.name}: cash {number(view.tao_rao)} rao, realized {number(view.realized_tao_rao)} rao.</p>"
+        except Exception:
+            money = f"<p>{account.name} is stored. The balance is not readable yet.</p>"
+    return section(
+        "Start here",
+        f'<p><a href="{href}">{title}</a></p><ol class="steps">{items}</ol>{money}',
+        "Setup, approval, and arming stay on their own confirm buttons. Live execution stays off.",
+    )
 
 
 def _readiness(session: Session) -> str:

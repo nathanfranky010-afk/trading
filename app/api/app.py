@@ -177,6 +177,18 @@ def create_app(
     def home(session: Session = Depends(sessions)) -> HTMLResponse:
         return HTMLResponse(render_home(session))
 
+    @app.get("/paper", response_class=HTMLResponse)
+    def paper_alias() -> RedirectResponse:
+        return RedirectResponse("/btps", status_code=307)
+
+    @app.get("/signals", response_class=HTMLResponse)
+    def signals_alias() -> RedirectResponse:
+        return RedirectResponse("/btss", status_code=307)
+
+    @app.get("/backtests", response_class=HTMLResponse)
+    def backtests_alias() -> RedirectResponse:
+        return RedirectResponse("/btbs", status_code=307)
+
     @app.get("/v1/market/overview")
     def overview(
         window: str,

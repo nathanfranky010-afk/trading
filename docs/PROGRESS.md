@@ -1,5 +1,11 @@
 # Progress
 
+## Goal A — beginner navigation — 2026-12-01
+
+Status: the research shell shows Home, Setup, Signals, Paper trading, and Backtests. `execution_enabled` stays false. No migration was added.
+
+- Desk, analytics, the pipeline, system checks, learning, compare, risk, and dry run sit under More. Strategy settings and Admin sit in the signed-in menu. `/paper`, `/signals`, and `/backtests` redirect to the existing pages. Home names the single next setup action and a paper balance when one is stored.
+
 ## Goal A — beginner setup — 2026-12-01
 
 Status: `/setup` walks one test environment. `execution_enabled` stays false. Revision `0348_setup_flow` adds the new-signal policy columns and a backtest id on a strategy review.

@@ -29,11 +29,19 @@ STATE_LABELS = {
     "completed_no_trades": "Completed with no fills",
 }
 
-NAV_GROUPS = (
-    ("Overview", (("/", "Home"), ("/setup", "Setup"), ("/environment", "Environment"), ("/readiness", "Readiness"))),
-    ("Markets", (("/desk", "Desk"), ("/dashboard", "Analytics"), ("/btss", "Signals"), ("/btss/settings", "Settings"))),
-    ("Research", (("/btbs", "Simulations"), ("/btss/learning", "Learning"), ("/btss/compare", "Compare"), ("/btrs", "Risk"), ("/btps", "Paper"), ("/btes", "Dry run"))),
+PRIMARY_NAV = (
+    ("/", "Home"),
+    ("/setup", "Setup"),
+    ("/btss", "Signals"),
+    ("/btps", "Paper trading"),
+    ("/btbs", "Backtests"),
 )
+MORE_NAV = (
+    ("Markets", (("/desk", "Desk"), ("/dashboard", "Analytics"))),
+    ("Health", (("/environment", "Pipeline"), ("/readiness", "System checks"))),
+    ("Research", (("/btss/learning", "Learning"), ("/btss/compare", "Compare"), ("/btrs", "Risk"), ("/btes", "Dry run"))),
+)
+USER_NAV = (("/btss/settings", "Strategy settings"),)
 
 STYLE = """
 :root{
@@ -56,13 +64,22 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .mark{width:1.55rem;height:1.55rem;border-radius:7px;display:grid;place-items:center;background:var(--teal);color:#fff;font-weight:700;font-size:10px;letter-spacing:-.04em}
 .brand strong{display:block;font-size:15px;letter-spacing:-.03em}
 .brand small{display:block;color:var(--muted);font-size:11px;margin-top:-2px}
-nav{display:flex;align-items:center;gap:.1rem;min-width:0;overflow:auto}
-.nav-gap{width:1px;height:14px;background:var(--line);margin:0 .35rem;flex:none}
-nav a{display:inline-block;color:#3f3f3f;text-decoration:none;border-radius:999px;padding:.28rem .55rem;font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
-nav a:hover{background:#f3f3f3;color:#111}
-nav a.active{background:#111;color:#fff}
-.account{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap;flex:none}
-.account a{color:#111;text-decoration:none;font-weight:650}
+.nav-toggle{position:absolute;width:1px;height:1px;opacity:0}
+.nav-button{display:none;margin-left:auto;border:1px solid var(--line);border-radius:999px;padding:.35rem .7rem;font-weight:650;cursor:pointer}
+nav{display:flex;align-items:center;gap:.15rem;min-width:0;flex:1}
+nav a.tab,nav summary,.user summary{display:inline-flex;align-items:center;color:#3f3f3f;text-decoration:none;border-radius:999px;padding:.4rem .75rem;font-size:14px;font-weight:600;letter-spacing:0;white-space:nowrap;cursor:pointer}
+nav a.tab:hover,nav summary:hover,.user summary:hover{background:#f3f3f3;color:#111}
+nav a.tab.active,nav summary.active,.user summary.active{background:#111;color:#fff}
+nav details, .user{position:relative}
+nav summary, .user summary{list-style:none}
+nav summary::-webkit-details-marker,.user summary::-webkit-details-marker{display:none}
+.panel{position:absolute;top:calc(100% + .35rem);left:0;z-index:8;min-width:14rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:.35rem;box-shadow:0 10px 30px rgba(17,17,17,.08)}
+.user{margin-left:auto;flex:none}
+.user .panel{right:0;left:auto}
+.panel p{margin:.55rem .7rem .15rem;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.panel a{display:block;color:#111;text-decoration:none;border-radius:8px;padding:.45rem .7rem;font-size:14px;font-weight:600}
+.panel a:hover,.panel a.active{background:#f3f3f3}
+.panel a.active{background:#111;color:#fff}
 .workspace{max-width:1440px;margin:0 auto;padding:0 1.25rem 2.5rem}
 .topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;padding:1.35rem 0 .15rem}
 .topbar h1{margin:0;font-size:1.35rem;font-weight:650;line-height:1.15;letter-spacing:-.03em}
@@ -152,7 +169,7 @@ time,.badge{white-space:nowrap}
 .spark .meta{margin:.1rem 0 .45rem;color:var(--muted);font-size:12px}
 .spark .chart{height:64px;margin:0}
 .spark>.muted{margin:.15rem 0 .55rem}
-details summary{cursor:pointer;color:var(--accent);margin-top:.7rem;font-weight:650}
+main details summary{cursor:pointer;color:var(--accent);margin-top:.7rem;font-weight:650}
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{padding:.5rem 0;border-bottom:1px solid var(--line)}
 ul.plain li:last-child{border-bottom:0}
@@ -164,10 +181,15 @@ ul.plain li:last-child{border-bottom:0}
 .cards b{font-size:1.02rem;letter-spacing:-.02em}
 .cards p{margin:0;color:var(--muted);font-size:13px}
 .site-foot{color:var(--muted);font-size:12px;padding:1.25rem 0 0}
-@media(max-width:960px){
-  .site{height:auto;flex-wrap:wrap;padding:.55rem .75rem;gap:.4rem}
+@media(max-width:800px){
+  .site{height:auto;flex-wrap:wrap;padding:.55rem .75rem;gap:.35rem}
   .brand small{display:none}
-  nav{order:3;width:100%}
+  .nav-button{display:inline-flex}
+  nav{display:none;order:4;flex-basis:100%;flex-direction:column;align-items:stretch;padding:.2rem 0 .4rem}
+  .nav-toggle:checked ~ nav{display:flex}
+  nav a.tab{border-radius:10px}
+  .panel{position:static;box-shadow:none;min-width:0}
+  .user{order:2}
   .workspace{padding-left:.75rem;padding-right:.75rem}
   .topbar{align-items:flex-start;flex-direction:column}
   .sysgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -175,24 +197,40 @@ ul.plain li:last-child{border-bottom:0}
 """
 
 
-def page(title: str, body: str, *, active: str, refresh: int | None = None, ticker: str = "") -> str:
+def _nav_link(href: str, name: str, active: str, *, tab: bool = False) -> str:
+    mark = " active" if href == active else ""
+    kind = "tab" if tab else ""
+    classes = " ".join(part for part in (kind, mark.strip()) if part)
+    class_attr = f' class="{classes}"' if classes else ""
+    return f'<a{class_attr} href="{href}">{html.escape(name)}</a>'
+
+
+def _more_menu(active: str) -> str:
+    advanced = {href for _label, items in MORE_NAV for href, _name in items}
+    summary = f'<summary class="{"active" if active in advanced else ""}">More</summary>'
+    groups = []
+    for label, items in MORE_NAV:
+        links = "".join(_nav_link(href, name, active) for href, name in items)
+        groups.append(f"<p>{html.escape(label)}</p>{links}")
+    return f'<details class="more">{summary}<div class="panel">{"".join(groups)}</div></details>'
+
+
+def _user_menu(active: str) -> str:
     principal = CURRENT.get()
-    signed_in = principal is not None and principal.via != "disabled"
-    groups = list(NAV_GROUPS)
-    if signed_in and principal.is_admin:
-        groups.append(("Admin", (("/admin", "Admin"),)))
-    links = '<span class="nav-gap"></span>'.join(
-        "".join(
-            f'<a href="{href}"{_cls("active", href == active)}>{html.escape(name)}</a>' for href, name in items
-        )
-        for _label, items in groups
-    )
-    account = (
-        f'<div class="account">{html.escape(principal.username)} · {html.escape(principal.role)} · '
-        '<a href="/logout">Sign out</a></div>'
-        if signed_in
-        else ""
-    )
+    if principal is None:
+        return ""
+    items = list(USER_NAV)
+    if principal.is_admin:
+        items.append(("/admin", "Admin"))
+    links = "".join(_nav_link(href, name, active) for href, name in items)
+    links += '<a href="/logout">Sign out</a>'
+    chosen = {href for href, _name in items}
+    summary = f'<summary class="{"active" if active in chosen else ""}">{html.escape(principal.username)}</summary>'
+    return f'<details class="user">{summary}<div class="panel">{links}</div></details>'
+
+
+def page(title: str, body: str, *, active: str, refresh: int | None = None, ticker: str = "") -> str:
+    tabs = "".join(_nav_link(href, name, active, tab=True) for href, name in PRIMARY_NAV)
     refresh_tag = f'<meta http-equiv="refresh" content="{refresh}">' if refresh else ""
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light">'
@@ -205,7 +243,9 @@ def page(title: str, body: str, *, active: str, refresh: int | None = None, tick
         f"{ticker}"
         '<header class="site"><a class="brand" href="/"><span class="mark">BT</span><span><strong>BTIS</strong>'
         "<small>Research</small></span></a>"
-        f"<nav>{links}</nav>{account}</header></div><div class=\"workspace\">"
+        '<input id="nav-toggle" class="nav-toggle" type="checkbox">'
+        '<label class="nav-button" for="nav-toggle">Menu</label>'
+        f"<nav>{tabs}{_more_menu(active)}</nav>{_user_menu(active)}</header></div><div class=\"workspace\">"
         f'<header class="topbar"><h1>{html.escape(title)}</h1></header>'
         f'<main id="content">{body}</main>'
         f'<p class="site-foot">{html.escape(RESEARCH_LABEL)}</p></div></div></body></html>'
