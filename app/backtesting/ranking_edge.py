@@ -135,9 +135,33 @@ def strategy_test(decision: str) -> str:
     return "ran"
 
 
+def _short_report(because: str, slots: tuple[Slot, ...] = ()) -> dict:
+    """INSUFFICIENT before any draw. An empty publication table uses this path."""
+    return {
+        "arms": {},
+        "because": because,
+        "coverage": 0.0,
+        "decision": "INSUFFICIENT",
+        "drawdown_bound_rao": None,
+        "excess_rao": 0,
+        "eligible": [],
+        "fold_sign_share": 0.0,
+        "p_holdout": None,
+        "p_test": None,
+        "regime_shares": None,
+        "sensitivities": {},
+        "sharpe": None,
+        "slots": _slot_rows(slots),
+        "spearman": None,
+        "execution_enabled": False,
+    }
+
+
 def _score(slots: tuple[Slot, ...], config: RankingConfig, *, include_costs: bool, net_name: str) -> dict:
     ordered = tuple(sorted(slots, key=lambda slot: slot.block))
     insufficient = _sample_gate(ordered, config)
+    if insufficient:
+        return _short_report(insufficient, ordered)
     nets = [_nets(slot, include_costs, net_name) for slot in ordered]
     eligible_sets = [tuple(sorted(slot.eligible)) for slot in ordered]
     if any(group != eligible_sets[0] for group in eligible_sets):
@@ -436,3 +460,73 @@ def _decimal(value: str):
     from decimal import Decimal
 
     return Decimal(value)
+
+
+def format_decision(report: dict, slots: int) -> str:
+    return (
+        f"decision: {report['decision']}\n"
+        f"because: {report['because']}\n"
+        f"slots: {slots}\n"
+        "execution_enabled: false\n"
+        "result_kind: simulated_observation\n"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Print the warehouse ranking decision. Reads a `_test` database only."""
+    import os
+    import sys
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from app.backtesting.ranking_loader import load_slots_from_connection
+    from app.database.research_guard import assert_migration_database
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    record = "--record" in args
+    args = [item for item in args if item != "--record"]
+    url = os.environ.get("BTIS_TEST_DATABASE_URL") or os.environ.get("BTIS_RESEARCH_DATABASE_URL") or os.environ.get("BTIS_DATABASE_URL") or ""
+    if args and args[0].startswith("postgresql"):
+        url = args[0]
+    if not url:
+        print("decision: INSUFFICIENT\nbecause: min_slots\nslots: 0\nexecution_enabled: false")
+        print("error: set BTIS_TEST_DATABASE_URL")
+        return 2
+    name = make_url(url).database
+    try:
+        assert_migration_database(None if name is None else str(name))
+    except RuntimeError as exc:
+        print(f"error: {exc}")
+        return 2
+    engine = create_engine(url)
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            slots = load_slots_from_connection(connection, RankingConfig())
+    finally:
+        engine.dispose()
+    report = run_ranking(slots, RankingConfig(), TrialRegistry())
+    if record:
+        from app.application.research_store import insert_ranking
+
+        writer = create_engine(url)
+        try:
+            with writer.begin() as connection:
+                row_id = insert_ranking(
+                    connection,
+                    source="warehouse",
+                    decision=str(report["decision"]),
+                    because=str(report["because"]),
+                    slot_count=len(slots),
+                    preregistration_sha256=str(report["preregistration_sha256"]),
+                )
+        finally:
+            writer.dispose()
+        print(f"recorded: {row_id}")
+    print(format_decision(report, len(slots)), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -611,6 +611,62 @@ class ResearchSettings(BaseModel):
         return self
 
 
+class ResearchAgentSettings(BaseModel):
+    """Non-secret model defaults. The API key is never a field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    provider: str = "xai"
+    api_style: Literal["responses", "chat_completions"] = "responses"
+    base_url: str = "https://api.x.ai/v1"
+    model: str = "grok-4.7"
+    temperature: float = 0
+    max_tokens: int = 1024
+    timeout_seconds: int = 30
+    connect_timeout_seconds: int = 10
+    max_calls_per_run: int = 6
+    max_retries_per_read: int = 1
+    run_deadline_seconds: int = 60
+    max_tokens_per_run: int = 8000
+    config_version: str = "research-agent-model-v1"
+
+    @field_validator("temperature")
+    @classmethod
+    def temperature_bounds(cls, value: float) -> float:
+        if not 0 <= value <= 2:
+            raise ValueError("research_agent.temperature must be from 0 to 2")
+        return value
+
+    @field_validator("base_url")
+    @classmethod
+    def https_base(cls, value: str) -> str:
+        if not value.startswith("https://"):
+            raise ValueError("research_agent.base_url must start with https://")
+        return value.rstrip("/")
+
+    @field_validator(
+        "max_tokens",
+        "timeout_seconds",
+        "connect_timeout_seconds",
+        "max_calls_per_run",
+        "run_deadline_seconds",
+        "max_tokens_per_run",
+    )
+    @classmethod
+    def positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("research_agent limits must be >= 1")
+        return value
+
+    @field_validator("max_retries_per_read")
+    @classmethod
+    def retries(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("research_agent.max_retries_per_read must be >= 0")
+        return value
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -631,6 +687,7 @@ class Settings(BaseModel):
     btas: BtasSettings = Field(default_factory=BtasSettings)
     btbs: BtbsSettings = Field(default_factory=BtbsSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
+    research_agent: ResearchAgentSettings = Field(default_factory=ResearchAgentSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None
