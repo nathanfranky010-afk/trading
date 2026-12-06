@@ -148,6 +148,22 @@ research:
   min_stake_tao: "0.002"
   yield_mode: not_modeled
   policy_version: btrs-policy-v3
+research_agent:
+  # Non-secret defaults. The API key stays in btis.env as BTIS_XAI_API_KEY.
+  enabled: false
+  provider: xai
+  api_style: responses
+  base_url: https://api.x.ai/v1
+  model: grok-4.7
+  temperature: 0
+  max_tokens: 1024
+  timeout_seconds: 30
+  connect_timeout_seconds: 10
+  max_calls_per_run: 6
+  max_retries_per_read: 1
+  run_deadline_seconds: 60
+  max_tokens_per_run: 8000
+  config_version: research-agent-model-v1
 auth:
   session_hours: 12
   secure_cookie: false

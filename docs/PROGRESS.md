@@ -1,10 +1,32 @@
 # Progress
 
+## Research workflow — X trader findings — 2026-12-06
+
+Status: four paper-only checks from the 2026-12-06 X and GitHub note. `execution_enabled` stays false. No address list was copied. Migration `0353_x_trader_signals` adds `btis.outside_signals` on a database whose name ends in `_test` and refuses `btis`. It follows `0352_research_agent`.
+
+- Arm H is `tao_in_emission / price`. It is reported as `emission_yield_rao` and does not replace `btas-score-pctrank-v1`. The addendum was written before a warehouse run of the arm. A price window uses the first price and the last price.
+- Stake and unstake slippage both use the spot price. The number is reported next to `price_impact` and is not added to it.
+- A transfer is `internal_cold`, `exchange`, or `unknown`. The label file ships empty. Labels do not change a score.
+- Outside claims are logged and scored later. `@WhaleNewsDaily` is excluded. The shortlist does not use any other source until 20 resolved claims and a hit rate of at least 0.55. This repo does not post to X.
+
+`alembic upgrade head` applies `0352_research_agent` and then `0353_x_trader_signals`. There is one head.
+
+## Research workflow — warehouse ranking and the research agent — 2026-12-06
+
+Status: a read-only loader builds ranking slots from sealed publications and later pool prices. `python -m app.backtesting.ranking_edge` prints `decision` and `because`. Zero publications is INSUFFICIENT (`min_slots`). `execution_enabled` stays false. Migration `0352_research_agent` adds ranking records and agent audits. It refuses `btis` and any name that does not end in `_test`.
+
+- The research agent explains a pinned shortlist with a fake or xAI Responses client. The default model is `grok-4.7`. The key is `BTIS_XAI_API_KEY` and is not stored in config. A missing key disables the live client.
+- Shortlist recommendations stay `not_validated` or `blocked` until a warehouse Prompt 4 decision is PASS. A fixture PASS does not lift that.
+- A model, provider, base URL, or API style change marks evaluation stale. Temperature does not.
+- `python -m app.backtesting.ranking_edge --record` appends the warehouse decision to `btis.research_ranking_records`. `/research` reads that row. A warehouse PASS shows `research_only`. Any other source, including a fixture PASS, stays `not_validated`.
+- `/research` shows the decision, the pre-registration checksum, the model, whether a key is present, and whether evaluation is stale. It does not show the key. An admin can save model settings. A viewer cannot. The CLI `python -m app.workers.research_agent_settings set` writes the same audit row.
+- A model, provider, base URL, API style, or instruction change marks evaluation stale. Temperature does not. Re-running evaluation appends a new fingerprint.
+
 ## Research workflow — retire Missions 21, 24, and 25 — 2026-12-06
 
 Status: those recorders raise a superseded error and insert no row. `execution_enabled` stays false. Migration `0351_retire_mission_recorders` drops only the exclusive tables on a database whose name ends in `_test`, and it refuses `btis`. Downgrade recreates the empty tables. CollectionJob 109 is not in the migration. Shared backtest tables stay.
 
-- The `/btbs` Agents, Quality assurance, and Research orchestration sections are a superseded notice with a link to `/desk`. POST `/btbs` is still not a route, so it stays 405.
+- The `/btbs` Agents, Quality assurance, and Research orchestration sections are a superseded notice with a link to `/research`. POST `/btbs` is still not a route, so it stays 405.
 - Historical docs and prompts keep a superseded banner. They were not deleted.
 - Export with `python -m app.workers.export_mission_archive` before the upgrade when those tables still have rows. An empty or already-dropped table is recorded as skipped.
 - On this machine the upgrade, downgrade, and second upgrade ran on `btis_research_test`. `btis_test` was not migrated.
