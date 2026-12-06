@@ -194,6 +194,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
         raw["coingecko_api_key"] = coingecko
     _apply_collection_env(raw, env)
     _apply_research_env(raw, env)
+    _apply_research_agent_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -249,6 +250,45 @@ def _apply_research_env(raw: dict, env: Mapping[str, str]) -> None:
     if not isinstance(raw["research"], dict):
         raise ConfigError("research must be a mapping")
     raw["research"].update(chosen)
+
+
+def _apply_research_agent_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Non-secret model overrides. BTIS_XAI_API_KEY is never copied into settings."""
+    mapping = {
+        "BTIS_RESEARCH_AGENT_ENABLED": ("enabled", _bool_text),
+        "BTIS_RESEARCH_AGENT_PROVIDER": ("provider", str),
+        "BTIS_RESEARCH_AGENT_API_STYLE": ("api_style", str),
+        "BTIS_RESEARCH_AGENT_BASE_URL": ("base_url", str),
+        "BTIS_RESEARCH_AGENT_MODEL": ("model", str),
+        "BTIS_RESEARCH_AGENT_TEMPERATURE": ("temperature", float),
+        "BTIS_RESEARCH_AGENT_MAX_TOKENS": ("max_tokens", int),
+        "BTIS_RESEARCH_AGENT_MAX_CALLS": ("max_calls_per_run", int),
+    }
+    chosen = {}
+    for name, (key, cast) in mapping.items():
+        text = env.get(name, "").strip()
+        if not text:
+            continue
+        if name in {"BTIS_XAI_API_KEY", "XAI_API_KEY"}:
+            continue
+        try:
+            chosen[key] = cast(text)
+        except ValueError as exc:
+            raise ConfigError(f"{name} is not valid") from exc
+    if not chosen:
+        return
+    raw.setdefault("research_agent", {})
+    if not isinstance(raw["research_agent"], dict):
+        raise ConfigError("research_agent must be a mapping")
+    raw["research_agent"].update(chosen)
+
+
+def _bool_text(value: str) -> bool:
+    if value.lower() in {"1", "true", "yes"}:
+        return True
+    if value.lower() in {"0", "false", "no"}:
+        return False
+    raise ValueError(value)
 
 
 def _database_url(value: str, name: str) -> str:

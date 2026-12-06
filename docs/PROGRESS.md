@@ -1,5 +1,14 @@
 # Progress
 
+## Research workflow — warehouse ranking and the research agent — 2026-12-06
+
+Status: a read-only loader builds ranking slots from sealed publications and later pool prices. `python -m app.backtesting.ranking_edge` prints `decision` and `because`. Zero publications is INSUFFICIENT (`min_slots`). `execution_enabled` stays false. Migration `0352_research_agent` adds ranking records and agent audits. It refuses `btis` and any name that does not end in `_test`.
+
+- The research agent explains a pinned shortlist with a fake or xAI Responses client. The default model is `grok-4.7`. The key is `BTIS_XAI_API_KEY` and is not stored in config. A missing key disables the live client.
+- Shortlist recommendations stay `not_validated` or `blocked` until a warehouse Prompt 4 decision is PASS. A fixture PASS does not lift that.
+- A model, provider, base URL, or API style change marks evaluation stale. Temperature does not.
+- `/research` shows the decision, the model, and whether a key is present. It does not show the key.
+
 ## Research workflow — retire Missions 21, 24, and 25 — 2026-12-06
 
 Status: those recorders raise a superseded error and insert no row. `execution_enabled` stays false. Migration `0351_retire_mission_recorders` drops only the exclusive tables on a database whose name ends in `_test`, and it refuses `btis`. Downgrade recreates the empty tables. CollectionJob 109 is not in the migration. Shared backtest tables stay.

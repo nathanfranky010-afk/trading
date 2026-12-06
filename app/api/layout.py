@@ -39,7 +39,7 @@ PRIMARY_NAV = (
 MORE_NAV = (
     ("Markets", (("/desk", "Desk"), ("/dashboard", "Analytics"))),
     ("Health", (("/environment", "Pipeline"), ("/readiness", "System checks"))),
-    ("Research", (("/btss/learning", "Learning"), ("/btss/compare", "Compare"), ("/btrs", "Risk"), ("/btes", "Dry run"))),
+    ("Research", (("/research", "Research screen"), ("/btss/learning", "Learning"), ("/btss/compare", "Compare"), ("/btrs", "Risk"), ("/btes", "Dry run"))),
 )
 USER_NAV = (("/btss/settings", "Strategy settings"),)
 

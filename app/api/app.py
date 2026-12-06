@@ -19,6 +19,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from app.api.btbs_page import render_btbs
+from app.api.research_page import render_research
 from app.api.btrs_page import VERDICTS, render_btrs
 from app.api.btes_page import render_btes
 from app.api.readiness import render_readiness
@@ -1254,6 +1255,24 @@ def create_app(
         if view.redirect:
             return RedirectResponse(view.redirect, status_code=303)
         return HTMLResponse(view.body, status_code=view.status)
+
+    @app.get("/research", response_class=HTMLResponse)
+    def research_screen() -> HTMLResponse:
+        from app.config.loader import environment_value
+        from app.config.settings import ResearchAgentSettings
+
+        agent = ResearchAgentSettings()
+        key = bool(environment_value("BTIS_XAI_API_KEY") or environment_value("XAI_API_KEY"))
+        body = render_research(
+            ranking_decision=None,
+            ranking_source=None,
+            model=agent.model,
+            config_version=agent.config_version,
+            key_present=key,
+            provider=agent.provider,
+            api_style=agent.api_style,
+        )
+        return HTMLResponse(body)
 
     @app.get("/desk", response_model=None)
     def desk_page() -> FileResponse | HTMLResponse:

@@ -864,7 +864,7 @@ def _superseded(title: str) -> str:
     return section(
         title,
         '<p class="muted">Superseded on 6 December 2026 by the research workflow. '
-        'Open <a href="/desk">the desk</a>. The research panel arrives with that workflow.</p>',
+        'Open <a href="/research">the research screen</a>.</p>',
     )
 
 
