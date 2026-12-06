@@ -1,12 +1,11 @@
 """Outside-signal log. Labels stay in config. execution_enabled stays false.
 
-Revision ID: 0352_x_trader_signals
-Revises: 0351_retire_mission_recorders
+Revision ID: 0353_x_trader_signals
+Revises: 0352_research_agent
 Create Date: 2026-12-06
 
-This revision and 0352_research_agent can both sit on 0351 until one merges.
-Apply both with `alembic upgrade heads` while the two heads exist. After the
-other revision is on main, point this file's down_revision at it.
+This revision follows 0352_research_agent, which is already on main.
+`alembic upgrade head` stays a single head.
 
 The migration refuses database name btis and any name that does not end with
 _test. Downgrade drops the table. The table does not change a score.
@@ -17,8 +16,8 @@ from alembic import op
 
 from app.database.research_guard import assert_migration_database
 
-revision = "0352_x_trader_signals"
-down_revision = "0351_retire_mission_recorders"
+revision = "0353_x_trader_signals"
+down_revision = "0352_research_agent"
 branch_labels = None
 depends_on = None
 
