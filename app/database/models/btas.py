@@ -236,6 +236,32 @@ class ScoreComponent(Base):
     evidence: Mapped[dict | None] = mapped_column(JSONB)
 
 
+class RotationMeasurement(Base):
+    """Block-pinned rotation inputs. A missing cost stays NULL. Rows are not updated."""
+
+    __tablename__ = "rotation_measurements"
+    __table_args__ = (
+        nonnegative("entry_cost_rao"),
+        nonnegative("exit_cost_rao"),
+        nonnegative("advantage_rao"),
+        nonnegative("risk_penalty"),
+        ForeignKeyConstraint(
+            ["lifecycle_id"],
+            ["subnet_lifecycles.id"],
+            ondelete="RESTRICT",
+            name="fk_rotation_measurements_lifecycle",
+        ),
+    )
+
+    lifecycle_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    as_of_block: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    model_version: Mapped[str] = mapped_column(Text, primary_key=True)
+    entry_cost_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    exit_cost_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    advantage_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    risk_penalty: Mapped[Decimal | None] = mapped_column(RATIO)
+
+
 class AnalysisAlert(Base):
     __tablename__ = "analysis_alerts"
 

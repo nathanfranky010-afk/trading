@@ -27,6 +27,7 @@ class PaperBook:
     held_alpha_rao: int | None
     peak_equity_rao: int | None
     returns: tuple[Decimal, ...] | None
+    holdings_rao: dict[int, int] | None = None
 
 
 def paper(session: Session, policy: Policy, signal_id: str, book: PaperBook, *, adjust_cash: bool = True) -> Decision:
@@ -70,6 +71,7 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook) -
     strategy = session.get(Strategy, version.strategy_id) if version is not None else None
     block = session.get(Block, signal.as_of_block)
     spot = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+    already_open, open_positions = _positions(book.holdings_rao, signal.lifecycle_id)
     quote = _quote(session, signal, book.requested_rao)
     regime = _regime(session, signal)
     coefficient, observations = _correlation(session, signal)
@@ -102,7 +104,17 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook) -
         returns=book.returns,
         whale_count=_whales(session, signal),
         execution_enabled=False,
+        open_positions=open_positions,
+        lifecycle_already_open=already_open,
     )
+
+
+def _positions(holdings: dict[int, int] | None, lifecycle_id: int) -> tuple[bool, int | None]:
+    """Holdings at the pinned block. No book leaves the position count unset."""
+    if holdings is None:
+        return False, None
+    open_ids = {key for key, amount in holdings.items() if amount > 0}
+    return lifecycle_id in open_ids, len(open_ids)
 
 
 def _quote(session: Session, signal: StrategySignal, requested_rao: int | None) -> LiquidityEstimate | None:
