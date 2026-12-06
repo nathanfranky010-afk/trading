@@ -108,6 +108,31 @@ def score_rows(
     return row, components
 
 
+def _same_score(session: Session, current: OpportunityScore, row: OpportunityScore, components: list[ScoreComponent]) -> bool:
+    if (current.score, current.excluded_reason, current.rank, current.coverage) != (
+        row.score,
+        row.excluded_reason,
+        row.rank,
+        row.coverage,
+    ):
+        return False
+    for component in components:
+        stored = session.get(
+            ScoreComponent,
+            (component.lifecycle_id, component.as_of_block, component.score_version, component.factor),
+        )
+        if stored is None:
+            return False
+        if (stored.weight_pct, stored.factor_score, stored.contribution, stored.evidence) != (
+            component.weight_pct,
+            component.factor_score,
+            component.contribution,
+            component.evidence,
+        ):
+            return False
+    return True
+
+
 def assign_ranks(rows: list[OpportunityScore]) -> None:
     """Highest score is rank 1. Ties break by lifecycle id. Excluded rows stay unranked."""
     ranked = sorted(
@@ -122,6 +147,11 @@ def assign_ranks(rows: list[OpportunityScore]) -> None:
 
 
 def store_scores(session: Session, row: OpportunityScore, components: list[ScoreComponent]) -> None:
+    """Insert a score once. A repeat with the same values is a no-op.
+
+    A different value does not update the stored row. `seal_stored_block` records
+    the next publication revision and leaves the earlier row readable.
+    """
     key = (row.lifecycle_id, row.as_of_block, row.score_version)
     current = session.get(OpportunityScore, key)
     if current is None:
@@ -129,19 +159,9 @@ def store_scores(session: Session, row: OpportunityScore, components: list[Score
         session.flush()
         session.add_all(components)
         return
-    current.score = row.score
-    current.excluded_reason = row.excluded_reason
-    current.rank = row.rank
-    current.coverage = row.coverage
-    for component in components:
-        stored = session.get(
-            ScoreComponent,
-            (component.lifecycle_id, component.as_of_block, component.score_version, component.factor),
-        )
-        if stored is None:
-            session.add(component)
-            continue
-        stored.weight_pct = component.weight_pct
-        stored.factor_score = component.factor_score
-        stored.contribution = component.contribution
-        stored.evidence = component.evidence
+    if _same_score(session, current, row, components):
+        return
+    from app.application.score_publication import component_dict, score_row_dict
+
+    pending = session.info.setdefault("pending_score_replacements", [])
+    pending.append((score_row_dict(row), [component_dict(component) for component in components]))

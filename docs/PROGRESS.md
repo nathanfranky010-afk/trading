@@ -1,5 +1,15 @@
 # Progress
 
+## Research workflow — Prompt 1 and Prompt 2 — 2026-12-06
+
+Status: a pinned, append-only shortlist can be read from the synthetic fixture. `execution_enabled` stays false. Migration `0350_score_publications` adds `btis.score_publications` and refuses a database named `btis` or any name that does not end in `_test`.
+
+- The spec is `docs/research-agent/SPEC_V2.md`. The audit is `docs/research-agent/BASELINE.md`.
+- `store_scores` no longer overwrites a stored score. A different re-run is the next publication revision. `seal_stored_block` is called from the analytics score pass. The score weights and gates are unchanged.
+- `get_snapshot_status` returns at most three eligible names, or the first failing check. Eligibility defaults live under `research` in `config/base.yaml` (`research-snapshot-v1`). Chain settings that were not read stay null in `config/chain_settings.yaml`.
+- The legacy rankings route is unchanged unless the caller passes a pin. Lookback used here is 288 closed 5-minute buckets, which is what `ScoringSettings.lookback_buckets` returns.
+- On this machine, upgrade and downgrade were run on `btis_research_test`. `btis_test` was not migrated. No model client was added.
+
 ## Goal A — strategy and analytics catch-up — 2026-12-01
 
 Status: a follower that is more than 300 blocks behind the stored head jumps forward. `execution_enabled` stays false. No migration was added. Nothing is written for the skipped blocks.

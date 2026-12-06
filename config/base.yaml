@@ -111,6 +111,43 @@ btbs:
     max_loss_tao: null
     max_concentration_bps: null
     enforce_reserve: true
+research:
+  # Owner-changeable defaults. None of these numbers is a measured BTIS result.
+  # research-snapshot-v1. The model client is not configured in this version.
+  config_version: research-snapshot-v1
+  eligibility_version: shortlist-eligibility-v1
+  shortlist_cap: 3
+  min_reserve_tao: "100"
+  min_age_blocks: 7200
+  max_round_trip_impact: "0.05"
+  reference_size_tao: "1"
+  deregistration_risk_excludes: false
+  near_bottom_count: 16
+  chain_settings_version: chain-settings-v1
+  strategy_name: momentum
+  strategy_version: "0"
+  horizon_bars: 24
+  risk_budget: "0.01"
+  stop_distance: "0.05"
+  starting_tao: "100"
+  fill_delay_blocks: 1
+  delay_sensitivity_blocks: [0, 5]
+  max_adverse_move: "0.02"
+  max_pool_share: "0.02"
+  max_open_positions: 3
+  max_subnet_share: "0.34"
+  max_total_exposure: "0.90"
+  min_cash_reserve_tao: "1"
+  allow_scale_in: false
+  max_tranches: 1
+  kill_drawdown_pct: "0.10"
+  kill_flatten: false
+  kill_forward_multiple: "2"
+  kill_consecutive_losses: 3
+  chain_reserve_multiple: 1000
+  min_stake_tao: "0.002"
+  yield_mode: not_modeled
+  policy_version: btrs-policy-v3
 auth:
   session_hours: 12
   secure_cookie: false

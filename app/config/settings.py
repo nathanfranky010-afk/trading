@@ -518,6 +518,99 @@ class BtbsSettings(BaseModel):
         return value
 
 
+class ResearchSettings(BaseModel):
+    """Paper-research defaults. Every number is owner-changeable and is not a measured result.
+
+    `config_version` changes when a default changes. The API key is not a field here.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    config_version: str = "research-snapshot-v1"
+    eligibility_version: str = "shortlist-eligibility-v1"
+    shortlist_cap: int = 3
+    min_reserve_tao: Decimal = Decimal("100")
+    min_age_blocks: int = 7200
+    max_round_trip_impact: Decimal = Decimal("0.05")
+    reference_size_tao: Decimal = Decimal("1")
+    deregistration_risk_excludes: bool = False
+    near_bottom_count: int = 16
+    chain_settings_version: str = "chain-settings-v1"
+    strategy_name: str = "momentum"
+    strategy_version: str = "0"
+    horizon_bars: int = 24
+    risk_budget: Decimal = Decimal("0.01")
+    stop_distance: Decimal = Decimal("0.05")
+    starting_tao: Decimal = Decimal("100")
+    fill_delay_blocks: int = 1
+    delay_sensitivity_blocks: list[int] = Field(default_factory=lambda: [0, 5])
+    max_adverse_move: Decimal = Decimal("0.02")
+    max_pool_share: Decimal = Decimal("0.02")
+    max_open_positions: int = 3
+    max_subnet_share: Decimal = Decimal("0.34")
+    max_total_exposure: Decimal = Decimal("0.90")
+    min_cash_reserve_tao: Decimal = Decimal("1")
+    allow_scale_in: bool = False
+    max_tranches: int = 1
+    kill_drawdown_pct: Decimal = Decimal("0.10")
+    kill_flatten: bool = False
+    kill_forward_multiple: Decimal = Decimal("2")
+    kill_consecutive_losses: int = 3
+    chain_reserve_multiple: int = 1000
+    min_stake_tao: Decimal = Decimal("0.002")
+    yield_mode: Literal["not_modeled"] = "not_modeled"
+    policy_version: str = "btrs-policy-v3"
+
+    @field_validator(
+        "min_reserve_tao",
+        "max_round_trip_impact",
+        "reference_size_tao",
+        "risk_budget",
+        "stop_distance",
+        "starting_tao",
+        "max_adverse_move",
+        "max_pool_share",
+        "max_subnet_share",
+        "max_total_exposure",
+        "min_cash_reserve_tao",
+        "kill_drawdown_pct",
+        "kill_forward_multiple",
+        "min_stake_tao",
+        mode="before",
+    )
+    @classmethod
+    def as_decimal(cls, value: object) -> Decimal:
+        return _decimal(value)
+
+    @field_validator(
+        "shortlist_cap",
+        "min_age_blocks",
+        "near_bottom_count",
+        "horizon_bars",
+        "max_open_positions",
+        "max_tranches",
+        "kill_consecutive_losses",
+        "chain_reserve_multiple",
+    )
+    @classmethod
+    def at_least_one(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("research counts must be >= 1")
+        return value
+
+    @model_validator(mode="after")
+    def bounds(self) -> ResearchSettings:
+        if self.fill_delay_blocks < 0:
+            raise ValueError("research fill delay must be >= 0")
+        if any(item < 0 for item in self.delay_sensitivity_blocks):
+            raise ValueError("research delay sensitivity must be >= 0")
+        if self.yield_mode != "not_modeled":
+            raise ValueError("research yield_mode stays not_modeled until observed emissions are stored")
+        if self.min_stake_tao <= 0 or self.chain_reserve_multiple < 1:
+            raise ValueError("research stake bounds are out of range")
+        return self
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -537,6 +630,7 @@ class Settings(BaseModel):
     anomalies: AnomalySettings = Field(default_factory=AnomalySettings)
     btas: BtasSettings = Field(default_factory=BtasSettings)
     btbs: BtbsSettings = Field(default_factory=BtbsSettings)
+    research: ResearchSettings = Field(default_factory=ResearchSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None
