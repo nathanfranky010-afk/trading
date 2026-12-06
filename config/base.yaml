@@ -164,6 +164,39 @@ research_agent:
   run_deadline_seconds: 60
   max_tokens_per_run: 8000
   config_version: research-agent-model-v1
+# Reads public posts and stores checkable calls. It does not post, like, follow, or message.
+# Stays off until enabled is true. Handles are the accounts named in the 2026-12-06 note,
+# without @WhaleNewsDaily. That handle is excluded in code even if it is added here.
+# Prices below are the published xAI figures checked on 2026-12-06:
+# grok-4.7 under 200k prompt tokens is $2 / $0.50 / $6 per million
+# input / cached input / output tokens. X search is $5 per 1k posts and
+# $10 per 1k profiles. Logged cost_in_usd_ticks uses the API field:
+# 1 USD = 10000000000 ticks.
+outside_signals:
+  enabled: false
+  interval_seconds: 900
+  lookback_days: 1
+  horizon_blocks: 600
+  block_seconds: 12
+  max_calls_per_hour: 6
+  max_tokens_per_hour: 50000
+  max_turns: 2
+  input_usd_per_million: "2"
+  cached_input_usd_per_million: "0.50"
+  output_usd_per_million: "6"
+  posts_usd_per_thousand: "5"
+  users_usd_per_thousand: "10"
+  handles:
+    - BnBTianWeb3
+    - WhaleScan
+    - _Checkmatey_
+    - const_reborn
+    - dylan522p
+    - ki_young_ju
+    - lookonchain
+    - taostats
+    - whale_alert
+    - woonomic
 auth:
   session_hours: 12
   secure_cookie: false
