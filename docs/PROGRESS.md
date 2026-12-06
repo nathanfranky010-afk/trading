@@ -1,5 +1,14 @@
 # Progress
 
+## Research workflow — Prompt 3 paper replay — 2026-12-06
+
+Status: a research replay prices fills from the stored quote at the fill block, applies pool-share and impact caps, and settles a deregistration without a swap fee. `execution_enabled` stays false. No migration was added. Real-time paper accounts are unchanged.
+
+- The runner is `app/application/research_replay.py`. It calls `settle_quote` and `evaluate`. Policy version `btrs-policy-v3` adds the new caps. Unset caps leave `btrs-policy-v2` callers on their existing path.
+- A missing limit refuses the run before any fill. A kill is sticky until `clear_kill` records an owner and a UTC time. Yield stays `not_modeled`, and the headline is price P&L after costs.
+- The strategy recorded on the manifest is momentum version 0. The replay does not re-run `MomentumStrategy.evaluate` and does not approve a live signal.
+- Chain settings for the fee stay null. The quote's own fee is recorded and is not added again. A network transaction fee is labeled `not_modeled`.
+
 ## Research workflow — Prompt 1 and Prompt 2 — 2026-12-06
 
 Status: a pinned, append-only shortlist can be read from the synthetic fixture. `execution_enabled` stays false. Migration `0350_score_publications` adds `btis.score_publications` and refuses a database named `btis` or any name that does not end in `_test`.

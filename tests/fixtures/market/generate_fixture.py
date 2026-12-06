@@ -275,6 +275,8 @@ def _pools() -> list[dict]:
                 spot = None
             elif lifecycle_id == 18:
                 spot = 1
+            elif lifecycle_id == 46:
+                reserve = 40 * RAO
             if reserve_scale is not None:
                 reserve = reserve_scale
             rows.append(
@@ -295,14 +297,30 @@ def _pools() -> list[dict]:
             "tao_reserve_rao": 200 * RAO,
         }
     )
+    for block in (PIN + 1, PIN + 5, 8501, 8801):
+        rows.append(_pool(10, block, 200 * RAO, 5 * RAO))
+    rows.append(_pool(12, PIN + 1, 200 * RAO, int(Decimal(50 * RAO) * Decimal("1.05"))))
+    rows.append(_pool(6, PIN + 1, 100 * RAO, 50 * RAO))
+    rows.append(_pool(7, PIN + 1, 100_000 * RAO, 50 * RAO))
+    rows.append(_pool(11, PIN + 1, 200 * RAO, 50 * RAO))
     return rows
+
+
+def _pool(lifecycle_id: int, block: int, reserve: int, spot: int | None) -> dict:
+    return {
+        "alpha_reserve_rao": 1_000 * RAO,
+        "block_number": block,
+        "lifecycle_id": lifecycle_id,
+        "spot_price_rao": spot,
+        "tao_reserve_rao": reserve,
+    }
 
 
 def _quotes() -> list[dict]:
     rows = []
     ranked_ids = [lifecycle_id for lifecycle_id in range(3, 141) if lifecycle_id not in set(range(19, 39)) | {4, 44}]
     for lifecycle_id in ranked_ids:
-        slippage = int(Decimal("0.03") * REFERENCE) if lifecycle_id == 16 else REFERENCE // 1000
+        slippage = int(Decimal("0.06") * REFERENCE) if lifecycle_id == 16 else REFERENCE // 1000
         rows.extend(_pair(lifecycle_id, PIN, REFERENCE, slippage))
     for lifecycle_id in (6, 7, 10, 11, 12):
         for size_tao in (10, 100, 1000):
@@ -311,31 +329,42 @@ def _quotes() -> list[dict]:
                 rows.extend(_pair(lifecycle_id, block, size, size // 1000))
         for block in (PIN + 1, PIN + 5, 8500, 8501, 8800, 8801):
             rows.extend(_pair(lifecycle_id, block, REFERENCE, REFERENCE // 1000))
+    rows = [row for row in rows if not (row["lifecycle_id"] == 47 and row["direction"] == "alpha_to_tao")]
+    for row in rows:
+        if row["lifecycle_id"] == 48:
+            row["slippage_rao"] = None
+        elif row["lifecycle_id"] == 49:
+            row["slippage_rao"] = 0
+    slip = REFERENCE // 1000
+    fee = max((REFERENCE + 5) // 65535, 1)
+    for lifecycle_id in (10, 11):
+        for block in (PIN + 1, PIN + 5, 8500, 8501, 8800, 8801):
+            for bump in (1, 5):
+                rows.append(_quote(lifecycle_id, block, "alpha_to_tao", REFERENCE + bump, REFERENCE - slip, fee, slip))
     return rows
 
 
 def _pair(lifecycle_id: int, block: int, size: int, slippage: int) -> list[dict]:
     fee = max(size // 65535, 1)
+    alpha_out = size + (block - PIN)
+    tao_back = size - slippage
     return [
-        {
-            "block_number": block,
-            "direction": "tao_to_alpha",
-            "fee_rao": fee,
-            "lifecycle_id": lifecycle_id,
-            "output_rao": size * 2,
-            "size_rao": size,
-            "slippage_rao": slippage,
-        },
-        {
-            "block_number": block,
-            "direction": "alpha_to_tao",
-            "fee_rao": fee,
-            "lifecycle_id": lifecycle_id,
-            "output_rao": size - slippage,
-            "size_rao": size,
-            "slippage_rao": slippage,
-        },
+        _quote(lifecycle_id, block, "tao_to_alpha", size, alpha_out, fee, slippage),
+        _quote(lifecycle_id, block, "alpha_to_tao", size, tao_back, fee, slippage),
+        _quote(lifecycle_id, block, "alpha_to_tao", alpha_out, tao_back, fee, slippage),
     ]
+
+
+def _quote(lifecycle_id: int, block: int, direction: str, size: int, output: int, fee: int, slippage: int | None) -> dict:
+    return {
+        "block_number": block,
+        "direction": direction,
+        "fee_rao": fee,
+        "lifecycle_id": lifecycle_id,
+        "output_rao": output,
+        "size_rao": size,
+        "slippage_rao": slippage,
+    }
 
 
 def _bars() -> list[dict]:
