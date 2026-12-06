@@ -23,6 +23,7 @@ from app.database.models import (
     SubnetPoolSnapshot,
     SystemHealth,
 )
+from app.database.pool_lookup import OpeningReserveCache, latest_snapshots
 from app.database.models.btss import (
     SignalFactor,
     SignalHistory,
@@ -180,6 +181,8 @@ def publish(
     stored = 0
     rejected = 0
     completed: int | None = None
+    # The earliest observed reserve stays the opening reserve on later blocks.
+    opening_cache = OpeningReserveCache()
     for number in decisions:
         if stop is not None and stop():
             raise StrategyInterrupted()
@@ -189,7 +192,9 @@ def publish(
         if skipped and (ready_at is None or block.block_time < ready_at):
             completed = block.block_number
             continue
-        stored_here, rejected_here = _evaluate_block(session, registry, lifecycles, block, moment)
+        stored_here, rejected_here = _evaluate_block(
+            session, registry, lifecycles, block, moment, opening_cache=opening_cache
+        )
         stored += stored_here
         rejected += rejected_here
         completed = block.block_number
@@ -344,8 +349,9 @@ def _evaluate_block(
     input_version: str = INPUT_VERSION,
     pinned_version_id: int | None = None,
     max_price_impact: Decimal | None = None,
+    opening_cache: OpeningReserveCache | None = None,
 ) -> tuple[int, int]:
-    history = _load_history(session, [lifecycle.id for lifecycle in lifecycles], block)
+    history = _load_history(session, [lifecycle.id for lifecycle in lifecycles], block, opening_cache)
     stored = 0
     rejected = 0
     log = logging.getLogger("btis.workers")
@@ -439,17 +445,18 @@ class _History:
     opening_reserve: dict[int, int | None]
 
 
-def _load_history(session: Session, lifecycle_ids: list[int], block: Block) -> _History:
+def _load_history(
+    session: Session,
+    lifecycle_ids: list[int],
+    block: Block,
+    opening_cache: OpeningReserveCache | None = None,
+) -> _History:
     if not lifecycle_ids:
         return _History({}, {}, {}, {}, {}, {})
+    cache = opening_cache if opening_cache is not None else OpeningReserveCache()
     pools = {
         row.lifecycle_id: row
-        for row in session.scalars(
-            select(SubnetPoolSnapshot)
-            .where(SubnetPoolSnapshot.lifecycle_id.in_(lifecycle_ids), SubnetPoolSnapshot.block_number <= block.block_number)
-            .distinct(SubnetPoolSnapshot.lifecycle_id)
-            .order_by(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.block_number.desc())
-        )
+        for row in latest_snapshots(session, lifecycle_ids, block.block_number)
     }
     candles: dict[int, dict[datetime, MarketCandle]] = {}
     for row in session.scalars(
@@ -490,18 +497,10 @@ def _load_history(session: Session, lifecycle_ids: list[int], block: Block) -> _
     ):
         if row.lifecycle_id is not None:
             regimes.setdefault(row.lifecycle_id, []).append(row)
-    opening: dict[int, int | None] = {}
-    for row in session.scalars(
-        select(SubnetPoolSnapshot)
-        .where(
-            SubnetPoolSnapshot.lifecycle_id.in_(lifecycle_ids),
-            SubnetPoolSnapshot.block_number <= block.block_number,
-            SubnetPoolSnapshot.tao_reserve_rao.is_not(None),
-        )
-        .distinct(SubnetPoolSnapshot.lifecycle_id)
-        .order_by(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.block_number)
-    ):
-        opening[row.lifecycle_id] = _rao(row.tao_reserve_rao)
+    opening = {
+        lifecycle_id: _rao(value)
+        for lifecycle_id, (_origin, value) in cache.get(session, lifecycle_ids, block.block_number).items()
+    }
     return _History(
         pools,
         candles,
@@ -799,6 +798,7 @@ def evaluate_saved(
     registry = research_registry()
     stored = 0
     rejected = 0
+    opening_cache = OpeningReserveCache()
     for number in range(start, end + 1):
         block = session.get(Block, number)
         if block is None:
@@ -814,6 +814,7 @@ def evaluate_saved(
             input_version="btss-research-v1",
             pinned_version_id=version_id,
             max_price_impact=max_price_impact,
+            opening_cache=opening_cache,
         )
         stored += stored_here
         rejected += rejected_here
