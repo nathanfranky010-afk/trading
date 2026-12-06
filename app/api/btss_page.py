@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.btss_read import STATUSES, checkpoint, coverage, history, signal_groups, signals, strategies
+from app.api.data_source import source_line
 from app.api.btss_states import STATE_LABELS, STATE_ORDER, classify, first_reason
 from app.api.dashboard import _names, _picker
 from app.api.layout import badge, number, page, section, short, state_block, table, tao, text, when, withheld
@@ -32,6 +33,11 @@ def render_btss(
     as_of_from: datetime | None = None,
     as_of_to: datetime | None = None,
 ) -> tuple[int, str]:
+    banner = source_line(session, kind="live")
+
+    def _document(body: str) -> str:
+        return page("Signals", banner + body, active="/btss")
+
     current = checkpoint(session)
     if current is None:
         return 503, _document(state_block(503, "not_ready", "No strategy checkpoint."))

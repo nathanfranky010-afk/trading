@@ -68,6 +68,7 @@ from app.api.btbs_read import (
 )
 from app.backtesting.metrics import exposure_ratio, spot_round_trip_return
 from app.backtesting.robustness import DRAWS, describe
+from app.api.data_source import source_line
 from app.api.layout import badge, decimal, page, section, series_svg, state_block, table, tao, text, when
 
 DATA_CODES = frozenset({
@@ -206,7 +207,7 @@ def render_btbs(
             parts.append(section("Run", state_block(404, "not_found", f"Run {run_id} is not stored.")))
         else:
             parts.append(_detail(session, run))
-    return code, page("Simulations", "".join(parts), active="/btbs")
+    return code, page("Simulations", source_line(session, kind="historical") + "".join(parts), active="/btbs")
 
 
 def _filters(
