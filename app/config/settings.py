@@ -713,6 +713,28 @@ class OutsideSignalSettings(BaseModel):
         return value
 
 
+class PaperFollowSettings(BaseModel):
+    """Follow mode may jump a stale cursor. --run does not use this."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_lag_blocks: int = 50
+    skip_ahead: bool = True
+
+    @field_validator("max_lag_blocks")
+    @classmethod
+    def lag_non_negative(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("paper.follow.max_lag_blocks must be zero or more")
+        return value
+
+
+class PaperSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    follow: PaperFollowSettings = Field(default_factory=PaperFollowSettings)
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -735,6 +757,7 @@ class Settings(BaseModel):
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     research_agent: ResearchAgentSettings = Field(default_factory=ResearchAgentSettings)
     outside_signals: OutsideSignalSettings = Field(default_factory=OutsideSignalSettings)
+    paper: PaperSettings = Field(default_factory=PaperSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None

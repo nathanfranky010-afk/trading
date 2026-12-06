@@ -197,6 +197,13 @@ outside_signals:
     - taostats
     - whale_alert
     - woonomic
+# Follow mode jumps a cursor that is more than max_lag_blocks behind the newest
+# signal block that already has a quote. Skipped blocks are not filled.
+# --run ignores skip_ahead. Zero max_lag_blocks disables the jump.
+paper:
+  follow:
+    max_lag_blocks: 50
+    skip_ahead: true
 auth:
   session_hours: 12
   secure_cookie: false
