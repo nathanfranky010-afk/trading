@@ -622,7 +622,8 @@ def regime(session: Session) -> list[tuple[str, str, str]]:
 
 
 def orchestration(session: Session) -> list[tuple[str, str, str]]:
-    """Stored research orchestration rows. An empty list is an empty section."""
+    """Missions 21, 24, and 25 no longer record. The page shows a superseded notice."""
+    return []
     rows: list[tuple[str, str, str]] = []
     for row in session.scalars(select(ResearchCampaign).order_by(ResearchCampaign.id)):
         rows.append(("campaign", row.state, row.evidence))
@@ -708,7 +709,8 @@ def learning(session: Session) -> list[tuple[str, str, str]]:
 
 
 def agents(session: Session) -> list[tuple[str, str, str]]:
-    """Stored research-agent rows. An empty list is an empty section."""
+    """Missions 21, 24, and 25 no longer record. The page shows a superseded notice."""
+    return []
     rows: list[tuple[str, str, str]] = []
     for row in session.scalars(select(AgentContract).order_by(AgentContract.id)):
         rows.append(("contract", row.state, row.evidence))
@@ -736,7 +738,8 @@ def agents(session: Session) -> list[tuple[str, str, str]]:
 
 
 def quality(session: Session) -> list[tuple[str, str, str]]:
-    """Stored quality-assurance rows. An empty list is an empty section."""
+    """Missions 21, 24, and 25 no longer record. The page shows a superseded notice."""
+    return []
     rows: list[tuple[str, str, str]] = []
     for row in session.scalars(select(QaContract).order_by(QaContract.id)):
         rows.append(("contract", row.state, row.evidence))

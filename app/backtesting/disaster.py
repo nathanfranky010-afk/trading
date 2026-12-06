@@ -25,7 +25,6 @@ from app.database.models.btbs import (
     RecoveryVerification,
     RecoveryRequirement,
     RecoveryResearch,
-    ResearchCampaign,
     TelemetryContract,
     TelemetryTrace,
 )
@@ -202,7 +201,7 @@ def record_reconstruction(session: Session, operator: str, recorded_at: datetime
         )
         or 0
     )
-    campaigns = int(session.scalar(select(func.count()).select_from(ResearchCampaign)) or 0)
+    campaigns = 0  # research_campaigns is retired; the table is not a live dependency
     if ingestion.state != "FAIL" or not hashes or any(code_hash != "0" for code_hash in hashes) or validated != 0 or campaigns != 0:
         raise ConfigError("research")
     row = RecoveryResearch(

@@ -55,6 +55,7 @@ JOB_ID = 109
 
 def record_contract(session: Session, operator: str, recorded_at: datetime) -> AgentContract:
     """Store uncontracted. The nine roles abstain and no tool is granted."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentContract).where(AgentContract.rule_version == CONTRACT_VERSION))
@@ -88,6 +89,7 @@ def record_contract(session: Session, operator: str, recorded_at: datetime) -> A
 
 def record_coordinator(session: Session, operator: str, recorded_at: datetime) -> AgentCoordinator:
     """Store not_scheduled. Job 109 stays paused and no privilege is escalated."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentCoordinator).where(AgentCoordinator.rule_version == COORDINATOR_VERSION))
@@ -132,6 +134,7 @@ def record_coordinator(session: Session, operator: str, recorded_at: datetime) -
 
 def record_provenance(session: Session, operator: str, recorded_at: datetime) -> AgentProvenance:
     """Store unverified. The measured gap is the reason, and no observation is fabricated."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentProvenance).where(AgentProvenance.rule_version == PROVENANCE_VERSION))
@@ -174,6 +177,7 @@ def record_provenance(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_research(session: Session, operator: str, recorded_at: datetime) -> AgentResearch:
     """Store not_authorized. The templates stay unbound and no campaign is authorized."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentResearch).where(AgentResearch.rule_version == RESEARCH_VERSION))
@@ -207,6 +211,7 @@ def record_research(session: Session, operator: str, recorded_at: datetime) -> A
 
 def record_validation(session: Session, operator: str, recorded_at: datetime) -> AgentValidation:
     """Store NOT_EVALUATED. The holdout stays unsearched and run 82 is not copied."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentValidation).where(AgentValidation.rule_version == VALIDATION_VERSION))
@@ -248,6 +253,7 @@ def record_validation(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_adversarial(session: Session, operator: str, recorded_at: datetime) -> AgentAdversarial:
     """Store abstained. The gap, the empty paper outcome, and the rejected release stay."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentAdversarial).where(AgentAdversarial.rule_version == ADVERSARIAL_VERSION))
@@ -294,6 +300,7 @@ def record_adversarial(session: Session, operator: str, recorded_at: datetime) -
 
 def record_risk(session: Session, operator: str, recorded_at: datetime) -> AgentRiskReview:
     """Store NOT_EVALUATED. No APPROVE decision is written."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentRiskReview).where(AgentRiskReview.rule_version == RISK_VERSION))
@@ -331,6 +338,7 @@ def record_risk(session: Session, operator: str, recorded_at: datetime) -> Agent
 
 def record_aggregation(session: Session, operator: str, recorded_at: datetime) -> AgentAggregation:
     """Store unresolved. Missing evidence stays listed and confidence stays empty."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentAggregation).where(AgentAggregation.rule_version == AGGREGATION_VERSION))
@@ -380,6 +388,7 @@ def record_aggregation(session: Session, operator: str, recorded_at: datetime) -
 
 def record_decision(session: Session, operator: str, recorded_at: datetime) -> AgentDecision:
     """Store not_authorized. A recommendation grants no release, promotion, or account."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentDecision).where(AgentDecision.rule_version == DECISION_VERSION))
@@ -421,6 +430,7 @@ def record_decision(session: Session, operator: str, recorded_at: datetime) -> A
 
 def record_permission(session: Session, operator: str, recorded_at: datetime) -> AgentPermission:
     """Store refused. The default is read-only and every limit stays empty."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentPermission).where(AgentPermission.rule_version == PERMISSION_VERSION))
@@ -451,6 +461,7 @@ def record_permission(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_reproduction(session: Session, operator: str, recorded_at: datetime) -> AgentReproduction:
     """Store NOT_EVALUATED. Code hashes of 0 leave the agent version unverifiable."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentReproduction).where(AgentReproduction.rule_version == REPRODUCTION_VERSION))
@@ -482,6 +493,7 @@ def record_reproduction(session: Session, operator: str, recorded_at: datetime) 
 
 def record_reliability(session: Session, operator: str, recorded_at: datetime) -> AgentReliability:
     """Store NOT_EVALUATED. Job 109 is read and left paused. No fault is injected."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(AgentReliability).where(AgentReliability.rule_version == RELIABILITY_VERSION))

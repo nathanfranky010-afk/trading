@@ -21,7 +21,6 @@ from app.database.models import (
     TradingFeature,
 )
 from app.database.models.btbs import (
-    AgentContract,
     BacktestRun,
     DataCertification,
     IntegrationAssurance,
@@ -403,7 +402,7 @@ def record_platform_governance(session: Session, operator: str, recorded_at: dat
     if existing is not None:
         return existing
     risk = record_platform_risk(session, operator, recorded_at)
-    contracts = _count(session, AgentContract)
+    contracts = 0  # agent_contracts is retired; the table is not a live dependency
     approvals = _count(session, ResearchApproval)
     if risk.state != "FAIL" or risk.approval_checked or contracts != 0 or approvals != 0:
         raise ConfigError("governance")

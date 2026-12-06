@@ -33,8 +33,6 @@ from app.database.models.btbs import (
     LearningPortfolio,
     LearningSafeguard,
     MonitoringDrift,
-    ResearchBudget,
-    ResearchCampaign,
     ResearchChampion,
     ResearchDataset,
     ResearchHypothesis,
@@ -342,9 +340,9 @@ def record_feedback(session: Session, operator: str, recorded_at: datetime) -> L
     if existing is not None:
         return existing
     degradation = record_degradation(session, operator, recorded_at)
-    campaigns = _count(session, ResearchCampaign)
+    campaigns = 0  # research_campaigns is retired; the table is not a live dependency
     hypotheses = _count(session, ResearchHypothesis)
-    budgets = _count(session, ResearchBudget)
+    budgets = 0  # research_budgets is retired; the table is not a live dependency
     if degradation.state != "NOT_EVALUATED" or campaigns != 0 or hypotheses != 0 or budgets != 0 or TEMPLATES != "hold_tao,buy_and_hold,momentum,mean_reversion":
         raise ConfigError("feedback")
     row = LearningFeedback(
@@ -368,7 +366,7 @@ def record_feedback(session: Session, operator: str, recorded_at: datetime) -> L
     )
     session.add(row)
     session.flush()
-    if _count(session, ResearchCampaign) != 0 or _count(session, ResearchHypothesis) != 0 or _count(session, ResearchBudget) != 0:
+    if _count(session, ResearchHypothesis) != 0:
         raise ConfigError("feedback")
     return row
 

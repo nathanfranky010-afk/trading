@@ -1,5 +1,14 @@
 # Progress
 
+## Research workflow — retire Missions 21, 24, and 25 — 2026-12-06
+
+Status: those recorders raise a superseded error and insert no row. `execution_enabled` stays false. Migration `0351_retire_mission_recorders` drops only the exclusive tables on a database whose name ends in `_test`, and it refuses `btis`. Downgrade recreates the empty tables. CollectionJob 109 is not in the migration. Shared backtest tables stay.
+
+- The `/btbs` Agents, Quality assurance, and Research orchestration sections are a superseded notice with a link to `/desk`. POST `/btbs` is still not a route, so it stays 405.
+- Historical docs and prompts keep a superseded banner. They were not deleted.
+- Export with `python -m app.workers.export_mission_archive` before the upgrade when those tables still have rows. An empty or already-dropped table is recorded as skipped.
+- On this machine the upgrade, downgrade, and second upgrade ran on `btis_research_test`. `btis_test` was not migrated.
+
 ## Research workflow — Prompt 4 ranking edge — 2026-12-06
 
 Status: the ranking test is pre-registered and can return PASS, FAIL, or INSUFFICIENT on a fixture. `execution_enabled` stays false. No migration was added. No warehouse result was read before `docs/research/ranking-edge-preregistration-v1.md` was written.

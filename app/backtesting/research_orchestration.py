@@ -72,6 +72,7 @@ STEPS = "data_readiness,dataset,features,candidate,search,backtest,walk_forward,
 
 def record_campaign(session: Session, operator: str, recorded_at: datetime) -> ResearchCampaign:
     """Store the unauthorized request. No budget is stored and no job is started."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchCampaign).where(ResearchCampaign.rule_version == RULE_VERSION))
@@ -139,6 +140,7 @@ def record_campaign(session: Session, operator: str, recorded_at: datetime) -> R
 
 def record_hypotheses(session: Session, operator: str, recorded_at: datetime) -> ResearchHypothesisRegistry:
     """Store not_registered. The four templates are listed and none are bound."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(
@@ -189,6 +191,7 @@ def record_hypotheses(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_workflow(session: Session, operator: str, recorded_at: datetime) -> ResearchWorkflow:
     """Store not_scheduled. Dataset construction, search, backtest, and walk-forward are not run."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchWorkflow).where(ResearchWorkflow.rule_version == WORKFLOW_VERSION))
@@ -229,6 +232,7 @@ def record_workflow(session: Session, operator: str, recorded_at: datetime) -> R
 
 def record_budget(session: Session, operator: str, recorded_at: datetime) -> ResearchBudget:
     """Store not_budgeted. A retry returns the same row and does not record a spend."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchBudget).where(ResearchBudget.rule_version == RESOURCE_VERSION))
@@ -273,6 +277,7 @@ def record_budget(session: Session, operator: str, recorded_at: datetime) -> Res
 
 def record_experiment(session: Session, operator: str, recorded_at: datetime) -> ResearchExperiment:
     """Store not_run. Search and the backtest engine are not invoked, and run 82 is not copied."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchExperiment).where(ResearchExperiment.rule_version == EXPERIMENT_VERSION))
@@ -314,6 +319,7 @@ def record_experiment(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_statistics(session: Session, operator: str, recorded_at: datetime) -> ResearchStatistic:
     """Store not_evaluated. The holdout is not searched and no significance is stored."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchStatistic).where(ResearchStatistic.rule_version == STATISTICS_VERSION))
@@ -350,6 +356,7 @@ def record_statistics(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_priority(session: Session, operator: str, recorded_at: datetime) -> ResearchPriority:
     """Store not_prioritized. Information gain stays empty and does not override validation or the budget."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchPriority).where(ResearchPriority.rule_version == PRIORITY_VERSION))
@@ -401,6 +408,7 @@ def record_priority(session: Session, operator: str, recorded_at: datetime) -> R
 
 def record_candidate(session: Session, operator: str, recorded_at: datetime) -> ResearchCandidate:
     """Store ineligible. Out-of-sample measurements stay empty and no confidence is stored."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchCandidate).where(ResearchCandidate.rule_version == CANDIDATE_VERSION))
@@ -439,6 +447,7 @@ def record_candidate(session: Session, operator: str, recorded_at: datetime) -> 
 
 def record_champion(session: Session, operator: str, recorded_at: datetime) -> ResearchChampion:
     """Store not_compared. No challenger is promoted and no account is opened."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchChampion).where(ResearchChampion.rule_version == COMPARISON_VERSION))
@@ -470,6 +479,7 @@ def record_champion(session: Session, operator: str, recorded_at: datetime) -> R
 
 def record_reproduction(session: Session, operator: str, recorded_at: datetime) -> ResearchReproduction:
     """Store not_reproduced. Every stored code hash is 0, so no replay is claimed."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(
@@ -506,6 +516,7 @@ def record_reproduction(session: Session, operator: str, recorded_at: datetime) 
 
 def record_promotion(session: Session, operator: str, recorded_at: datetime) -> ResearchPromotion:
     """Store refused. Governance is absent and the Mission 16 decision stays FAIL."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchPromotion).where(ResearchPromotion.rule_version == PROMOTION_VERSION))
@@ -569,6 +580,7 @@ def record_promotion(session: Session, operator: str, recorded_at: datetime) -> 
 
 def record_recovery(session: Session, operator: str, recorded_at: datetime) -> ResearchRecovery:
     """Store NOT_EVALUATED. Job 109 is read and left paused. No fault is injected."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(ResearchRecovery).where(ResearchRecovery.rule_version == RECOVERY_VERSION))

@@ -48,11 +48,8 @@ from app.api.btbs_read import (
     portfolio_intelligence,
     stress,
     regime,
-    orchestration,
     release,
     learning,
-    agents,
-    quality,
     observability,
     disaster,
     security_assurance,
@@ -824,31 +821,11 @@ def _observability(session: Session) -> str:
 
 
 def _quality(session: Session) -> str:
-    rows = quality(session)
-    if not rows:
-        return section("Quality assurance", '<p class="muted">No stored quality assurance.</p>')
-    return section(
-        "Quality assurance",
-        table(
-            ["Record", "State", "Evidence"],
-            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
-        ),
-        "Stored quality-assurance rows. A missing measurement stays empty. This page does not open an account.",
-    )
+    return _superseded("Quality assurance")
 
 
 def _agents(session: Session) -> str:
-    rows = agents(session)
-    if not rows:
-        return section("Agents", '<p class="muted">No stored research agent.</p>')
-    return section(
-        "Agents",
-        table(
-            ["Record", "State", "Evidence"],
-            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
-        ),
-        "Stored research agent rows. A missing measurement stays empty. This page does not open an account.",
-    )
+    return _superseded("Agents")
 
 
 def _learning(session: Session) -> str:
@@ -880,16 +857,14 @@ def _release(session: Session) -> str:
 
 
 def _orchestration(session: Session) -> str:
-    rows = orchestration(session)
-    if not rows:
-        return section("Research orchestration", '<p class="muted">No stored research campaign.</p>')
+    return _superseded("Research orchestration")
+
+
+def _superseded(title: str) -> str:
     return section(
-        "Research orchestration",
-        table(
-            ["Record", "State", "Evidence"],
-            [[text(kind), text(state), text(evidence)] for kind, state, evidence in rows],
-        ),
-        "Stored research rows. A missing measurement stays empty. This page does not open an account.",
+        title,
+        '<p class="muted">Superseded on 6 December 2026 by the research workflow. '
+        'Open <a href="/desk">the desk</a>. The research panel arrives with that workflow.</p>',
     )
 
 
