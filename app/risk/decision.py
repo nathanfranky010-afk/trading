@@ -37,6 +37,15 @@ class Policy:
     max_drawdown_rao: int | None = None
     risk_budget: Decimal | None = None
     stop_distance: Decimal | None = None
+    # btrs-policy-v3. None means the limit is not enforced for existing callers.
+    max_open_positions: int | None = None
+    max_subnet_share: Decimal | None = None
+    max_total_exposure: Decimal | None = None
+    min_cash_rao: int | None = None
+    max_pool_share: Decimal | None = None
+    max_round_trip_impact: Decimal | None = None
+    max_exit_impact: Decimal | None = None
+    allow_scale_in: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,6 +78,16 @@ class RiskRequest:
     returns: tuple[Decimal, ...] | None = None
     whale_count: int | None = None
     execution_enabled: bool = False
+    open_positions: int | None = None
+    lifecycle_already_open: bool = False
+    subnet_share: Decimal | None = None
+    total_exposure_share: Decimal | None = None
+    pool_share: Decimal | None = None
+    round_trip_impact: Decimal | None = None
+    exit_impact: Decimal | None = None
+    exit_quote_missing: bool = False
+    reserve_multiple_breach: bool = False
+    cash_after_rao: int | None = None
 
 
 @dataclass(frozen=True)
@@ -168,6 +187,48 @@ def _buy_reason(policy: Policy, request: RiskRequest) -> str | None:
         return "risk_budget_not_configured"
     if budget <= 0:
         return "zero_size"
+    return _research_limits(policy, request)
+
+
+def _research_limits(policy: Policy, request: RiskRequest) -> str | None:
+    """Caps added for research replay. An unset cap does not change an existing caller."""
+    if request.reserve_multiple_breach:
+        return "reserve_multiple"
+    if policy.max_pool_share is not None:
+        if request.pool_share is None:
+            return "missing_exposure"
+        if request.pool_share > policy.max_pool_share:
+            return "depth_cap"
+    if policy.max_round_trip_impact is not None and request.round_trip_impact is not None:
+        if request.round_trip_impact > policy.max_round_trip_impact:
+            return "impact_cap"
+    if request.exit_quote_missing and policy.max_exit_impact is not None:
+        return "missing_exit_quote"
+    if policy.max_exit_impact is not None and request.exit_impact is not None:
+        if request.exit_impact > policy.max_exit_impact:
+            return "exit_impact_cap"
+    if policy.max_open_positions is not None:
+        if request.open_positions is None:
+            return "missing_exposure"
+        if request.open_positions >= policy.max_open_positions or (
+            request.lifecycle_already_open and not policy.allow_scale_in
+        ):
+            return "position_limit"
+    if policy.max_subnet_share is not None:
+        if request.subnet_share is None:
+            return "missing_exposure"
+        if request.subnet_share > policy.max_subnet_share:
+            return "subnet_cap"
+    if policy.max_total_exposure is not None:
+        if request.total_exposure_share is None:
+            return "missing_exposure"
+        if request.total_exposure_share > policy.max_total_exposure:
+            return "exposure_cap"
+    if policy.min_cash_rao is not None:
+        if request.cash_after_rao is None:
+            return "missing_exposure"
+        if request.cash_after_rao < policy.min_cash_rao:
+            return "cash_reserve"
     return None
 
 

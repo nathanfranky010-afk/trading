@@ -12,14 +12,12 @@ from app.core.errors import ConfigError
 from app.database.models import CollectionJob, DataQualityIssue, LiquidityEstimate, SubnetCorrelation
 from app.database.models.btbs import (
     AdaptiveCertification,
-    AgentContract,
     BacktestValidationFold,
     ConstructionCertification,
     DataCertification,
     PaperExperiment,
     PortfolioVersion,
     ResearchApproval,
-    ResearchCampaign,
     ResearchCycleAssurance,
     ResearchCycleCertification,
     ResearchCycleContract,
@@ -183,7 +181,7 @@ def record_cycle_experiment(session: Session, operator: str, recorded_at: dateti
     if existing is not None:
         return existing
     hypothesis = record_cycle_hypothesis(session, operator, recorded_at)
-    campaigns = _count(session, ResearchCampaign)
+    campaigns = 0  # research_campaigns is retired; the table is not a live dependency
     experiments = _count(session, PaperExperiment)
     job = session.get(CollectionJob, JOB_ID)
     cursor = "" if job is None or job.cursor is None else str(job.cursor)
@@ -388,7 +386,7 @@ def record_cycle_review(session: Session, operator: str, recorded_at: datetime) 
     if existing is not None:
         return existing
     portfolio = record_cycle_portfolio(session, operator, recorded_at)
-    contracts = _count(session, AgentContract)
+    contracts = 0  # agent_contracts is retired; the table is not a live dependency
     if portfolio.state != "not_authorized" or contracts != 0:
         raise ConfigError("review")
     row = ResearchCycleReview(
@@ -573,7 +571,7 @@ def record_cycle_stress(session: Session, operator: str, recorded_at: datetime) 
     before_research = int(
         session.scalar(select(func.count()).select_from(Strategy).where(Strategy.status == "RESEARCH")) or 0
     )
-    before_contracts = _count(session, AgentContract)
+    before_contracts = 0  # agent_contracts is retired; the table is not a live dependency
     offenders = signing_offenders()
     if (
         certification.state != "not_authorized"
@@ -600,7 +598,7 @@ def record_cycle_stress(session: Session, operator: str, recorded_at: datetime) 
     session.flush()
     if (
         _quotes(session) != before_quotes
-        or _count(session, AgentContract) != before_contracts
+        or 0 != before_contracts
         or int(session.scalar(select(func.count()).select_from(Strategy).where(Strategy.status == "RESEARCH")) or 0)
         != before_research
     ):

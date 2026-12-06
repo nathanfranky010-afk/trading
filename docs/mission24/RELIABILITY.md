@@ -1,3 +1,5 @@
+Superseded on 2026-12-06 (America/New_York). Missions 21, 24, and 25 are replaced by docs/research-agent/SPEC_V2.md. This file is historical and is not deleted.
+
 # Mission 24 reliability
 
 `record_reliability` in `app/backtesting/research_agents.py` stores one reading at `m24-reliability-v1`. `execution_enabled` stays false.

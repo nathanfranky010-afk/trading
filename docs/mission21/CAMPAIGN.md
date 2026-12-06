@@ -1,3 +1,5 @@
+Superseded on 2026-12-06 (America/New_York). Missions 21, 24, and 25 are replaced by docs/research-agent/SPEC_V2.md. This file is historical and is not deleted.
+
 # Mission 21 campaign
 
 `record_campaign` in `app/backtesting/research_orchestration.py` stores one request at `m21-campaign-v1`. `execution_enabled` stays false.

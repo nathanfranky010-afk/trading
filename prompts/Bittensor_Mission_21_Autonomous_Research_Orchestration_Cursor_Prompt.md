@@ -1,3 +1,5 @@
+Superseded on 2026-12-06 (America/New_York). Missions 21, 24, and 25 are replaced by docs/research-agent/SPEC_V2.md. This file is historical and is not deleted.
+
 # MISSION 21 — Autonomous Research Orchestration, Experiment Intelligence and Governed Strategy Discovery
 
 ## Role

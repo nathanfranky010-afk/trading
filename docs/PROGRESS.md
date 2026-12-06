@@ -1,5 +1,42 @@
 # Progress
 
+## Research workflow — retire Missions 21, 24, and 25 — 2026-12-06
+
+Status: those recorders raise a superseded error and insert no row. `execution_enabled` stays false. Migration `0351_retire_mission_recorders` drops only the exclusive tables on a database whose name ends in `_test`, and it refuses `btis`. Downgrade recreates the empty tables. CollectionJob 109 is not in the migration. Shared backtest tables stay.
+
+- The `/btbs` Agents, Quality assurance, and Research orchestration sections are a superseded notice with a link to `/desk`. POST `/btbs` is still not a route, so it stays 405.
+- Historical docs and prompts keep a superseded banner. They were not deleted.
+- Export with `python -m app.workers.export_mission_archive` before the upgrade when those tables still have rows. An empty or already-dropped table is recorded as skipped.
+- On this machine the upgrade, downgrade, and second upgrade ran on `btis_research_test`. `btis_test` was not migrated.
+
+## Research workflow — Prompt 4 ranking edge — 2026-12-06
+
+Status: the ranking test is pre-registered and can return PASS, FAIL, or INSUFFICIENT on a fixture. `execution_enabled` stays false. No migration was added. No warehouse result was read before `docs/research/ranking-edge-preregistration-v1.md` was written.
+
+- A planted score passes. Across 200 noise seeds the false-pass count stays inside the pre-registered cap. A gross edge that is smaller than costs fails after costs.
+- The holdout is not used to choose a variant. Step 6 does not run on FAIL.
+- Deflated Sharpe follows Bailey and Lopez de Prado. Adding trials lowers it.
+- The owner still has to run this on real test data. The fixture result is not that run.
+
+## Research workflow — Prompt 3 paper replay — 2026-12-06
+
+Status: a research replay prices fills from the stored quote at the fill block, applies pool-share and impact caps, and settles a deregistration without a swap fee. `execution_enabled` stays false. No migration was added. Real-time paper accounts are unchanged.
+
+- The runner is `app/application/research_replay.py`. It calls `settle_quote` and `evaluate`. Policy version `btrs-policy-v3` adds the new caps. Unset caps leave `btrs-policy-v2` callers on their existing path.
+- A missing limit refuses the run before any fill. A kill is sticky until `clear_kill` records an owner and a UTC time. Yield stays `not_modeled`, and the headline is price P&L after costs.
+- The strategy recorded on the manifest is momentum version 0. The replay does not re-run `MomentumStrategy.evaluate` and does not approve a live signal.
+- Chain settings for the fee stay null. The quote's own fee is recorded and is not added again. A network transaction fee is labeled `not_modeled`.
+
+## Research workflow — Prompt 1 and Prompt 2 — 2026-12-06
+
+Status: a pinned, append-only shortlist can be read from the synthetic fixture. `execution_enabled` stays false. Migration `0350_score_publications` adds `btis.score_publications` and refuses a database named `btis` or any name that does not end in `_test`.
+
+- The spec is `docs/research-agent/SPEC_V2.md`. The audit is `docs/research-agent/BASELINE.md`.
+- `store_scores` no longer overwrites a stored score. A different re-run is the next publication revision. `seal_stored_block` is called from the analytics score pass. The score weights and gates are unchanged.
+- `get_snapshot_status` returns at most three eligible names, or the first failing check. Eligibility defaults live under `research` in `config/base.yaml` (`research-snapshot-v1`). Chain settings that were not read stay null in `config/chain_settings.yaml`.
+- The legacy rankings route is unchanged unless the caller passes a pin. Lookback used here is 288 closed 5-minute buckets, which is what `ScoringSettings.lookback_buckets` returns.
+- On this machine, upgrade and downgrade were run on `btis_research_test`. `btis_test` was not migrated. No model client was added.
+
 ## Goal A — strategy and analytics catch-up — 2026-12-01
 
 Status: a follower that is more than 300 blocks behind the stored head jumps forward. `execution_enabled` stays false. No migration was added. Nothing is written for the skipped blocks.

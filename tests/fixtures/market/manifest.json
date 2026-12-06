@@ -1,0 +1,12 @@
+{
+  "checksum_sha256": "1004ad1e5b6ff9b9475ae7895074175ea6721a3525d39d67cd0cf83017e89c69",
+  "dataset_revision": "synthetic-market-v1",
+  "label": "synthetic",
+  "lookback_buckets": 288,
+  "seed": 20261206,
+  "shortlist": [
+    10,
+    11,
+    12
+  ]
+}

@@ -55,6 +55,7 @@ OBLIGATIONS = "evidence,statistics,reproducibility,reliability,independence,secu
 
 def record_contract(session: Session, operator: str, recorded_at: datetime) -> QaContract:
     """Store uncontracted. The nine roles abstain and no quality score is stored."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaContract).where(QaContract.rule_version == CONTRACT_VERSION))
@@ -96,6 +97,7 @@ def record_contract(session: Session, operator: str, recorded_at: datetime) -> Q
 
 def record_benchmark(session: Session, operator: str, recorded_at: datetime) -> QaBenchmark:
     """Store NOT_EVALUATED. Known-valid cases are 0 and the gap is the known-invalid case."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaBenchmark).where(QaBenchmark.rule_version == BENCHMARK_VERSION))
@@ -134,6 +136,7 @@ def record_benchmark(session: Session, operator: str, recorded_at: datetime) -> 
 
 def record_evidence(session: Session, operator: str, recorded_at: datetime) -> QaEvidence:
     """Store unverified. The absent paper outcome stays empty."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaEvidence).where(QaEvidence.rule_version == EVIDENCE_VERSION))
@@ -172,6 +175,7 @@ def record_evidence(session: Session, operator: str, recorded_at: datetime) -> Q
 
 def record_statistics(session: Session, operator: str, recorded_at: datetime) -> QaStatistics:
     """Store NOT_EVALUATED. The holdout stays unsearched and run 82 is not copied."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaStatistics).where(QaStatistics.rule_version == STATISTICS_VERSION))
@@ -215,6 +219,7 @@ def record_statistics(session: Session, operator: str, recorded_at: datetime) ->
 
 def record_independence(session: Session, operator: str, recorded_at: datetime) -> QaIndependence:
     """Store unresolved. Shared inputs and one admin are not independent review."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaIndependence).where(QaIndependence.rule_version == INDEPENDENCE_VERSION))
@@ -250,6 +255,7 @@ def record_independence(session: Session, operator: str, recorded_at: datetime) 
 
 def record_reliability(session: Session, operator: str, recorded_at: datetime) -> QaReliability:
     """Store NOT_EVALUATED. Job 109 is read and left paused. No fault is injected."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaReliability).where(QaReliability.rule_version == RELIABILITY_VERSION))
@@ -297,6 +303,7 @@ def record_reliability(session: Session, operator: str, recorded_at: datetime) -
 
 def record_security(session: Session, operator: str, recorded_at: datetime) -> QaSecurity:
     """Store refused. A clear signing scan does not grant a tool."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaSecurity).where(QaSecurity.rule_version == SECURITY_VERSION))
@@ -327,6 +334,7 @@ def record_security(session: Session, operator: str, recorded_at: datetime) -> Q
 
 def record_drift(session: Session, operator: str, recorded_at: datetime) -> QaDrift:
     """Store NOT_EVALUATED. The stored gap is not converted into a drift statistic."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaDrift).where(QaDrift.rule_version == DRIFT_VERSION))
@@ -374,6 +382,7 @@ def _fingerprint() -> str:
 
 def record_package(session: Session, operator: str, recorded_at: datetime) -> QaPackage:
     """Store ineligible. The fingerprint identifies the refusal, not a certification."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaPackage).where(QaPackage.rule_version == PACKAGE_VERSION))
@@ -402,6 +411,7 @@ def record_package(session: Session, operator: str, recorded_at: datetime) -> Qa
 
 def record_lifecycle(session: Session, operator: str, recorded_at: datetime) -> QaLifecycle:
     """Store REJECTED. CERTIFIED stays unwritten and no approval is inherited."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaLifecycle).where(QaLifecycle.rule_version == LIFECYCLE_VERSION))
@@ -431,6 +441,7 @@ def record_lifecycle(session: Session, operator: str, recorded_at: datetime) -> 
 
 def record_incident(session: Session, operator: str, recorded_at: datetime) -> QaIncident:
     """Store preserved. The gap and the failed certification stay, and nothing is restored."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaIncident).where(QaIncident.rule_version == INCIDENT_VERSION))
@@ -487,6 +498,7 @@ def record_incident(session: Session, operator: str, recorded_at: datetime) -> Q
 
 def record_governance(session: Session, operator: str, recorded_at: datetime) -> QaGovernance:
     """Store FAIL. Certification does not authorize live trading."""
+    raise ConfigError("superseded by docs/research-agent/SPEC_V2.md (decision 2026-12-06). This recorder inserts no row.")
     if not operator.strip():
         raise ConfigError("operator")
     existing = session.scalar(select(QaGovernance).where(QaGovernance.rule_version == GOVERNANCE_VERSION))

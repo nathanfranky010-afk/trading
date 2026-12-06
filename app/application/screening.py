@@ -80,11 +80,22 @@ def screen_one(
     now: datetime,
     stale_after: timedelta,
     stall_after: timedelta,
+    pin_block: int | None = None,
+    pin_version: str | None = None,
+    pin_revision: int | None = None,
 ) -> ScreenResult:
+    """Legacy callers omit the pin and still read `latest`.
+
+    A research caller passes the publication block, score version, and revision.
+    That read does not follow a newer row.
+    """
     gate = reader.gate(consistent=consistent, stream=stream)
     if gate.kind != "ready":
         return ScreenResult(gate.kind)
-    row = reader.latest(lifecycle_id)
+    if pin_block is None:
+        row = reader.latest(lifecycle_id)
+    else:
+        row = reader.pinned(lifecycle_id, pin_block, pin_version or "", int(pin_revision or 1))
     if row is None:
         return ScreenResult("not_found")
     parts = reader.components(lifecycle_id, int(row["as_of_block"]), str(row["score_version"]))

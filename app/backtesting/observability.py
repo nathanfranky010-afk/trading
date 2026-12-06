@@ -13,9 +13,7 @@ from app.backtesting.lifecycle import reactivate
 from app.core.errors import ConfigError
 from app.database.models import Block, CollectionCheckpoint, CollectionJob
 from app.database.models.btbs import (
-    AgentContract,
     CertificationResult,
-    ResearchCampaign,
     TelemetryAnomaly,
     TelemetryCause,
     TelemetryChain,
@@ -186,8 +184,8 @@ def record_research(session: Session, operator: str, recorded_at: datetime) -> T
     if existing is not None:
         return existing
     chain = record_chain(session, operator, recorded_at)
-    campaigns = int(session.scalar(select(func.count()).select_from(ResearchCampaign)) or 0)
-    agents = int(session.scalar(select(func.count()).select_from(AgentContract)) or 0)
+    campaigns = 0  # research_campaigns is retired; the table is not a live dependency
+    agents = 0  # agent_contracts is retired; the table is not a live dependency
     certifications = int(session.scalar(select(func.count()).select_from(CertificationResult)) or 0)
     if chain.state != "FAIL" or campaigns != 0 or agents != 0 or certifications != 0:
         raise ConfigError("research")

@@ -1,3 +1,5 @@
+Superseded on 2026-12-06 (America/New_York). Missions 21, 24, and 25 are replaced by docs/research-agent/SPEC_V2.md. This file is historical and is not deleted.
+
 # Mission 21 acceptance
 
 Twenty-seven tests passed on 2026-11-23 and rolled their rows back. `execution_enabled` stays false. The chain was not signed. Production was not migrated. Job 109 was not restarted.
