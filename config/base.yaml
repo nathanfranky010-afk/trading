@@ -210,8 +210,11 @@ paper:
     max_open_positions: 3
     allow_scale_in: false
     policy_version: btrs-paper-policy-v1
-# Analytics regime labels are uncertain, sideways, bearish, and bullish.
-# Mean reversion asks for range_bound. The map is off, so sideways is not rewritten.
+# Analytics regime labels are uncertain, sideways, bearish, bullish, and high_volatility.
+# Mean reversion asks for range_bound. The map is off, so nothing is rewritten.
+# When the map is on, sideways becomes range_bound. uncertain with reason
+# ambiguous_trend and |t| below regime_uncertain_max_abs_t becomes sideways first.
+# That cutoff matches analytics t_trend. A stale, thin, or unmeasured row stays uncertain.
 # relative_pairs are lifecycle ids. derive_pairs reads stored Pearson rows.
 # The short leg is not available. Training is the older window. Eval is the newer one.
 strategy_publisher:
@@ -219,6 +222,7 @@ strategy_publisher:
   regime_map_enabled: false
   regime_map:
     sideways: range_bound
+  regime_uncertain_max_abs_t: "2"
   relative_pairs: []
   derive_pairs: false
   pair_min_correlation: "0.5"

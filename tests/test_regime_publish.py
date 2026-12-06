@@ -23,6 +23,7 @@ from app.database.partitions import ensure_block_span
 from app.strategy.configuration import normalize
 from app.strategy.contracts import RegimeObservation
 from app.strategy.publish import INPUT_VERSION, _History, _decision_context, _evaluate_block, research_registry
+from app.strategy.mean_reversion import MeanReversionStrategy
 from app.strategy.regime import RegimeFilter
 
 WHEN = datetime(2026, 12, 6, 18, tzinfo=timezone.utc)
@@ -88,6 +89,68 @@ def test_enabled_regime_map_reaches_the_rule() -> None:
     )
     assert plain.regime == "sideways"
     assert rule.evaluate(replace(plain, target_strategy="mean_reversion")).reasons == ("unknown",)
+
+
+def _context(observations: tuple[RegimeObservation, ...], *, enabled: bool, max_abs_t: Decimal = Decimal("2")):
+    return _decision_context(
+        SimpleNamespace(id=31, netuid=7, mechanism=1, market_kind="alpha_amm", registered_at_block=1, ended_block=None),
+        SimpleNamespace(block_number=BLOCK, block_hash="h", block_time=WHEN, spec_version=493),
+        SimpleNamespace(
+            spot_price_rao=Decimal(1_000_000),
+            fee_rate=0,
+            tao_reserve_rao=Decimal(1_000_000_000),
+            alpha_reserve_rao=Decimal(1_000_000_000),
+        ),
+        "config",
+        _History({}, {}, {}, {}, {31: observations}, {}),
+        regime_map={"sideways": "range_bound"},
+        regime_map_enabled=enabled,
+        regime_uncertain_max_abs_t=max_abs_t,
+    )
+
+
+def test_range_bound_uncertain_maps_and_missing_data_does_not() -> None:
+    ambiguous = (
+        RegimeObservation(BLOCK - 1, "uncertain", None, "complete", "ambiguous_trend", Decimal("1.4"), "normal"),
+        RegimeObservation(BLOCK, "uncertain", None, "complete", "ambiguous_trend", Decimal("1.4"), "normal"),
+    )
+    mapped = _context(ambiguous, enabled=True)
+    assert mapped.regime == "range_bound"
+    assert mapped.regime_map_note == "ambiguous_trend:t=1.4"
+    mean = MeanReversionStrategy()
+    mean.validate_config({})
+    assert mean.evaluate(mapped).blocked_reason == "missing:net_flow"
+    rule = RegimeFilter()
+    rule.validate_config({})
+    assert rule.evaluate(replace(mapped, target_strategy="mean_reversion")).reasons == ("compatible", "range_bound")
+
+    stale = (RegimeObservation(BLOCK, "uncertain", None, "complete", "stale_spot", None, None),)
+    blocked = _context(stale, enabled=True)
+    assert blocked.regime == "uncertain"
+    assert blocked.regime_map_note == "not_mapped:stale_spot"
+    assert mean.evaluate(blocked).blocked_reason == "regime"
+    assert rule.evaluate(replace(blocked, target_strategy="mean_reversion")).reasons == ("unknown",)
+
+    missing = (RegimeObservation(BLOCK, "uncertain", None, "complete", None, None, None),)
+    assert _context(missing, enabled=True).regime_map_note == "not_mapped:missing_evidence"
+    inactive = (RegimeObservation(BLOCK, "uncertain", None, "complete", "inactive_price", None, None),)
+    assert _context(inactive, enabled=True).regime == "uncertain"
+
+    strong = (
+        RegimeObservation(BLOCK - 1, "bullish", None, "complete", "trend", Decimal("2.4"), "normal"),
+        RegimeObservation(BLOCK, "bullish", None, "complete", "trend", Decimal("2.4"), "normal"),
+    )
+    trending = _context(strong, enabled=True)
+    assert trending.regime == "bullish"
+    assert trending.regime_map_note == "kept:bullish"
+    assert mean.evaluate(trending).blocked_reason == "regime"
+    assert rule.evaluate(replace(trending, target_strategy="momentum")).reasons == ("compatible", "bullish")
+
+    tight = _context(ambiguous, enabled=True, max_abs_t=Decimal("1"))
+    assert tight.regime == "uncertain"
+    assert tight.regime_map_note == "not_mapped:trend_t"
+    assert _context(ambiguous, enabled=False).regime == "uncertain"
+    assert _context(ambiguous, enabled=False).regime_map_note is None
 
 
 def test_regime_publishes_one_signal_per_target_at_one_block() -> None:

@@ -185,6 +185,48 @@ def map_regime_label(label: str | None, mapping: dict[str, str], *, enabled: boo
     return mapping.get(label, label)
 
 
+def map_regime_observation(
+    label: str | None,
+    *,
+    reason: str | None,
+    trend_t: Decimal | None,
+    volatility: str | None,
+    mapping: dict[str, str],
+    enabled: bool,
+    max_abs_t: Decimal,
+) -> tuple[str | None, str | None]:
+    """Rewrite a stored label only when the map is on and the evidence supports it.
+
+    `ambiguous_trend` is a measured t-stat between the flat and trend cutoffs, with
+    volatility that was not high. That is the range the sideways rule did not claim.
+    A missing t, a missing reason, a stale spot, or thin history stays `uncertain`.
+    The note is what the signal stores. The map off leaves the label and the note empty.
+    """
+    if label is None or not enabled:
+        return label, None
+    effective = label
+    note: str | None = None
+    if label == "uncertain":
+        if reason == "ambiguous_trend" and trend_t is not None and volatility != "high" and abs(trend_t) < max_abs_t:
+            effective = "sideways"
+            note = f"ambiguous_trend:t={trend_t}"
+        else:
+            why = reason or "missing_evidence"
+            if reason == "ambiguous_trend" and trend_t is None:
+                why = "missing_evidence"
+            elif reason == "ambiguous_trend" and volatility == "high":
+                why = "high_volatility"
+            elif reason == "ambiguous_trend" and trend_t is not None and abs(trend_t) >= max_abs_t:
+                why = "trend_t"
+            return label, f"not_mapped:{why}"
+    mapped = mapping.get(effective, effective)
+    if note is None and mapped != label:
+        note = label
+    elif note is None:
+        note = f"kept:{label}"
+    return mapped, note
+
+
 def load_portfolio(session: Session, block: int, account_name: str | None) -> PortfolioSnapshot:
     accounts = tuple(
         (int(row.id), row.name, row.mode or "")

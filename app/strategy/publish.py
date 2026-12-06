@@ -6,7 +6,7 @@ import logging
 import resource
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -43,7 +43,7 @@ from app.strategy.inputs import (
     load_market_trades,
     load_portfolio,
     load_whales,
-    map_regime_label,
+    map_regime_observation,
     rotation_candidate,
     window_end,
     window_trades,
@@ -89,7 +89,7 @@ from app.strategy.rotation import RotationStrategy
 from app.strategy.whale import WhaleStrategy
 
 INGESTION_STREAM = "live_blocks"
-INPUT_VERSION = "btss-publish-v4"
+INPUT_VERSION = "btss-publish-v5"
 FLOW_WINDOWS = ("15m", "1h")
 
 
@@ -421,6 +421,7 @@ def _evaluate_block(
                 universe=lifecycles,
                 regime_map=publisher.regime_map,
                 regime_map_enabled=publisher.regime_map_enabled,
+                regime_uncertain_max_abs_t=publisher.regime_uncertain_max_abs_t,
             )
             if strategy.name in {"momentum", "mean_reversion"}:
                 lookback = int(getattr(strategy, "lookback", 0) or 0)
@@ -607,6 +608,7 @@ def _decision_context(
     universe: tuple = (),
     regime_map: dict | None = None,
     regime_map_enabled: bool = False,
+    regime_uncertain_max_abs_t: Decimal = Decimal("2"),
 ) -> StrategyContext:
     base = pool_context(lifecycle, block, pool, config_hash)
     starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
@@ -632,16 +634,33 @@ def _decision_context(
             )
         )
     last_flow = five.get(starts[-1]) if starts else None
-    observations = tuple(
-        RegimeObservation(
-            block_number=item.block_number,
-            label=map_regime_label(item.label, regime_map or {}, enabled=regime_map_enabled) or item.label,
-            confidence=item.confidence,
-            quality=item.quality,
+    mapped_notes: list[str | None] = []
+    observations_list: list[RegimeObservation] = []
+    for item in history.regimes.get(lifecycle.id, ()):
+        mapped, note = map_regime_observation(
+            item.label,
+            reason=item.evidence_reason,
+            trend_t=item.trend_t,
+            volatility=item.volatility_label,
+            mapping=regime_map or {},
+            enabled=regime_map_enabled,
+            max_abs_t=regime_uncertain_max_abs_t,
         )
-        for item in history.regimes.get(lifecycle.id, ())
-    )
+        mapped_notes.append(note)
+        observations_list.append(
+            RegimeObservation(
+                block_number=item.block_number,
+                label=mapped or item.label,
+                confidence=item.confidence,
+                quality=item.quality,
+                evidence_reason=item.evidence_reason,
+                trend_t=item.trend_t,
+                volatility_label=item.volatility_label,
+            )
+        )
+    observations = tuple(observations_list)
     label = None if not observations else observations[-1].label
+    regime_note = None if not mapped_notes else mapped_notes[-1]
     opening = history.opening_reserve.get(lifecycle.id)
     net = None if last_flow is None else _rao(last_flow.user_net_tao_rao)
     return replace(
@@ -659,6 +678,7 @@ def _decision_context(
         ),
         regime=label,
         regime_history=observations,
+        regime_map_note=regime_note,
         evaluation_interval=BAR_INTERVAL,
         input_version=input_version,
         whale_trades=whale_rows,
@@ -814,9 +834,31 @@ def _regimes(rows: list[MarketRegime]) -> tuple[RegimeObservation, ...]:
             label=row.label,
             confidence=row.confidence,
             quality="complete",
+            evidence_reason=_evidence_reason(row.evidence),
+            trend_t=_evidence_t(row.evidence),
+            volatility_label=row.volatility_label,
         )
         for row in rows
     )
+
+
+def _evidence_reason(evidence: dict | None) -> str | None:
+    if not evidence:
+        return None
+    reason = evidence.get("reason")
+    return reason if isinstance(reason, str) and reason else None
+
+
+def _evidence_t(evidence: dict | None) -> Decimal | None:
+    if not evidence:
+        return None
+    raw = evidence.get("t")
+    if raw is None or raw == "":
+        return None
+    try:
+        return Decimal(str(raw))
+    except InvalidOperation:
+        return None
 
 
 def _flow_volume(row: CapitalFlow | None) -> int | None:
@@ -938,6 +980,7 @@ def _store_signal(session, name, version, config_hash, signal, context, moment, 
             reasons=list(decision.reasons),
             input_version=context.input_version,
             target_strategy=context.target_strategy,
+            regime_map_note=context.regime_map_note,
         )
     )
     session.flush()
