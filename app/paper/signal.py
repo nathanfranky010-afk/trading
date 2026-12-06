@@ -13,6 +13,7 @@ from app.database.models import LiquidityEstimate, SubnetLifecycle
 from app.database.models.btps import PaperAccount, PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
 from app.paper.account import post_buy, post_sell, snapshot
+from app.paper.follow import realtime_signal_is_stale
 from app.paper.boundary import PaperAuthorization
 from app.risk.decision import Decision, Policy
 from app.risk.paper import PaperBook, paper
@@ -47,8 +48,10 @@ def propose(
         account = session.get(PaperAccount, account_id)
         if account is None or account.mode != authorization.mode or account.run_id != authorization.run_id:
             return Proposal("run_mismatch", None, 0, None, False)
-    current = snapshot(session, account_id)
     signal = session.get(StrategySignal, signal_id) if signal_id else None
+    if signal is not None and realtime_signal_is_stale(session, account_id, signal):
+        return Proposal("stale_signal", None, 0, None, False)
+    current = snapshot(session, account_id)
     blocked = _blocked(session, signal)
     if blocked is not None or signal is None:
         return _persist(

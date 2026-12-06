@@ -186,6 +186,26 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
                 return
             if validated:
                 log.info("validated %s new signals", validated)
+        if account.mode == "REALTIME_PAPER":
+            from app.paper.follow import consider_follow_skip
+
+            worker = session.get(PaperWorker, account.id)
+            follow = settings.paper.follow
+            skipped = None if worker is None else consider_follow_skip(
+                session,
+                worker,
+                max_lag_blocks=follow.max_lag_blocks,
+                skip_ahead=follow.skip_ahead,
+                now=datetime.now(timezone.utc),
+            )
+            if skipped is not None:
+                log.info(
+                    "paper skip_ahead from_block=%s to_block=%s skipped=%s reason=%s execution_enabled=false",
+                    skipped.from_block,
+                    skipped.to_block,
+                    skipped.skipped,
+                    skipped.reason,
+                )
         result = run_once(session, account.id, limit=limit)
         session.commit()
     log.info("status=%s processed=%s reason=%s", result.status, result.processed, result.reason)
