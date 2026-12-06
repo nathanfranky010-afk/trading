@@ -1,0 +1,4 @@
+# Address labels are data. They do not change a score, a shortlist, or execution_enabled.
+# Add a row only with a source you can cite. This file ships with no addresses:
+# the public taostats exchange list has no license and is not vendored.
+labels: []

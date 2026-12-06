@@ -63,6 +63,7 @@ class Slot:
     halved_pool_net: dict[int, int]
     status: str
     score_as_of: dict[int, int] = field(default_factory=dict)
+    emission_yield: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -91,6 +92,10 @@ def preregistration_sha256(path: Path | None = None) -> str:
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
+def _addendum_path() -> Path:
+    return Path(__file__).resolve().parents[2] / "docs" / "research" / "ranking-edge-preregistration-v1-addendum-2026-12-06.md"
+
+
 def regime_label(lookback_return: float | None, config: RankingConfig) -> str | None:
     """Up, flat, or down from the TAO/USD move known at the decision. None when the series is missing."""
     if lookback_return is None:
@@ -106,8 +111,13 @@ def run_ranking(slots: tuple[Slot, ...], config: RankingConfig, registry: TrialR
     """Score the pre-registered arms. Step 6 is a separate call."""
     _reject_lookahead(slots)
     _embargo(slots, config)
+    registry.open(
+        "emission-yield",
+        {"replaces_primary": False, "score": "tao_in_emission/price", "window": "first_to_last"},
+    )
     registry.open("primary", {"costs": include_costs, "delay": 1, "pool_share": "0.02"})
     report = _score(slots, config, include_costs=include_costs, net_name="primary")
+    registry.record("emission-yield", {"emission_yield_rao": report["arms"]["emission_yield_rao"]})
     registry.record("primary", {"decision": report["decision"]})
     for delay in (0, 5):
         registry.open(f"delay-{delay}", {"delay": delay})
@@ -119,6 +129,7 @@ def run_ranking(slots: tuple[Slot, ...], config: RankingConfig, registry: TrialR
     registry.record("halved-pool", {"excess": halved["excess_rao"]})
     report["sensitivities"]["halved-pool"] = halved["excess_rao"]
     report["preregistration_sha256"] = preregistration_sha256()
+    report["addendum_sha256"] = preregistration_sha256(_addendum_path())
     report["trial_ids"] = list(registry.ids())
     report["forward_validation"] = "pending"
     report["forward_days"] = config.forward_days
@@ -138,7 +149,7 @@ def strategy_test(decision: str) -> str:
 def _short_report(because: str, slots: tuple[Slot, ...] = ()) -> dict:
     """INSUFFICIENT before any draw. An empty publication table uses this path."""
     return {
-        "arms": {},
+        "arms": {"emission_yield_rao": None},
         "because": because,
         "coverage": 0.0,
         "decision": "INSUFFICIENT",
@@ -302,6 +313,8 @@ def _top(slot: Slot, key: str, count: int) -> tuple[int, ...]:
         ordered = sorted(slot.eligible, key=lambda name: (-_decimal(slot.scores[name]), name))
     elif key == "reserve":
         ordered = sorted(slot.eligible, key=lambda name: (-slot.reserves[name], name))
+    elif key == "emission":
+        ordered = sorted(slot.eligible, key=lambda name: _emission_order(slot, name))
     else:
         ordered = sorted(slot.eligible, key=lambda name: (-_decimal(slot.momentum[name]), name))
     return tuple(ordered[:count])
@@ -398,13 +411,31 @@ def _sensitivity_positive(slots, config, name: str) -> bool:
     return _mean_int(values) > _median(random_means)
 
 
+def _emission_order(slot: Slot, name: int) -> tuple:
+    """Unobserved yield sorts last. A present yield is tao_in_emission / price."""
+    raw = slot.emission_yield.get(name)
+    if raw is None:
+        return (1, name)
+    return (0, -_decimal(raw), name)
+
+
+def _emission_arm(slots, nets, config) -> int | None:
+    """Mean net of the top 3 by emission yield. None when the arm was not supplied."""
+    if not any(slot.emission_yield for slot in slots):
+        return None
+    values = [_pick(net, _top(slot, "emission", config.shortlist_size))[0] for slot, net in zip(slots, nets)]
+    return _mean_int(values)
+
+
 def _arms(names, slots, nets, config, btis_mean: int, median: int) -> dict:
     def mean_of(picker) -> int:
         return _mean_int([_pick(net, picker(slot))[0] for slot, net in zip(slots, nets)])
 
     capacity = mean_of(lambda slot: tuple(sorted(slot.eligible)[: config.max_positions]))
+    emission = _emission_arm(slots, nets, config)
     return {
         "btis_top3_rao": btis_mean,
+        "emission_yield_rao": emission,
         "buy_and_hold_rao": mean_of(lambda slot: tuple(sorted(slots[0].eligible)[: config.shortlist_size])),
         "capacity_limited_rao": capacity,
         "cash_rao": 0,
