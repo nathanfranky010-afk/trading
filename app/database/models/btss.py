@@ -12,10 +12,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     MetaData,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -121,12 +123,14 @@ class StrategyRun(BtssBase):
 class StrategySignal(BtssBase):
     __tablename__ = "strategy_signals"
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "uq_strategy_signals_idempotent",
             "version_id",
             "lifecycle_id",
             "as_of_block",
             "input_version",
-            name="uq_strategy_signals_idempotent",
+            text("COALESCE(target_strategy, '')"),
+            unique=True,
         ),
         CheckConstraint(
             "action IN ('BUY', 'HOLD', 'REDUCE', 'SELL', 'NO_SIGNAL', 'BLOCKED')",
@@ -160,6 +164,7 @@ class StrategySignal(BtssBase):
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
     reasons: Mapped[list[str] | None] = mapped_column(JSONB)
     input_version: Mapped[str] = mapped_column(Text)
+    target_strategy: Mapped[str | None] = mapped_column(Text)
 
 
 class SignalFactor(BtssBase):

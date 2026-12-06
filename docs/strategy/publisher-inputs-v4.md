@@ -1,6 +1,12 @@
 # Strategy publisher inputs, btss-publish-v4
 
-Rules and thresholds are unchanged. `execution_enabled` stays false. Migration `0355_rotation_measurements` adds `btis.rotation_measurements`. It refuses a database named `btis`.
+Rules and thresholds are unchanged. `execution_enabled` stays false. Migration `0355_rotation_measurements` adds `btis.rotation_measurements`. Migration `0356_signal_target` adds `btss.strategy_signals.target_strategy` and includes it in the idempotency key. Existing signal rows are kept. A null target stays unique with the old columns. Both migrations refuse a database named `btis`.
+
+## Regime targets
+
+The regime rule is evaluated once per name in its allowed map. Each result is its own signal, and `decision_id` includes `target_strategy`. The unique key is version, lifecycle, block, input version, and target. A second target no longer rolls the publish transaction back.
+
+`BTIS_REGIME_MAP_ENABLED=true` rewrites `sideways` to `range_bound` on `context.regime` and on `regime_history` before the rule runs. The rule still starts from `unknown` and adopts a label only after it appears on two blocks (`persist` is 2). A stored `uncertain` label is still `unknown` inside the rule. The publisher does not change that.
 
 ## Paper repeat buy
 
@@ -35,4 +41,4 @@ Analytics already stores Wilder RSI on `technical_indicators` (`btas-indicators-
 
 ## Deploy
 
-Upgrade the test database to `0355_rotation_measurements`. Restart the strategies worker (`python -m app.workers.strategies --follow`) and the paper worker (`python -m app.workers.paper --follow`). Collector, analytics, and the research app stay up.
+Upgrade the test database to `0356_signal_target`. Restart the strategies worker (`python -m app.workers.strategies --follow`) and the paper worker (`python -m app.workers.paper --follow`). Collector, analytics, and the research app stay up. The strategies worker must restart after `0356`, or the regime pass keeps failing the old unique key.

@@ -937,6 +937,7 @@ def _store_signal(session, name, version, config_hash, signal, context, moment, 
             execution_enabled=False,
             reasons=list(decision.reasons),
             input_version=context.input_version,
+            target_strategy=context.target_strategy,
         )
     )
     session.flush()
