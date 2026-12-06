@@ -115,10 +115,10 @@ def window_trades(
     return tuple(kept)
 
 
-def fusion_factors(scores: dict[str, Decimal | None]) -> tuple[FusionFactor, ...]:
-    """Score components are already 0–100. A name that was not stored stays None."""
+def fusion_factors(scores: dict[str, Decimal | None], technical: Decimal | None = None) -> tuple[FusionFactor, ...]:
+    """Score components are already 0–100. RSI supplies technical. A missing name stays None."""
     return tuple(FusionFactor(name, scores.get(source)) for name, source in FUSION_FROM_SCORE.items()) + (
-        FusionFactor("technical", None),
+        FusionFactor("technical", technical),
     )
 
 
@@ -131,8 +131,12 @@ def rotation_candidate(
     relative_strength: Decimal | None,
     flow_ratio: Decimal | None,
     volume_rao: int | None,
+    entry_cost_rao: int | None = None,
+    exit_cost_rao: int | None = None,
+    advantage_rao: int | None = None,
+    risk_penalty: Decimal | None = None,
 ) -> RotationCandidate:
-    """Costs and the risk penalty are not stored for this rule, so they stay missing."""
+    """A cost that was not stored stays missing. None is not replaced with zero."""
     return RotationCandidate(
         lifecycle_id=lifecycle_id,
         netuid=netuid,
@@ -143,10 +147,10 @@ def rotation_candidate(
         relative_strength=relative_strength,
         flow_ratio=flow_ratio,
         volume_rao=volume_rao,
-        entry_cost_rao=None,
-        exit_cost_rao=None,
-        advantage_rao=None,
-        risk_penalty=None,
+        entry_cost_rao=entry_cost_rao,
+        exit_cost_rao=exit_cost_rao,
+        advantage_rao=advantage_rao,
+        risk_penalty=risk_penalty,
     )
 
 

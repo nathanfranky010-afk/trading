@@ -198,6 +198,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     _apply_outside_signal_env(raw, env)
     _apply_paper_follow_env(raw, env)
     _apply_strategy_publisher_env(raw, env)
+    _apply_paper_risk_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -296,10 +297,11 @@ def _apply_research_agent_env(raw: dict, env: Mapping[str, str]) -> None:
 
 
 def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
-    """Holdings account and the optional regime-label map. These are not secrets."""
+    """Holdings account, the optional regime-label map, and pair derivation. These are not secrets."""
     account = env.get("BTIS_PAPER_HOLDINGS_ACCOUNT", "").strip()
     regime = env.get("BTIS_REGIME_MAP_ENABLED", "").strip()
-    if not account and not regime:
+    derive = env.get("BTIS_DERIVE_PAIRS", "").strip()
+    if not account and not regime and not derive:
         return
     section = raw.setdefault("strategy_publisher", {})
     if not isinstance(section, dict):
@@ -308,6 +310,29 @@ def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
         section["holdings_account"] = account
     if regime:
         section["regime_map_enabled"] = _bool_text(regime)
+    if derive:
+        section["derive_pairs"] = _bool_text(derive)
+
+
+def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Paper position cap. These are not secrets."""
+    cap = env.get("BTIS_PAPER_MAX_OPEN_POSITIONS", "").strip()
+    scale = env.get("BTIS_PAPER_ALLOW_SCALE_IN", "").strip()
+    if not cap and not scale:
+        return
+    paper = raw.setdefault("paper", {})
+    if not isinstance(paper, dict):
+        raise ConfigError("paper must be a mapping")
+    risk = paper.setdefault("risk", {})
+    if not isinstance(risk, dict):
+        raise ConfigError("paper.risk must be a mapping")
+    if cap:
+        try:
+            risk["max_open_positions"] = int(cap)
+        except ValueError as exc:
+            raise ConfigError("BTIS_PAPER_MAX_OPEN_POSITIONS must be an integer") from exc
+    if scale:
+        risk["allow_scale_in"] = _bool_text(scale)
 
 
 def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:

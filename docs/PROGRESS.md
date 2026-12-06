@@ -1,5 +1,15 @@
 # Progress
 
+## Paper cap, rotation inputs, pairs, and RSI — 2026-12-06
+
+Status: paper risk records `position_limit` when the account already holds the lifecycle at the signal block. The default cap is 3 open lifecycles. `allow_scale_in` stays false. Publisher inputs are `btss-publish-v4`. `execution_enabled` stays false. Migration `0355_rotation_measurements` adds one table and refuses `btis`.
+
+- Holdings for the cap are the latest paper snapshot at or before the signal block.
+- Rotation stores entry slippage, exit slippage, the opportunity score placed on the reference notional, and the stored entry price impact. A missing quote or score stays NULL.
+- Relative-value pairs come from `strategy_publisher.relative_pairs`. Stored Pearson pairs are used only when `derive_pairs` is true. The short leg stays unavailable, so an extreme residual still blocks `short_unavailable`, and a missing scenario cost still blocks `missing:cost`.
+- Fusion technical is the stored 5-minute RSI. It is already 0–100. A missing RSI stays missing.
+- Restart the strategies worker and the paper worker. Run the migration on the test database before that.
+
 ## Strategy publisher reads stored inputs — 2026-12-06
 
 Status: `app.workers.strategies` publishes `btss-publish-v3`. Holdings, whale events, flow-window trades, fusion factors, and rotation candidates come from rows at or before the pinned block. `execution_enabled` stays false. No migration.
