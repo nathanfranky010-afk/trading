@@ -1,5 +1,16 @@
 # Progress
 
+## Research workflow — X trader findings — 2026-12-06
+
+Status: four paper-only checks from the 2026-12-06 X and GitHub note. `execution_enabled` stays false. No address list was copied. Migration `0353_x_trader_signals` adds `btis.outside_signals` on a database whose name ends in `_test` and refuses `btis`. It follows `0352_research_agent`.
+
+- Arm H is `tao_in_emission / price`. It is reported as `emission_yield_rao` and does not replace `btas-score-pctrank-v1`. The addendum was written before a warehouse run of the arm. A price window uses the first price and the last price.
+- Stake and unstake slippage both use the spot price. The number is reported next to `price_impact` and is not added to it.
+- A transfer is `internal_cold`, `exchange`, or `unknown`. The label file ships empty. Labels do not change a score.
+- Outside claims are logged and scored later. `@WhaleNewsDaily` is excluded. The shortlist does not use any other source until 20 resolved claims and a hit rate of at least 0.55. This repo does not post to X.
+
+`alembic upgrade head` applies `0352_research_agent` and then `0353_x_trader_signals`. There is one head.
+
 ## Research workflow — warehouse ranking and the research agent — 2026-12-06
 
 Status: a read-only loader builds ranking slots from sealed publications and later pool prices. `python -m app.backtesting.ranking_edge` prints `decision` and `because`. Zero publications is INSUFFICIENT (`min_slots`). `execution_enabled` stays false. Migration `0352_research_agent` adds ranking records and agent audits. It refuses `btis` and any name that does not end in `_test`.
