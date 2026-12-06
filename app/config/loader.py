@@ -330,6 +330,7 @@ def environment_value(name: str, *, environ: Mapping[str, str] | None = None, en
 
 RESEARCH_URL_NAMES = ("BTIS_RESEARCH_DATABASE_URL", "BTIS_TEST_DATABASE_URL")
 PAPER_URL_NAMES = ("BTIS_PAPER_DATABASE_URL", "BTIS_DATABASE_URL")
+LIVE_READ_URL_NAMES = ("BTIS_LIVE_READ_DATABASE_URL", "BTIS_TEST_DATABASE_URL", "BTIS_DATABASE_URL")
 
 
 def environment_name() -> str:
@@ -355,6 +356,21 @@ def research_database_url() -> str:
             raise ConfigError("set one of BTIS_RESEARCH_DATABASE_URL, BTIS_TEST_DATABASE_URL, BTIS_DATABASE_URL for the research pages") from None
         url = _database_url(warehouse, "BTIS_DATABASE_URL")
     return guard_database_url(url, "research database")
+
+
+def live_read_database_url() -> str:
+    """Live pages read the worker database, not the frozen research copy.
+
+    BTIS_LIVE_READ_DATABASE_URL wins, then BTIS_TEST_DATABASE_URL, then BTIS_DATABASE_URL.
+    A database named btis is refused. Prefer the btis_reader role in the URL.
+    """
+    url = _first_url(LIVE_READ_URL_NAMES, "live page reads")
+    database = (make_url(url).database or "").lower()
+    if database == "btis":
+        raise ConfigError("live read refuses database 'btis'")
+    if not database.endswith("_test"):
+        raise ConfigError(f"live read refuses database {database!r}; the name must end in _test")
+    return guard_database_url(url, "live read")
 
 
 def paper_database_url() -> str:

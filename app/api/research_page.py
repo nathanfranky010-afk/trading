@@ -33,6 +33,7 @@ def render_research(
     historical: bool = True,
     fixture: bool = False,
     base_url: str = "https://api.x.ai/v1",
+    source_note: str = "",
 ) -> str:
     mark = recommendation_mark(ranking_decision if ranking_source == "warehouse" else None)
     show_result = accept_late(selected_snapshot or "current", result_snapshot or selected_snapshot or "current")
@@ -72,6 +73,7 @@ def render_research(
     label = "Fixture." if fixture else "Historical." if historical else ""
     reasons = ", ".join(html.escape(item) for item in refusal_reasons) or "none"
     body = f"""
+{source_note}
 <p class="note">Paper research. Not a trading instruction. execution_enabled stays false. {label}</p>
 <section id="ranking">
 <h2>Ranking edge</h2>
