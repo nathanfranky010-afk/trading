@@ -149,7 +149,7 @@ def strategy_test(decision: str) -> str:
 def _short_report(because: str, slots: tuple[Slot, ...] = ()) -> dict:
     """INSUFFICIENT before any draw. An empty publication table uses this path."""
     return {
-        "arms": {},
+        "arms": {"emission_yield_rao": None},
         "because": because,
         "coverage": 0.0,
         "decision": "INSUFFICIENT",
