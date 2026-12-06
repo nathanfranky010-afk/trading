@@ -275,6 +275,18 @@ def _concentration(notionals: dict[int, int | None] | None) -> int | None:
     return max(amounts) * 10_000 // total
 
 
+def capacity_by_size(net_by_size_rao: dict[int, int]) -> int | None:
+    """Largest stored quote size whose after-cost net is still positive.
+
+    `Performance.capacity` stays empty. This curve is the size view the
+    ranking report adds beside it.
+    """
+    positive = [size for size, net in net_by_size_rao.items() if net > 0]
+    if not positive:
+        return None
+    return max(positive)
+
+
 def spot_round_trip_return(
     initial_tao_rao: int | None,
     size_tao_rao: int | None,

@@ -1,5 +1,14 @@
 # Progress
 
+## Research workflow — Prompt 4 ranking edge — 2026-12-06
+
+Status: the ranking test is pre-registered and can return PASS, FAIL, or INSUFFICIENT on a fixture. `execution_enabled` stays false. No migration was added. No warehouse result was read before `docs/research/ranking-edge-preregistration-v1.md` was written.
+
+- A planted score passes. Across 200 noise seeds the false-pass count stays inside the pre-registered cap. A gross edge that is smaller than costs fails after costs.
+- The holdout is not used to choose a variant. Step 6 does not run on FAIL.
+- Deflated Sharpe follows Bailey and Lopez de Prado. Adding trials lowers it.
+- The owner still has to run this on real test data. The fixture result is not that run.
+
 ## Research workflow — Prompt 3 paper replay — 2026-12-06
 
 Status: a research replay prices fills from the stored quote at the fill block, applies pool-share and impact caps, and settles a deregistration without a swap fee. `execution_enabled` stays false. No migration was added. Real-time paper accounts are unchanged.
