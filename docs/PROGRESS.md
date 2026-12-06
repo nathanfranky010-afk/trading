@@ -1,5 +1,12 @@
 # Progress
 
+## Research pages read the live worker database — 2026-12-06
+
+Status: Analytics, Signals, Home, and Research read `BTIS_LIVE_READ_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL`, else `BTIS_DATABASE_URL`. Simulations stay on `BTIS_RESEARCH_DATABASE_URL`. A live-read URL whose database name is `btis` is refused. `execution_enabled` stays false.
+
+- Each of those pages names the database and the latest stored block.
+- Restart the research app on port 8766 after the env line is set. Collector, analytics, strategies, and paper keep their own URLs.
+
 ## Research workflow — outside-signal collector — 2026-12-06
 
 Status: a read-only worker can store directional calls from tracked X handles. `outside_signals.enabled` defaults to false. `execution_enabled` stays false. Migration `0354_outside_signal_posts` follows `0353_x_trader_signals` and refuses `btis`.

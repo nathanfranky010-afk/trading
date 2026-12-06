@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics.pipeline import INGESTION, STATUSES as FAILURE_STATES, latest_status
+from app.api.data_source import source_line
 from app.api.live_view import live_section
 from app.api.layout import (
     RESEARCH_LABEL,
@@ -105,6 +106,11 @@ def render_dashboard(
     sort: str,
     refresh: str | None = None,
 ) -> tuple[int, str]:
+    banner = source_line(session, kind="live")
+
+    def _document(body: str, refresh: int = 0) -> str:
+        return page("Analytics", banner + body, active="/dashboard", refresh=refresh or None)
+
     if window not in WINDOWS:
         return 400, _document(state_block(400, "invalid_argument", "Unknown window"))
     if sort not in SORTS:

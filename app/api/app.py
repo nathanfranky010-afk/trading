@@ -135,6 +135,7 @@ def create_app(
     close_sessions: bool = True,
     paper_factory: Callable[[], Session] | None = None,
     paper_error: str | None = None,
+    research_factory: Callable[[], Session] | None = None,
 ) -> FastAPI:
     """`auth=None` turns sign-in off and is meant for the test suite only."""
     app = FastAPI(title="BTAS")
@@ -154,6 +155,16 @@ def create_app(
 
     def sessions() -> Iterator[Session]:
         session = session_factory()
+        try:
+            yield session
+        finally:
+            if close_sessions:
+                session.close()
+
+    def research_sessions() -> Iterator[Session]:
+        """Backtests and historical simulations stay on the research database."""
+        factory = research_factory or session_factory
+        session = factory()
         try:
             yield session
         finally:
@@ -670,7 +681,7 @@ def create_app(
         strategy: str | None = None,
         status: str | None = None,
         netuid: int | None = None,
-        session: Session = Depends(sessions),
+        session: Session = Depends(research_sessions),
     ) -> JSONResponse:
         if sort != "id":
             return error(400, "invalid_argument", "Unknown sort", {"sort": sort})
@@ -701,7 +712,7 @@ def create_app(
         )
 
     @app.get("/v1/backtests/compare")
-    def compare_backtests(left: int, right: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def compare_backtests(left: int, right: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         first = btbs_run(session, left)
         second = btbs_run(session, right)
         if first is None or second is None:
@@ -712,7 +723,7 @@ def create_app(
         return JSONResponse({"simulation": True, "ranked": None, "controls_match": len(controls) == 1, "runs": runs})
 
     @app.get("/v1/backtests/{run_id}")
-    def backtest_detail(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def backtest_detail(run_id: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         row = btbs_run(session, run_id)
         if row is None:
             return error(404, "not_found", "Run was not found")
@@ -721,25 +732,25 @@ def create_app(
         return JSONResponse(payload)
 
     @app.get("/v1/backtests/{run_id}/metrics")
-    def backtest_metrics(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def backtest_metrics(run_id: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         return _btbs_child(session, run_id, btbs_metrics)
 
     @app.get("/v1/backtests/{run_id}/equity")
-    def backtest_equity(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def backtest_equity(run_id: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         return _btbs_child(session, run_id, btbs_equity)
 
     @app.get("/v1/backtests/{run_id}/trades")
-    def backtest_trades(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def backtest_trades(run_id: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         if btbs_run(session, run_id) is None:
             return error(404, "not_found", "Run was not found")
         return JSONResponse({"rows": btbs_trades(session, run_id), "next_cursor": None, "simulation": True})
 
     @app.get("/v1/backtests/{run_id}/warnings")
-    def backtest_warnings(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def backtest_warnings(run_id: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         return _btbs_child(session, run_id, btbs_warnings)
 
     @app.get("/v1/backtests/{run_id}/manifest")
-    def backtest_manifest(run_id: int, session: Session = Depends(sessions)) -> JSONResponse:
+    def backtest_manifest(run_id: int, session: Session = Depends(research_sessions)) -> JSONResponse:
         return _btbs_child(session, run_id, btbs_manifests)
 
     @app.get("/btbs", response_class=HTMLResponse)
@@ -751,7 +762,7 @@ def create_app(
         compare: list[str] = Query(default=[]),
         started_from: str | None = Query(default=None, alias="from"),
         started_to: str | None = Query(default=None, alias="to"),
-        session: Session = Depends(sessions),
+        session: Session = Depends(research_sessions),
     ) -> HTMLResponse:
         try:
             run_id = int(run) if run else None
@@ -1258,6 +1269,7 @@ def create_app(
 
     @app.get("/research", response_class=HTMLResponse)
     def research_screen(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        from app.api.data_source import source_line
         from app.api.research_page import screen_from_row
         from app.application.model_client import fingerprint, identity_changed, key_present
         from app.application.research_store import latest_evaluation, latest_warehouse_ranking
@@ -1292,6 +1304,7 @@ def create_app(
             score_revision=fields["score_revision"],
             evaluation_stale=stale,
             can_edit=bool(principal is not None and principal.is_admin),
+            source_note=source_line(session, kind="live"),
         )
         return HTMLResponse(body)
 

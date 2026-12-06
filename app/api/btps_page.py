@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api import layout
+from app.api.data_source import source_line
 from app.config.loader import load_config
 from app.database.models.btss import Strategy, StrategyReview, StrategySignal, StrategyVersion
 from app.database.models.btps import (
@@ -52,7 +53,11 @@ def render_btps(
     notice = _notice(error) if error else ""
     if paper_error and not error:
         notice = _notice(paper_error) + notice
-    parts = [notice, _setup_section(active, view_id)]
+    parts = [
+        source_line(active, kind="live" if chosen == STORE_PAPER else "historical"),
+        notice,
+        _setup_section(active, view_id),
+    ]
     status = 200
     if view_id is not None:
         account = active.get(PaperAccount, view_id)
