@@ -197,6 +197,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     _apply_research_agent_env(raw, env)
     _apply_outside_signal_env(raw, env)
     _apply_paper_follow_env(raw, env)
+    _apply_strategy_publisher_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -292,6 +293,21 @@ def _apply_research_agent_env(raw: dict, env: Mapping[str, str]) -> None:
     if not isinstance(raw["research_agent"], dict):
         raise ConfigError("research_agent must be a mapping")
     raw["research_agent"].update(chosen)
+
+
+def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Holdings account and the optional regime-label map. These are not secrets."""
+    account = env.get("BTIS_PAPER_HOLDINGS_ACCOUNT", "").strip()
+    regime = env.get("BTIS_REGIME_MAP_ENABLED", "").strip()
+    if not account and not regime:
+        return
+    section = raw.setdefault("strategy_publisher", {})
+    if not isinstance(section, dict):
+        return
+    if account:
+        section["holdings_account"] = account
+    if regime:
+        section["regime_map_enabled"] = _bool_text(regime)
 
 
 def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:

@@ -258,7 +258,7 @@ def catalog() -> tuple[Definition, ...]:
                 _NO_SHORT,
             ),
             (
-                ContextInput("whale_trades", "Successful alpha buys and sells. The publisher currently leaves this empty."),
+                ContextInput("whale_trades", "Stored large buys and sells at or before the pinned block."),
                 ContextInput("opening_reserve_rao", "Opening TAO reserve, in rao."),
                 ContextInput("net_flow_rao", "Observed net flow used as confirmation."),
                 ContextInput("closes_rao", "Closes used only to see whether the price rose or fell."),
@@ -314,7 +314,7 @@ def catalog() -> tuple[Definition, ...]:
                 FixedRule("universe", "Ended, reused, and inferred rows are left out. A missing ratio blocks."),
                 _NO_SHORT,
             ),
-            (ContextInput("rotation_candidates", "Eligible open alpha lifecycles. The publisher currently leaves this empty."),),
+            (ContextInput("rotation_candidates", "Open alpha lifecycles. Cost, advantage, and risk stay missing when they are not stored."),),
         ),
         Definition(
             "relative_value",
