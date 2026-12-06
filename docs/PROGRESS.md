@@ -1,5 +1,13 @@
 # Progress
 
+## Range-bound uncertain can reach mean reversion — 2026-12-06
+
+Status: publisher inputs are `btss-publish-v5`. `execution_enabled` stays false. Migration `0357_regime_map_note` adds `btss.strategy_signals.regime_map_note` and refuses `btis`.
+
+- Analytics `classify` writes `uncertain` for two different cases. `ambiguous_trend` is a measured t-stat that missed both the flat cutoff and the trend cutoff, with volatility that was not high. `stale_spot`, `inactive_price`, and thin history are missing data.
+- With `BTIS_REGIME_MAP_ENABLED=true`, `ambiguous_trend` whose absolute t is below `BTIS_REGIME_UNCERTAIN_MAX_ABS_T` (default 2, the analytics trend cutoff) is rewritten to `sideways` and then to `range_bound`. A missing t, a stale spot, or thin history stays `uncertain`. Bullish and bearish stay as stored.
+- The signal stores that note. Restart only the strategies worker after the migration.
+
 ## Paper cap, rotation inputs, pairs, and RSI — 2026-12-06
 
 Status: paper risk records `position_limit` when the account already holds the lifecycle at the signal block. The default cap is 3 open lifecycles. `allow_scale_in` stays false. Publisher inputs are `btss-publish-v4`. `execution_enabled` stays false. Migration `0355_rotation_measurements` adds one table. Migration `0356_signal_target` adds `target_strategy` to the signal idempotency key. Both refuse `btis`.

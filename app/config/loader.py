@@ -301,7 +301,8 @@ def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
     account = env.get("BTIS_PAPER_HOLDINGS_ACCOUNT", "").strip()
     regime = env.get("BTIS_REGIME_MAP_ENABLED", "").strip()
     derive = env.get("BTIS_DERIVE_PAIRS", "").strip()
-    if not account and not regime and not derive:
+    trend = env.get("BTIS_REGIME_UNCERTAIN_MAX_ABS_T", "").strip()
+    if not account and not regime and not derive and not trend:
         return
     section = raw.setdefault("strategy_publisher", {})
     if not isinstance(section, dict):
@@ -312,6 +313,8 @@ def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
         section["regime_map_enabled"] = _bool_text(regime)
     if derive:
         section["derive_pairs"] = _bool_text(derive)
+    if trend:
+        section["regime_uncertain_max_abs_t"] = trend
 
 
 def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:

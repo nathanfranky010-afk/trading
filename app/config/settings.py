@@ -721,6 +721,7 @@ class StrategyPublisherSettings(BaseModel):
     holdings_account: str | None = None
     regime_map_enabled: bool = False
     regime_map: dict[str, str] = Field(default_factory=lambda: {"sideways": "range_bound"})
+    regime_uncertain_max_abs_t: Decimal = Decimal("2")
     relative_pairs: list[list[int]] = Field(default_factory=list)
     derive_pairs: bool = False
     pair_min_correlation: Decimal = Decimal("0.5")
@@ -730,10 +731,17 @@ class StrategyPublisherSettings(BaseModel):
     max_derived_pairs: int = 5
     reference_size_tao: Decimal = Decimal("1")
 
-    @field_validator("pair_min_correlation", "reference_size_tao", mode="before")
+    @field_validator("pair_min_correlation", "reference_size_tao", "regime_uncertain_max_abs_t", mode="before")
     @classmethod
     def publisher_decimals(cls, value: object) -> Decimal:
         return _decimal(value)
+
+    @field_validator("regime_uncertain_max_abs_t")
+    @classmethod
+    def uncertain_t_positive(cls, value: Decimal) -> Decimal:
+        if value <= 0:
+            raise ValueError("strategy_publisher.regime_uncertain_max_abs_t must be positive")
+        return value
 
     @field_validator("relative_pairs")
     @classmethod

@@ -162,6 +162,9 @@ class RegimeObservation:
     label: str
     confidence: Decimal | None
     quality: Quality
+    evidence_reason: str | None = None
+    trend_t: Decimal | None = None
+    volatility_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -217,6 +220,7 @@ class StrategyContext:
     target_strategy: str | None = None
     fusion_factors: tuple[FusionFactor, ...] = ()
     liquidity_failed: bool = False
+    regime_map_note: str | None = None
 
 
 @dataclass(frozen=True)
