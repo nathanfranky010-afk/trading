@@ -185,6 +185,11 @@ def grant_data_roles(connection: Connection) -> None:
 
 
 def _create_block_partition(connection: Connection, start: int) -> None:
+    """Create one block range for every block-keyed table.
+
+    PostgreSQL copies parent indexes onto the new partition. After revision
+    0349_pool_lifecycle_index, that includes the pool snapshot lifecycle index.
+    """
     end = start + BLOCK_WIDTH
     for table in BLOCK_TABLES:
         name = f"{table}_b{start:010d}"

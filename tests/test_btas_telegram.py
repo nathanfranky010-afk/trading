@@ -314,7 +314,7 @@ def test_migration_follows_0344_and_only_adds_a_table() -> None:
     assert "DROP TABLE IF EXISTS btis.alert_deliveries" in downgrade
     parent = Path("migrations/versions/0344_indicator_version.py").read_text(encoding="utf-8")
     assert 'revision = "0344_indicator_version"' in parent
-    assert repository_head() == "0348_setup_flow"
+    assert repository_head() == "0349_pool_lifecycle_index"
 
 
 def test_live_collection_does_not_call_telegram() -> None:
