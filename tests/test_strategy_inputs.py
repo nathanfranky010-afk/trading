@@ -91,7 +91,7 @@ def test_regime_map_stays_off_and_rotation_costs_stay_missing() -> None:
     assert row.entry_cost_rao is None
     assert row.advantage_rao is None
     assert row.risk_penalty is None
-    assert INPUT_VERSION == "btss-publish-v4"
+    assert INPUT_VERSION == "btss-publish-v5"
 
 
 def test_signal_identity_includes_the_regime_target() -> None:
@@ -119,6 +119,7 @@ def test_regime_map_config_defaults_off() -> None:
     )
     assert settings.strategy_publisher.regime_map_enabled is False
     assert settings.strategy_publisher.regime_map["sideways"] == "range_bound"
+    assert settings.strategy_publisher.regime_uncertain_max_abs_t == Decimal("2")
     enabled = load_config(
         project_root() / "config" / "base.yaml",
         require_database=False,

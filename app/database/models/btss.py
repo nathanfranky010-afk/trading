@@ -165,6 +165,7 @@ class StrategySignal(BtssBase):
     reasons: Mapped[list[str] | None] = mapped_column(JSONB)
     input_version: Mapped[str] = mapped_column(Text)
     target_strategy: Mapped[str | None] = mapped_column(Text)
+    regime_map_note: Mapped[str | None] = mapped_column(Text)
 
 
 class SignalFactor(BtssBase):

@@ -143,4 +143,4 @@ def test_relative_legs_and_rsi_do_not_invent_values() -> None:
     assert settings.paper.risk.allow_scale_in is False
     assert settings.strategy_publisher.derive_pairs is False
     assert settings.strategy_publisher.relative_pairs == []
-    assert INPUT_VERSION == "btss-publish-v4"
+    assert INPUT_VERSION == "btss-publish-v5"
