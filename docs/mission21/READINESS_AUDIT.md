@@ -1,3 +1,5 @@
+Superseded on 2026-12-06 (America/New_York). Missions 21, 24, and 25 are replaced by docs/research-agent/SPEC_V2.md. This file is historical and is not deleted.
+
 # Mission 21 Phase 01 audit
 
 Read on 2026-11-23 from `btis_test`, revision `0080_regime_certifications`. No implementation file was changed. `execution_enabled` stays false. The chain was not signed or broadcast. Production was not migrated. Archive job 109 was left paused. The research server on 127.0.0.1:8766 was left running.

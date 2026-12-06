@@ -50,7 +50,7 @@ def test_the_page_shows_stored_research_lifecycle_and_writes_nothing() -> None:
                 assert before.status_code == 200
                 assert "No stored research lifecycle." in before.text
                 assert "No stored monitor." in before.text
-                assert "No stored research campaign." in before.text
+                assert "Superseded on 6 December 2026" in before.text
                 assert "No stored paper release." in before.text
                 record_cycle_certificate(session, "research-operator", WHEN)
                 stored = client.get("/btbs")

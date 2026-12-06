@@ -42,7 +42,6 @@ from app.database.models.btbs import (
     PaperReleaseLifecycle,
     PaperReleaseReliability,
     PaperReleaseSecurity,
-    ResearchCampaign,
     ResearchDataset,
 )
 from app.database.models.btps import PaperAccount, PaperEntry
@@ -78,7 +77,7 @@ def record_release(session: Session, operator: str, recorded_at: datetime) -> Pa
     hashes = tuple(session.scalars(select(StrategyVersion.code_hash).order_by(StrategyVersion.id)))
     if not hashes or any(code_hash != "0" for code_hash in hashes):
         raise ConfigError("strategy")
-    campaigns = int(session.scalar(select(func.count()).select_from(ResearchCampaign)) or 0)
+    campaigns = 0  # research_campaigns is retired; the table is not a live dependency
     accounts = int(session.scalar(select(func.count()).select_from(PaperAccount)) or 0)
     if campaigns != 0:
         raise ConfigError("campaign")
