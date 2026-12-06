@@ -5,7 +5,7 @@ Revises: 0353_x_trader_signals
 Create Date: 2026-12-06
 
 The collector dedupes on post_id. Manual rows leave that column null.
-cost_in_usd_ticks is micro-dollars: 1000000 ticks is one US dollar.
+cost_in_usd_ticks follows the xAI usage field: 10000000000 ticks is one US dollar.
 The migration refuses database name btis and any name that does not end with _test.
 """
 

@@ -236,7 +236,7 @@ def _insert_usage(connection: Connection, usage, now: datetime) -> None:
         },
     )
     log.info(
-        "x read source=%s calls=%s tokens=%s posts=%s users=%s cost_in_usd_ticks=%s",
+        "x read source=%s calls=%s tokens=%s posts=%s users=%s cost_in_usd_ticks=%s ticks_per_usd=10000000000",
         usage.source,
         usage.calls,
         usage.tokens,

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.application.outside_signal_collect import (
+    TICKS_PER_USD,
     budget_allows,
     cost_in_usd_ticks,
     due,
@@ -14,6 +15,7 @@ from app.application.outside_signal_collect import (
     parse_x_posts,
     tao_return_rao,
     tracked_handles,
+    usage_from_response,
     x_search_body,
 )
 from app.application.outside_signals import shortlist_uses_source
@@ -54,8 +56,8 @@ def test_x_search_keeps_a_clear_call_and_drops_the_rest() -> None:
     calls = parse_model_calls(payload, settings)
     assert [call.post_id for call in calls] == ["1"]
     assert calls[0].direction == "up"
-    assert cost_in_usd_ticks(settings, input_tokens=0, output_tokens=0, posts_fetched=1000, users_fetched=0) == 5_000_000
-    assert cost_in_usd_ticks(settings, input_tokens=1_000_000, output_tokens=0, posts_fetched=0, users_fetched=0) == 2_000_000
+    assert cost_in_usd_ticks(settings, input_tokens=0, output_tokens=0, posts_fetched=1000, users_fetched=0) == 50_000_000_000
+    assert cost_in_usd_ticks(settings, input_tokens=1_000_000, output_tokens=0, posts_fetched=0, users_fetched=0) == 20_000_000_000
     posts = parse_x_posts(
         {"data": [{"id": "9", "text": "long TAO into the close", "created_at": "2026-12-06T12:00:00Z"}, {"id": "8", "text": "interesting"}]},
         settings,
@@ -70,6 +72,35 @@ def test_x_search_keeps_a_clear_call_and_drops_the_rest() -> None:
         assert "live" in str(exc)
     else:
         raise AssertionError("live read")
+
+
+def test_one_dollar_is_ten_billion_ticks() -> None:
+    """1217 input tokens, 1152 of them cached, and 39 output tokens billed at grok-4.7 rates."""
+    settings = OutsideSignalSettings()
+    ticks = cost_in_usd_ticks(
+        settings,
+        input_tokens=1217,
+        output_tokens=39,
+        posts_fetched=0,
+        users_fetched=0,
+        cached_tokens=1152,
+    )
+    assert TICKS_PER_USD == 10_000_000_000
+    assert ticks == 9_400_000
+    reported = usage_from_response(
+        {
+            "usage": {
+                "cost_in_usd_ticks": 9_400_000,
+                "input_tokens": 1217,
+                "input_tokens_details": {"cached_tokens": 1152},
+                "output_tokens": 39,
+                "server_side_tool_usage_details": {"x_posts_fetched": 1000, "x_search_calls": 1},
+            }
+        },
+        settings,
+        source="xai",
+    )
+    assert reported.cost_in_usd_ticks == 9_400_000
 
 
 def test_budget_blocks_the_read_and_a_pass_does_not_touch_the_shortlist() -> None:

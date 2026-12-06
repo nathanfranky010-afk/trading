@@ -6,7 +6,7 @@ Status: a read-only worker can store directional calls from tracked X handles. `
 
 - `python -m app.workers.outside_signals_collector --once` reads through xAI `x_search` when `BTIS_XAI_API_KEY` is set. `BTIS_X_BEARER_TOKEN` is a recent-search fallback. The process does not post.
 - A call is kept only when it has a post id, a tracked handle, an asset, a direction, and a time. `@WhaleNewsDaily` is excluded. Duplicate post ids are ignored.
-- Usage is logged as `cost_in_usd_ticks` (micro-dollars) with an hourly call and token cap. The shortlist still ignores a source until the pre-registered hit-rate test passes.
+- Usage is logged as `cost_in_usd_ticks`. One US dollar is 10,000,000,000 ticks, the xAI usage field. The hourly cap is still calls and tokens. The shortlist still ignores a source until the pre-registered hit-rate test passes.
 
 ## Research workflow — X trader findings — 2026-12-06
 

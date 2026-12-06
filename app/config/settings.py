@@ -681,6 +681,7 @@ class OutsideSignalSettings(BaseModel):
     max_tokens_per_hour: int = 50000
     max_turns: int = 2
     input_usd_per_million: Decimal = Decimal("2")
+    cached_input_usd_per_million: Decimal = Decimal("0.50")
     output_usd_per_million: Decimal = Decimal("6")
     posts_usd_per_thousand: Decimal = Decimal("5")
     users_usd_per_thousand: Decimal = Decimal("10")

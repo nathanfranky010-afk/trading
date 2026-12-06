@@ -10,8 +10,9 @@ Checked against the xAI docs on 6 Dec 2026 (`https://docs.x.ai/developers/tools/
 
 - The read is `POST https://api.x.ai/v1/responses` with tool `x_search`. xAI runs the search on its side. The request can limit `allowed_x_handles` (at most 20), `from_date`, and `to_date`. Image and video understanding stay off.
 - The model is `grok-4.7`. The reply is constrained with a JSON schema. A row is kept only when `clear` is true and the handle, asset, direction, post id, and time are present.
-- Token rates used for the log, for a prompt under 200k tokens: $2 per million input tokens and $6 per million output tokens.
-- X search rates used for the log: $5 per 1,000 posts fetched and $10 per 1,000 profiles fetched. `cost_in_usd_ticks` is micro-dollars, so 1,000,000 ticks is one dollar. One thousand posts with no profiles and no tokens is 5,000,000 ticks.
+- Token rates used when the response omits the billed cost, for a prompt under 200k tokens: $2 per million fresh input tokens, $0.50 per million cached input tokens, and $6 per million output tokens.
+- X search rates used in that same estimate: $5 per 1,000 posts fetched and $10 per 1,000 profiles fetched.
+- `cost_in_usd_ticks` is the xAI usage field. One US dollar is 10,000,000,000 ticks. A response that already includes the field is stored as billed, including cache and tool fees. A grok-4.7 call with 1,217 input tokens (1,152 cached) and 39 output tokens is $0.00094, which is 9,400,000 ticks. One thousand posts and no tokens is 50,000,000,000 ticks.
 
 If `BTIS_XAI_API_KEY` is unset and `BTIS_X_BEARER_TOKEN` is set, the collector falls back to `GET https://api.x.com/2/tweets/search/recent`. That path has no model. It keeps a post only when the text itself contains one direction word and one asset. Unclear posts are dropped.
 
@@ -49,4 +50,4 @@ The same command is `btis-outside-signals`. The systemd unit is `deployment/syst
 
 Each pass also scores stored TAO claims whose horizon has passed, using the latest `tao_price_history` print at the claim and at the pass. The later return is the USD change in micro-dollars. Other assets stay unresolved until a return is observed. The hourly caps are `max_calls_per_hour` (6) and `max_tokens_per_hour` (50000). A pass over the cap skips the read and still scores due claims.
 
-A rough hour at the cap, if each of 6 calls fetched 20 posts and used 8,000 tokens split evenly, is about 6 × $0.10 in posts plus a few cents of tokens. The usage row is the figure to trust. The log line is `cost_in_usd_ticks`.
+A rough hour at the cap, if each of 6 calls fetched 20 posts and used 8,000 tokens split evenly, is about 6 × $0.10 in posts plus a few cents of tokens. The usage row is the figure to trust. Divide `cost_in_usd_ticks` by 10,000,000,000 to read dollars. The hourly guard still counts calls and tokens, and it stores the same tick unit.

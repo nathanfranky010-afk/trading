@@ -23,6 +23,8 @@ from app.application.outside_signals import (
 from app.config.settings import OutsideSignalSettings
 
 MICRO_USD = Decimal(1_000_000)
+# https://docs.x.ai/developers/cost-tracking — 1 USD = 10^10 ticks.
+TICKS_PER_USD = 10_000_000_000
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _ASSET = re.compile(r"\b(TAO|BTC|ETH)\b", re.IGNORECASE)
 _NETUID = re.compile(r"\bnetuid[:\s]+(\d+)\b", re.IGNORECASE)
@@ -163,21 +165,27 @@ def parse_x_posts(payload: dict, settings: OutsideSignalSettings, handle: str) -
 
 
 def usage_from_response(payload: dict, settings: OutsideSignalSettings, *, source: str) -> Usage:
-    """Item cost from the published X-search rates, plus grok-4.7 token rates under 200k."""
+    """Prefer usage.cost_in_usd_ticks. That field is the billed amount, including cache and tools."""
     usage = payload.get("usage") or {}
     details = usage.get("server_side_tool_usage_details") or {}
     input_tokens = int(usage.get("input_tokens") or 0)
     output_tokens = int(usage.get("output_tokens") or 0)
+    cached_tokens = int((usage.get("input_tokens_details") or {}).get("cached_tokens") or 0)
     posts = int(details.get("x_posts_fetched") or 0)
     users = int(details.get("x_users_fetched") or 0)
     calls = int(details.get("x_search_calls") or (1 if source == "xai" else 0))
-    ticks = cost_in_usd_ticks(
-        settings,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        posts_fetched=posts,
-        users_fetched=users,
-    )
+    reported = usage.get("cost_in_usd_ticks")
+    if reported is None:
+        ticks = cost_in_usd_ticks(
+            settings,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            posts_fetched=posts,
+            users_fetched=users,
+            cached_tokens=cached_tokens,
+        )
+    else:
+        ticks = int(reported)
     return Usage(source, calls, input_tokens + output_tokens, posts, users, ticks)
 
 
@@ -188,13 +196,20 @@ def cost_in_usd_ticks(
     output_tokens: int,
     posts_fetched: int,
     users_fetched: int,
+    cached_tokens: int = 0,
 ) -> int:
-    """Micro-dollars. 1_000_000 ticks is one US dollar."""
-    token_ticks = Decimal(input_tokens) * settings.input_usd_per_million + Decimal(output_tokens) * settings.output_usd_per_million
-    item_ticks = (
+    """xAI ticks. 10_000_000_000 ticks is one US dollar. Cached input uses the lower rate."""
+    cached = min(max(cached_tokens, 0), max(input_tokens, 0))
+    fresh = max(input_tokens, 0) - cached
+    usd = (
+        Decimal(fresh) * settings.input_usd_per_million
+        + Decimal(cached) * settings.cached_input_usd_per_million
+        + Decimal(output_tokens) * settings.output_usd_per_million
+    ) / Decimal(1_000_000)
+    usd += (
         Decimal(posts_fetched) * settings.posts_usd_per_thousand + Decimal(users_fetched) * settings.users_usd_per_thousand
-    ) * Decimal(1000)
-    return int((token_ticks + item_ticks).to_integral_value(rounding=ROUND_HALF_UP))
+    ) / Decimal(1000)
+    return int((usd * TICKS_PER_USD).to_integral_value(rounding=ROUND_HALF_UP))
 
 
 def budget_allows(settings: OutsideSignalSettings, *, calls_this_hour: int, tokens_this_hour: int) -> bool:

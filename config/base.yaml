@@ -168,8 +168,10 @@ research_agent:
 # Stays off until enabled is true. Handles are the accounts named in the 2026-12-06 note,
 # without @WhaleNewsDaily. That handle is excluded in code even if it is added here.
 # Prices below are the published xAI figures checked on 2026-12-06:
-# grok-4.7 under 200k prompt tokens is $2 / $6 per million input / output tokens,
-# and X search is $5 per 1k posts and $10 per 1k profiles.
+# grok-4.7 under 200k prompt tokens is $2 / $0.50 / $6 per million
+# input / cached input / output tokens. X search is $5 per 1k posts and
+# $10 per 1k profiles. Logged cost_in_usd_ticks uses the API field:
+# 1 USD = 10000000000 ticks.
 outside_signals:
   enabled: false
   interval_seconds: 900
@@ -180,6 +182,7 @@ outside_signals:
   max_tokens_per_hour: 50000
   max_turns: 2
   input_usd_per_million: "2"
+  cached_input_usd_per_million: "0.50"
   output_usd_per_million: "6"
   posts_usd_per_thousand: "5"
   users_usd_per_thousand: "10"
