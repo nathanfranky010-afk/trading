@@ -196,6 +196,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     _apply_research_env(raw, env)
     _apply_research_agent_env(raw, env)
     _apply_outside_signal_env(raw, env)
+    _apply_paper_follow_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -291,6 +292,29 @@ def _apply_research_agent_env(raw: dict, env: Mapping[str, str]) -> None:
     if not isinstance(raw["research_agent"], dict):
         raise ConfigError("research_agent must be a mapping")
     raw["research_agent"].update(chosen)
+
+
+def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Follow-mode lag. These are not secrets."""
+    chosen: dict = {}
+    lag = env.get("BTIS_PAPER_FOLLOW_MAX_LAG_BLOCKS", "").strip()
+    if lag:
+        try:
+            chosen["max_lag_blocks"] = int(lag)
+        except ValueError as exc:
+            raise ConfigError("BTIS_PAPER_FOLLOW_MAX_LAG_BLOCKS must be an integer") from exc
+    flag = env.get("BTIS_PAPER_FOLLOW_SKIP_AHEAD", "").strip()
+    if flag:
+        chosen["skip_ahead"] = _bool_text(flag)
+    if not chosen:
+        return
+    raw.setdefault("paper", {})
+    if not isinstance(raw["paper"], dict):
+        raise ConfigError("paper must be a mapping")
+    follow = raw["paper"].setdefault("follow", {})
+    if not isinstance(follow, dict):
+        raise ConfigError("paper.follow must be a mapping")
+    follow.update(chosen)
 
 
 def _apply_outside_signal_env(raw: dict, env: Mapping[str, str]) -> None:

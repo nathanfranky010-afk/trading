@@ -1,5 +1,13 @@
 # Progress
 
+## Paper follow skips a stale backlog — 2026-12-06
+
+Status: `python -m app.workers.paper --follow` jumps when its cursor is more than `paper.follow.max_lag_blocks` (default 50) behind the newest signal block that has a quote. Skipped signals are not filled. `--run` does not jump. `execution_enabled` stays false.
+
+- The skip is a log line and a `paper_alerts` row: from block, to block, count, and reason `lag`.
+- A signal older than that cursor returns `stale_signal` and posts no fill.
+- Restart only the paper follow worker after changing `BTIS_PAPER_FOLLOW_MAX_LAG_BLOCKS` or `BTIS_PAPER_FOLLOW_SKIP_AHEAD`.
+
 ## Research pages read the live worker database — 2026-12-06
 
 Status: Analytics, Signals, Home, and Research read `BTIS_LIVE_READ_DATABASE_URL`, else `BTIS_TEST_DATABASE_URL`, else `BTIS_DATABASE_URL`. Simulations stay on `BTIS_RESEARCH_DATABASE_URL`. A live-read URL whose database name is `btis` is refused. `execution_enabled` stays false.
