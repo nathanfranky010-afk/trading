@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
 
 from app.risk.decision import POLICY_VERSION, Policy
+
+PAPER_POLICY_VERSION = "btrs-paper-policy-v1"
+
+
+@dataclass(frozen=True)
+class PaperRiskLimits:
+    """Defaults for a worker row that does not store its own cap."""
+
+    max_open_positions: int = 3
+    allow_scale_in: bool = False
+    policy_version: str = PAPER_POLICY_VERSION
 
 FLAGS = (
     "enforce_reserve",
@@ -27,10 +39,20 @@ def apply_policy(row, policy: Policy) -> None:
     row.stop_distance = policy.stop_distance
 
 
-def stored_policy(row) -> Policy:
-    """The policy last saved for this row. A missing drawdown cap stays missing."""
+def stored_policy(row, limits: PaperRiskLimits | None = None) -> Policy:
+    """The policy last saved for this row, plus the paper position cap.
+
+    A missing drawdown cap stays missing. A row that does not store
+    max_open_positions uses the paper default, so a second buy of a lifecycle
+    already held is position_limit unless allow_scale_in is set. A stored
+    policy_version is kept. A worker row with no version uses the paper version.
+    """
+    chosen = limits or PaperRiskLimits()
+    stored_cap = getattr(row, "max_open_positions", None)
+    stored_scale = getattr(row, "allow_scale_in", None)
+    version = getattr(row, "policy_version", None) or chosen.policy_version
     return Policy(
-        version=getattr(row, "policy_version", POLICY_VERSION),
+        version=version or POLICY_VERSION,
         enforce_reserve=bool(row.enforce_reserve),
         require_expiry=bool(row.require_expiry),
         require_quote=bool(row.require_quote),
@@ -42,4 +64,6 @@ def stored_policy(row) -> Policy:
         max_drawdown_rao=None if row.max_drawdown_rao is None else int(row.max_drawdown_rao),
         risk_budget=None if row.risk_budget is None else Decimal(row.risk_budget),
         stop_distance=None if row.stop_distance is None else Decimal(row.stop_distance),
+        max_open_positions=chosen.max_open_positions if stored_cap is None else int(stored_cap),
+        allow_scale_in=chosen.allow_scale_in if stored_scale is None else bool(stored_scale),
     )

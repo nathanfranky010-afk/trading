@@ -34,6 +34,8 @@ from app.database.models.btss import (
     StrategyVersion,
 )
 from app.strategy.baselines import BuyAndHold, HoldTao
+from app.strategy.measurement_store import correlation_pairs, remember_rotation, technical_by_lifecycle
+from app.strategy.measurements import shared_closes, split_prices
 from app.strategy.inputs import (
     contiguous_window,
     flow_ratio,
@@ -54,6 +56,7 @@ from app.strategy.contracts import (
     MarketSnapshot,
     PortfolioSnapshot,
     QuoteEstimate,
+    FusionFactor,
     RegimeObservation,
     RotationCandidate,
     StrategyContext,
@@ -86,7 +89,7 @@ from app.strategy.rotation import RotationStrategy
 from app.strategy.whale import WhaleStrategy
 
 INGESTION_STREAM = "live_blocks"
-INPUT_VERSION = "btss-publish-v3"
+INPUT_VERSION = "btss-publish-v4"
 FLOW_WINDOWS = ("15m", "1h")
 
 
@@ -375,6 +378,9 @@ def _evaluate_block(
         session, lifecycle_ids, block.block_number, not_before=block.block_time - timedelta(hours=2)
     )
     fusion = load_fusion(session, lifecycle_ids, block.block_number)
+    technical = technical_by_lifecycle(session, lifecycle_ids, block.block_number)
+    rotation = remember_rotation(session, lifecycle_ids, block.block_number, publisher.reference_size_tao)
+    pairs = _pairs(session, publisher, block.block_number)
     stored = 0
     rejected = 0
     log = logging.getLogger("btis.workers")
@@ -410,7 +416,8 @@ def _evaluate_block(
                 portfolio=portfolio,
                 whale_rows=whales.get(lifecycle.id, ()),
                 market_trades=market_trades,
-                fusion_rows=fusion.get(lifecycle.id, ()),
+                fusion_rows=_with_technical(fusion.get(lifecycle.id, ()), technical.get(lifecycle.id)),
+                rotation=rotation,
                 universe=lifecycles,
                 regime_map=publisher.regime_map,
                 regime_map_enabled=publisher.regime_map_enabled,
@@ -426,6 +433,16 @@ def _evaluate_block(
                 context = replace(context, evaluation_interval=strategy.interval)
             if max_price_impact is not None:
                 context = replace(context, max_price_impact=max_price_impact)
+            if strategy.name == "relative_value":
+                legs = _relative_legs(history, lifecycle.id, pairs, block, publisher)
+                if legs is not None:
+                    context = replace(
+                        context,
+                        training_a=legs[0],
+                        training_b=legs[1],
+                        eval_a=legs[2],
+                        eval_b=legs[3],
+                    )
             targets: tuple[str | None, ...] = (None,)
             if strategy.name == "regime":
                 targets = tuple(sorted(getattr(strategy, "allowed", {}))) or (None,)
@@ -586,6 +603,7 @@ def _decision_context(
     whale_rows: tuple = (),
     market_trades: tuple = (),
     fusion_rows: tuple = (),
+    rotation: dict | None = None,
     universe: tuple = (),
     regime_map: dict | None = None,
     regime_map_enabled: bool = False,
@@ -646,12 +664,54 @@ def _decision_context(
         whale_trades=whale_rows,
         fusion_factors=fusion_rows,
         rotation_candidates=tuple(
-            _rotation_row(item, history, block) for item in universe
+            _rotation_row(item, history, block, None if rotation is None else rotation.get(item.id))
+            for item in universe
         ),
     )
 
 
-def _rotation_row(lifecycle, history: _History, block: Block) -> RotationCandidate:
+def _with_technical(factors: tuple, value: Decimal | None) -> tuple:
+    if value is None:
+        return factors
+    return tuple(FusionFactor(factor.name, value if factor.name == "technical" else factor.value) for factor in factors)
+
+
+def _pairs(session: Session, publisher, block: int) -> tuple[tuple[int, int], ...]:
+    configured = tuple((int(pair[0]), int(pair[1])) for pair in publisher.relative_pairs)
+    if not publisher.derive_pairs:
+        return configured
+    extra = correlation_pairs(
+        session,
+        block,
+        minimum=publisher.pair_min_correlation,
+        min_observations=publisher.pair_min_observations,
+        limit=publisher.max_derived_pairs,
+    )
+    seen = set(configured)
+    return configured + tuple(pair for pair in extra if pair not in seen and (pair[1], pair[0]) not in seen)
+
+
+def _relative_legs(history: _History, lifecycle_id: int, pairs: tuple[tuple[int, int], ...], block: Block, publisher):
+    match = next((pair for pair in pairs if pair[0] == lifecycle_id), None)
+    if match is None:
+        return None
+    left = _close_map(history, match[0], block)
+    right = _close_map(history, match[1], block)
+    series_a, series_b = shared_closes(left, right, as_of=block.block_time)
+    train_a = split_prices(series_a, match[0], publisher.training_bars, publisher.eval_bars)
+    train_b = split_prices(series_b, match[1], publisher.training_bars, publisher.eval_bars)
+    if train_a is None or train_b is None:
+        return None
+    return train_a[0], train_b[0], train_a[1], train_b[1]
+
+
+def _close_map(history: _History, lifecycle_id: int, block: Block) -> dict:
+    spot = history.candles.get(lifecycle_id, {})
+    starts = closed_starts(tuple(spot), block.block_time)
+    return {start: None if spot.get(start) is None else _rao(spot[start].close_price_rao) for start in starts}
+
+
+def _rotation_row(lifecycle, history: _History, block: Block, costs) -> RotationCandidate:
     starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
     five = history.flows.get((lifecycle.id, BAR_INTERVAL), {})
     last = five.get(starts[-1]) if starts else None
@@ -664,6 +724,10 @@ def _rotation_row(lifecycle, history: _History, block: Block) -> RotationCandida
         relative_strength=_close_return(history.candles.get(lifecycle.id, {}), starts),
         flow_ratio=flow_ratio(net, history.opening_reserve.get(lifecycle.id)),
         volume_rao=_flow_volume(five.get(starts[-1]) if starts else None),
+        entry_cost_rao=None if costs is None else costs[0],
+        exit_cost_rao=None if costs is None else costs[1],
+        advantage_rao=None if costs is None else costs[2],
+        risk_penalty=None if costs is None else costs[3],
     )
 
 
@@ -873,6 +937,7 @@ def _store_signal(session, name, version, config_hash, signal, context, moment, 
             execution_enabled=False,
             reasons=list(decision.reasons),
             input_version=context.input_version,
+            target_strategy=context.target_strategy,
         )
     )
     session.flush()

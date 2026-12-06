@@ -91,7 +91,7 @@ def test_regime_map_stays_off_and_rotation_costs_stay_missing() -> None:
     assert row.entry_cost_rao is None
     assert row.advantage_rao is None
     assert row.risk_penalty is None
-    assert INPUT_VERSION == "btss-publish-v3"
+    assert INPUT_VERSION == "btss-publish-v4"
 
 
 def test_signal_identity_includes_the_regime_target() -> None:
@@ -150,5 +150,6 @@ def test_paper_risk_does_not_stop_a_repeated_buy_and_hold() -> None:
             },
         )()
     )
-    assert policy.max_open_positions is None
+    assert policy.max_open_positions == 3
     assert policy.allow_scale_in is False
+    assert policy.version == "btrs-policy-v2"

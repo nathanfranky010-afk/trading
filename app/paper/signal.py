@@ -13,6 +13,7 @@ from app.database.models import LiquidityEstimate, SubnetLifecycle
 from app.database.models.btps import PaperAccount, PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
 from app.paper.account import post_buy, post_sell, snapshot
+from app.strategy.inputs import holdings_at
 from app.paper.follow import realtime_signal_is_stale
 from app.paper.boundary import PaperAuthorization
 from app.risk.decision import Decision, Policy
@@ -123,7 +124,26 @@ def _book(session: Session, current, signal: StrategySignal, evaluated_at: datet
         held_alpha_rao=0 if held is None else held,
         peak_equity_rao=equity,
         returns=returns,
+        holdings_rao=_pinned_holdings(session, current.account_id, signal.as_of_block),
     )
+
+
+def _pinned_holdings(session: Session, account_id: int, block: int) -> dict[int, int]:
+    """Latest snapshot at or before the signal block. A later snapshot is not a holding."""
+    row = session.scalars(
+        select(PaperSnapshot)
+        .where(
+            PaperSnapshot.account_id == account_id,
+            PaperSnapshot.block_number.is_not(None),
+            PaperSnapshot.block_number <= block,
+        )
+        .order_by(PaperSnapshot.block_number.desc(), PaperSnapshot.id.desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return {}
+    book = holdings_at(((row.block_number, dict(row.holdings_rao or {})),), block)
+    return {} if book.alpha_rao_by_lifecycle is None else book.alpha_rao_by_lifecycle
 
 
 def _hold(session: Session, account_id: int, signal: StrategySignal, decision: Decision, evaluated_at: datetime) -> int | None:

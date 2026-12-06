@@ -721,6 +721,58 @@ class StrategyPublisherSettings(BaseModel):
     holdings_account: str | None = None
     regime_map_enabled: bool = False
     regime_map: dict[str, str] = Field(default_factory=lambda: {"sideways": "range_bound"})
+    relative_pairs: list[list[int]] = Field(default_factory=list)
+    derive_pairs: bool = False
+    pair_min_correlation: Decimal = Decimal("0.5")
+    pair_min_observations: int = 30
+    training_bars: int = 48
+    eval_bars: int = 12
+    max_derived_pairs: int = 5
+    reference_size_tao: Decimal = Decimal("1")
+
+    @field_validator("pair_min_correlation", "reference_size_tao", mode="before")
+    @classmethod
+    def publisher_decimals(cls, value: object) -> Decimal:
+        return _decimal(value)
+
+    @field_validator("relative_pairs")
+    @classmethod
+    def pair_shape(cls, value: list[list[int]]) -> list[list[int]]:
+        for pair in value:
+            if len(pair) != 2 or pair[0] == pair[1] or any(item < 1 for item in pair):
+                raise ValueError("strategy_publisher.relative_pairs entries are two different lifecycle ids")
+        return value
+
+    @field_validator("training_bars", "eval_bars", "max_derived_pairs", "pair_min_observations")
+    @classmethod
+    def publisher_counts(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("strategy_publisher counts must be >= 1")
+        return value
+
+
+class PaperRiskSettings(BaseModel):
+    """Position cap for the paper worker. A new lifecycle that is already held is refused unless scale-in is on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_open_positions: int = 3
+    allow_scale_in: bool = False
+    policy_version: str = "btrs-paper-policy-v1"
+
+    @field_validator("max_open_positions")
+    @classmethod
+    def at_least_one_position(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("paper.risk.max_open_positions must be >= 1")
+        return value
+
+    @field_validator("policy_version")
+    @classmethod
+    def version_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("paper.risk.policy_version is required")
+        return value
 
 
 class PaperFollowSettings(BaseModel):
@@ -743,6 +795,7 @@ class PaperSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     follow: PaperFollowSettings = Field(default_factory=PaperFollowSettings)
+    risk: PaperRiskSettings = Field(default_factory=PaperRiskSettings)
 
 
 class Settings(BaseModel):

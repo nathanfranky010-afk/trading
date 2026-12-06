@@ -204,13 +204,29 @@ paper:
   follow:
     max_lag_blocks: 50
     skip_ahead: true
+  # btrs-paper-policy-v1. A BUY for a lifecycle this account already holds is
+  # position_limit unless allow_scale_in is true. The cap counts open lifecycles.
+  risk:
+    max_open_positions: 3
+    allow_scale_in: false
+    policy_version: btrs-paper-policy-v1
 # Analytics regime labels are uncertain, sideways, bearish, and bullish.
 # Mean reversion asks for range_bound. The map is off, so sideways is not rewritten.
+# relative_pairs are lifecycle ids. derive_pairs reads stored Pearson rows.
+# The short leg is not available. Training is the older window. Eval is the newer one.
 strategy_publisher:
   holdings_account:
   regime_map_enabled: false
   regime_map:
     sideways: range_bound
+  relative_pairs: []
+  derive_pairs: false
+  pair_min_correlation: "0.5"
+  pair_min_observations: 30
+  training_bars: 48
+  eval_bars: 12
+  max_derived_pairs: 5
+  reference_size_tao: "1"
 auth:
   session_hours: 12
   secure_cookie: false
