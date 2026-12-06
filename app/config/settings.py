@@ -713,6 +713,16 @@ class OutsideSignalSettings(BaseModel):
         return value
 
 
+class StrategyPublisherSettings(BaseModel):
+    """Publisher inputs. The regime map stays off until the owner enables it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    holdings_account: str | None = None
+    regime_map_enabled: bool = False
+    regime_map: dict[str, str] = Field(default_factory=lambda: {"sideways": "range_bound"})
+
+
 class PaperFollowSettings(BaseModel):
     """Follow mode may jump a stale cursor. --run does not use this."""
 
@@ -758,6 +768,7 @@ class Settings(BaseModel):
     research_agent: ResearchAgentSettings = Field(default_factory=ResearchAgentSettings)
     outside_signals: OutsideSignalSettings = Field(default_factory=OutsideSignalSettings)
     paper: PaperSettings = Field(default_factory=PaperSettings)
+    strategy_publisher: StrategyPublisherSettings = Field(default_factory=StrategyPublisherSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None

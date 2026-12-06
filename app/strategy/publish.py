@@ -34,6 +34,18 @@ from app.database.models.btss import (
     StrategyVersion,
 )
 from app.strategy.baselines import BuyAndHold, HoldTao
+from app.strategy.inputs import (
+    contiguous_window,
+    flow_ratio,
+    load_fusion,
+    load_market_trades,
+    load_portfolio,
+    load_whales,
+    map_regime_label,
+    rotation_candidate,
+    window_end,
+    window_trades,
+)
 from app.strategy.breakout import BreakoutStrategy
 from app.strategy.capital_flow import CapitalFlowStrategy
 from app.strategy.contracts import (
@@ -43,6 +55,7 @@ from app.strategy.contracts import (
     PortfolioSnapshot,
     QuoteEstimate,
     RegimeObservation,
+    RotationCandidate,
     StrategyContext,
     SubnetIdentity,
 )
@@ -73,7 +86,7 @@ from app.strategy.rotation import RotationStrategy
 from app.strategy.whale import WhaleStrategy
 
 INGESTION_STREAM = "live_blocks"
-INPUT_VERSION = "btss-publish-v2"
+INPUT_VERSION = "btss-publish-v3"
 FLOW_WINDOWS = ("15m", "1h")
 
 
@@ -351,7 +364,17 @@ def _evaluate_block(
     max_price_impact: Decimal | None = None,
     opening_cache: OpeningReserveCache | None = None,
 ) -> tuple[int, int]:
-    history = _load_history(session, [lifecycle.id for lifecycle in lifecycles], block, opening_cache)
+    lifecycle_ids = [lifecycle.id for lifecycle in lifecycles]
+    history = _load_history(session, lifecycle_ids, block, opening_cache)
+    from app.config.loader import load_config
+
+    publisher = load_config(require_database=False).strategy_publisher
+    portfolio = load_portfolio(session, block.block_number, publisher.holdings_account or None)
+    whales = load_whales(session, lifecycle_ids, block.block_number)
+    market_trades = load_market_trades(
+        session, lifecycle_ids, block.block_number, not_before=block.block_time - timedelta(hours=2)
+    )
+    fusion = load_fusion(session, lifecycle_ids, block.block_number)
     stored = 0
     rejected = 0
     log = logging.getLogger("btis.workers")
@@ -378,29 +401,69 @@ def _evaluate_block(
             if pool is None:
                 continue
             context = _decision_context(
-                lifecycle, block, pool, config_hash, history, input_version=input_version
+                lifecycle,
+                block,
+                pool,
+                config_hash,
+                history,
+                input_version=input_version,
+                portfolio=portfolio,
+                whale_rows=whales.get(lifecycle.id, ()),
+                market_trades=market_trades,
+                fusion_rows=fusion.get(lifecycle.id, ()),
+                universe=lifecycles,
+                regime_map=publisher.regime_map,
+                regime_map_enabled=publisher.regime_map_enabled,
             )
+            if strategy.name in {"momentum", "mean_reversion"}:
+                lookback = int(getattr(strategy, "lookback", 0) or 0)
+                if lookback > 0:
+                    closes, volumes, bars = contiguous_window(
+                        context.closes_rao, context.volumes_rao, context.candles, lookback
+                    )
+                    context = replace(context, closes_rao=closes, volumes_rao=volumes, candles=bars)
             if strategy.name == "rotation":
                 context = replace(context, evaluation_interval=strategy.interval)
             if max_price_impact is not None:
                 context = replace(context, max_price_impact=max_price_impact)
-            try:
-                signal = _evaluate_strategy(registry, strategy, parameters, context)
-            except Exception as exc:
-                rejected += 1
-                log.warning(
-                    "strategy %s rejected at block %s: %s",
-                    strategy.name,
-                    block.block_number,
-                    type(exc).__name__,
+            targets: tuple[str | None, ...] = (None,)
+            if strategy.name == "regime":
+                targets = tuple(sorted(getattr(strategy, "allowed", {}))) or (None,)
+            for target in targets:
+                targeted = context if target is None else replace(context, target_strategy=target)
+                stored, rejected = _store_one(
+                    session,
+                    registry,
+                    strategy,
+                    parameters,
+                    config_hash,
+                    targeted,
+                    moment,
+                    version_id,
+                    stored,
+                    rejected,
+                    log,
+                    block,
                 )
-                continue
-            if signal is None:
-                continue
-            if _store_signal(
-                session, strategy.name, strategy.version, config_hash, signal, context, moment, version_id
-            ):
-                stored += 1
+    return stored, rejected
+
+
+def _store_one(session, registry, strategy, parameters, config_hash, context, moment, version_id, stored, rejected, log, block) -> tuple[int, int]:
+    try:
+        signal = _evaluate_strategy(registry, strategy, parameters, context)
+    except Exception as exc:
+        rejected += 1
+        log.warning(
+            "strategy %s rejected at block %s: %s",
+            strategy.name,
+            block.block_number,
+            type(exc).__name__,
+        )
+        return stored, rejected
+    if signal is None:
+        return stored, rejected
+    if _store_signal(session, strategy.name, strategy.version, config_hash, signal, context, moment, version_id):
+        stored += 1
     return stored, rejected
 
 
@@ -512,7 +575,20 @@ def _load_history(
 
 
 def _decision_context(
-    lifecycle, block, pool, config_hash: str, history: _History, *, input_version: str = INPUT_VERSION
+    lifecycle,
+    block,
+    pool,
+    config_hash: str,
+    history: _History,
+    *,
+    input_version: str = INPUT_VERSION,
+    portfolio: PortfolioSnapshot | None = None,
+    whale_rows: tuple = (),
+    market_trades: tuple = (),
+    fusion_rows: tuple = (),
+    universe: tuple = (),
+    regime_map: dict | None = None,
+    regime_map_enabled: bool = False,
 ) -> StrategyContext:
     base = pool_context(lifecycle, block, pool, config_hash)
     starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
@@ -538,25 +614,75 @@ def _decision_context(
             )
         )
     last_flow = five.get(starts[-1]) if starts else None
-    observations = history.regimes.get(lifecycle.id, ())
+    observations = tuple(
+        RegimeObservation(
+            block_number=item.block_number,
+            label=map_regime_label(item.label, regime_map or {}, enabled=regime_map_enabled) or item.label,
+            confidence=item.confidence,
+            quality=item.quality,
+        )
+        for item in history.regimes.get(lifecycle.id, ())
+    )
+    label = None if not observations else observations[-1].label
+    opening = history.opening_reserve.get(lifecycle.id)
+    net = None if last_flow is None else _rao(last_flow.user_net_tao_rao)
     return replace(
         base,
+        portfolio=portfolio or base.portfolio,
         quotes=history.quotes.get(lifecycle.id, ()),
         history_bars=len(starts),
         closes_rao=tuple(closes),
         volumes_rao=tuple(volumes),
-        net_flow_rao=None if last_flow is None else _rao(last_flow.user_net_tao_rao),
+        net_flow_rao=net,
         candles=tuple(candles),
-        opening_reserve_rao=history.opening_reserve.get(lifecycle.id),
-        flow_windows=_windows(history.flows, lifecycle.id, block.block_time, history.opening_reserve.get(lifecycle.id)),
-        regime=None if not observations else observations[-1].label,
+        opening_reserve_rao=opening,
+        flow_windows=_windows(
+            history.flows, lifecycle.id, block.block_time, opening, market_trades, block.block_number
+        ),
+        regime=label,
         regime_history=observations,
         evaluation_interval=BAR_INTERVAL,
         input_version=input_version,
+        whale_trades=whale_rows,
+        fusion_factors=fusion_rows,
+        rotation_candidates=tuple(
+            _rotation_row(item, history, block) for item in universe
+        ),
     )
 
 
-def _windows(flows, lifecycle_id: int, as_of: datetime, opening: int | None) -> tuple[FlowWindow, ...]:
+def _rotation_row(lifecycle, history: _History, block: Block) -> RotationCandidate:
+    starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
+    five = history.flows.get((lifecycle.id, BAR_INTERVAL), {})
+    last = five.get(starts[-1]) if starts else None
+    net = None if last is None else _rao(last.user_net_tao_rao)
+    return rotation_candidate(
+        lifecycle.id,
+        lifecycle.netuid,
+        lifecycle.market_kind,
+        lifecycle.ended_block,
+        relative_strength=_close_return(history.candles.get(lifecycle.id, {}), starts),
+        flow_ratio=flow_ratio(net, history.opening_reserve.get(lifecycle.id)),
+        volume_rao=_flow_volume(five.get(starts[-1]) if starts else None),
+    )
+
+
+def _close_return(candles: dict, starts: tuple) -> Decimal | None:
+    """Return of the last two stored closes. A missing close stays missing."""
+    if len(starts) < 2:
+        return None
+    latest = candles.get(starts[-1])
+    previous = candles.get(starts[-2])
+    if latest is None or previous is None:
+        return None
+    last_close = _rao(latest.close_price_rao)
+    prior_close = _rao(previous.close_price_rao)
+    if last_close is None or prior_close in (None, 0):
+        return None
+    return (Decimal(last_close) - Decimal(prior_close)) / Decimal(prior_close)
+
+
+def _windows(flows, lifecycle_id: int, as_of: datetime, opening: int | None, market_trades: tuple = (), block: int = 0) -> tuple[FlowWindow, ...]:
     windows: list[FlowWindow] = []
     for interval in FLOW_WINDOWS:
         rows = flows.get((lifecycle_id, interval), {})
@@ -574,7 +700,13 @@ def _windows(flows, lifecycle_id: int, as_of: datetime, opening: int | None) -> 
                 opening_reserve_rao=opening,
                 reserve_delta_rao=_rao(current.reserve_delta_tao_rao),
                 previous_net_rao=None if previous is None else _rao(previous.user_net_tao_rao),
-                trades=(),
+                trades=window_trades(
+                    market_trades,
+                    lifecycle_id=lifecycle_id,
+                    block=block,
+                    start=start,
+                    end=window_end(start, interval),
+                ),
             )
         )
     return tuple(windows)
