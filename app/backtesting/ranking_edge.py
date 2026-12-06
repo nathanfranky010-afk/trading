@@ -484,6 +484,8 @@ def main(argv: list[str] | None = None) -> int:
     from app.database.research_guard import assert_migration_database
 
     args = list(sys.argv[1:] if argv is None else argv)
+    record = "--record" in args
+    args = [item for item in args if item != "--record"]
     url = os.environ.get("BTIS_TEST_DATABASE_URL") or os.environ.get("BTIS_RESEARCH_DATABASE_URL") or os.environ.get("BTIS_DATABASE_URL") or ""
     if args and args[0].startswith("postgresql"):
         url = args[0]
@@ -505,6 +507,23 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         engine.dispose()
     report = run_ranking(slots, RankingConfig(), TrialRegistry())
+    if record:
+        from app.application.research_store import insert_ranking
+
+        writer = create_engine(url)
+        try:
+            with writer.begin() as connection:
+                row_id = insert_ranking(
+                    connection,
+                    source="warehouse",
+                    decision=str(report["decision"]),
+                    because=str(report["because"]),
+                    slot_count=len(slots),
+                    preregistration_sha256=str(report["preregistration_sha256"]),
+                )
+        finally:
+            writer.dispose()
+        print(f"recorded: {row_id}")
     print(format_decision(report, len(slots)), end="")
     return 0
 

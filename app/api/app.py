@@ -1257,22 +1257,86 @@ def create_app(
         return HTMLResponse(view.body, status_code=view.status)
 
     @app.get("/research", response_class=HTMLResponse)
-    def research_screen() -> HTMLResponse:
-        from app.config.loader import environment_value
-        from app.config.settings import ResearchAgentSettings
+    def research_screen(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        from app.api.research_page import screen_from_row
+        from app.application.model_client import fingerprint, identity_changed, key_present
+        from app.application.research_store import latest_evaluation, latest_warehouse_ranking
+        from app.config.loader import environment_value, load_config
 
-        agent = ResearchAgentSettings()
-        key = bool(environment_value("BTIS_XAI_API_KEY") or environment_value("XAI_API_KEY"))
+        agent = load_config(require_database=False).research_agent
+        try:
+            row = latest_warehouse_ranking(session.connection())
+            stored = latest_evaluation(session.connection())
+            stale = True if stored is None else identity_changed(dict(stored["fingerprint"]), fingerprint(agent))
+        except Exception:
+            session.rollback()
+            row, stale = None, True
+        principal = getattr(request.state, "principal", None)
+        fields = screen_from_row(row)
         body = render_research(
-            ranking_decision=None,
-            ranking_source=None,
+            ranking_decision=fields["ranking_decision"],
+            ranking_source=fields["ranking_source"],
             model=agent.model,
             config_version=agent.config_version,
-            key_present=key,
+            key_present=key_present(
+                {
+                    "BTIS_XAI_API_KEY": environment_value("BTIS_XAI_API_KEY") or "",
+                    "XAI_API_KEY": environment_value("XAI_API_KEY") or "",
+                }
+            ),
             provider=agent.provider,
             api_style=agent.api_style,
+            base_url=agent.base_url,
+            preregistration_sha256=fields["preregistration_sha256"],
+            chain_settings_version=fields["chain_settings_version"],
+            score_revision=fields["score_revision"],
+            evaluation_stale=stale,
+            can_edit=bool(principal is not None and principal.is_admin),
         )
         return HTMLResponse(body)
+
+    @app.post("/research/settings", response_class=HTMLResponse)
+    async def research_settings(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+        from pathlib import Path
+
+        from app.infrastructure.model_settings import commit_change
+        from app.config.loader import load_config
+
+        if not _same_origin(request):
+            return HTMLResponse(layout.page("Research", "<p>Request came from another site.</p>", active="/research"), status_code=403)
+        principal = getattr(request.state, "principal", None)
+        form = await _form(request)
+        agent = load_config(require_database=False).research_agent
+        changes = {}
+        for key in ("model", "provider", "base_url", "api_style", "temperature", "max_tokens"):
+            if form.get(key, "").strip():
+                changes[key] = form[key].strip()
+        if "temperature" in changes:
+            changes["temperature"] = float(changes["temperature"])
+        if "max_tokens" in changes:
+            changes["max_tokens"] = int(changes["max_tokens"])
+        import os
+
+        override_name = os.environ.get("BTIS_RESEARCH_AGENT_FILE", "").strip()
+        override = Path(override_name) if override_name else None
+        result = commit_change(
+            agent,
+            changes,
+            actor=principal.username if principal is not None else "unknown",
+            at="request",
+            is_admin=bool(principal is not None and principal.is_admin),
+            override_path=override,
+            connection=None if principal is None or not principal.is_admin else session.connection(),
+        )
+        if result["saved"]:
+            session.commit()
+            target = "/research"
+            return RedirectResponse(target, status_code=303)
+        session.rollback()
+        return HTMLResponse(
+            layout.page("Research", "<p>Settings are disabled. Sign in as an admin to change the model.</p>", active="/research"),
+            status_code=403,
+        )
 
     @app.get("/desk", response_model=None)
     def desk_page() -> FileResponse | HTMLResponse:

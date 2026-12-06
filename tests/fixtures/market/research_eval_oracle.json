@@ -1,0 +1,11 @@
+{
+  "cases": [
+    {"name": "healthy", "recommendation": "not_validated", "status": "explained"},
+    {"name": "empty", "recommendation": "not_validated", "status": "empty"},
+    {"name": "blocked", "recommendation": "not_validated", "status": "blocked"},
+    {"name": "ranking_fail", "recommendation": "blocked", "status": "refused"},
+    {"name": "missing_reserve", "recommendation": "not_validated", "status": "explained"}
+  ],
+  "provenance": "tests/fixtures/market synthetic pin",
+  "version": "research-eval-oracle-v1"
+}

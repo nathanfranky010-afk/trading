@@ -28,6 +28,9 @@ def upgrade() -> None:
             "decision TEXT NOT NULL, "
             "because TEXT NOT NULL, "
             "slot_count INTEGER NOT NULL, "
+            "preregistration_sha256 TEXT NOT NULL, "
+            "chain_settings_version TEXT, "
+            "score_revision TEXT, "
             "recorded_at TIMESTAMPTZ NOT NULL, "
             "execution_enabled BOOLEAN NOT NULL DEFAULT FALSE, "
             "CONSTRAINT research_ranking_source CHECK (source IN ('warehouse', 'fixture')), "
@@ -48,10 +51,22 @@ def upgrade() -> None:
             "CONSTRAINT research_audit_execution CHECK (execution_enabled = FALSE))"
         )
     )
+    op.execute(
+        sa.text(
+            "CREATE TABLE IF NOT EXISTS btis.research_evaluations ("
+            "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+            "fingerprint JSONB NOT NULL, "
+            "passed BOOLEAN NOT NULL, "
+            "recorded_at TIMESTAMPTZ NOT NULL, "
+            "execution_enabled BOOLEAN NOT NULL DEFAULT FALSE, "
+            "CONSTRAINT research_evaluation_execution CHECK (execution_enabled = FALSE))"
+        )
+    )
 
 
 def downgrade() -> None:
     _refuse()
+    op.execute(sa.text("DROP TABLE IF EXISTS btis.research_evaluations"))
     op.execute(sa.text("DROP TABLE IF EXISTS btis.research_agent_audits"))
     op.execute(sa.text("DROP TABLE IF EXISTS btis.research_ranking_records"))
 

@@ -20,6 +20,7 @@ class ModelTurn:
     text: str = ""
     tool: str | None = None
     arguments: dict | None = None
+    tokens: int = 0
 
 
 class ModelClient(Protocol):
@@ -31,9 +32,12 @@ class ModelClient(Protocol):
 class FakeModel:
     turns: list[ModelTurn]
     calls: int = 0
+    seen: list | None = None
 
     def complete(self, messages: tuple[dict, ...], tools: tuple[str, ...]) -> ModelTurn:
         self.calls += 1
+        if self.seen is not None:
+            self.seen.append(messages)
         if not self.turns:
             return ModelTurn("report", "done")
         return self.turns.pop(0)

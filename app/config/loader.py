@@ -264,7 +264,16 @@ def _apply_research_agent_env(raw: dict, env: Mapping[str, str]) -> None:
         "BTIS_RESEARCH_AGENT_MAX_TOKENS": ("max_tokens", int),
         "BTIS_RESEARCH_AGENT_MAX_CALLS": ("max_calls_per_run", int),
     }
-    chosen = {}
+    chosen: dict = {}
+    override = env.get("BTIS_RESEARCH_AGENT_FILE", "").strip()
+    if override and Path(override).is_file():
+        loaded = yaml.safe_load(Path(override).read_text(encoding="utf-8")) or {}
+        if not isinstance(loaded, dict):
+            raise ConfigError("research agent override must be a mapping")
+        for key in loaded:
+            if key in {"api_key", "BTIS_XAI_API_KEY", "XAI_API_KEY"}:
+                raise ConfigError("the API key is not a setting")
+        chosen.update(loaded)
     for name, (key, cast) in mapping.items():
         text = env.get(name, "").strip()
         if not text:

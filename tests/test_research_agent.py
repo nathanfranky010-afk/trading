@@ -81,7 +81,9 @@ def test_recommendation_stays_blocked_without_a_warehouse_pass() -> None:
     assert report["execution_enabled"] is False
     blocked = run_with_fake(snapshot, [ModelTurn("report", "buy this subnet")], "FAIL", FINGERPRINT)
     assert blocked["recommendation"] == "blocked"
-    assert blocked["status"] == "deterministic"
+    assert blocked["status"] == "refused"
+    assert blocked["model_calls"] == 0
+    assert blocked["text"] == ""
     empty = run_with_fake({"status": "ready", "shortlist": ()}, [ModelTurn("report", "no")], None, FINGERPRINT)
     assert empty["model_calls"] == 0
     refused = run_with_fake({"status": "blocked", "check": "stale_watermark"}, [ModelTurn("report", "x")], "PASS", FINGERPRINT)

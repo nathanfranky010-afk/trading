@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 
-from app.application.model_client import apply_model_change, fingerprint, key_present
+from app.application.model_client import fingerprint, key_present
 from app.config.loader import environment_value, load_config
 from app.config.settings import ResearchAgentSettings
 
@@ -25,9 +25,58 @@ def main(argv: list[str] | None = None) -> int:
     if not args or args[0] == "show":
         print(json.dumps(show(settings, environ), sort_keys=True))
         return 0
-    if args[0] == "set" and len(args) == 3:
-        updated, audit = apply_model_change(settings, {args[1]: _cast(args[1], args[2])}, actor="cli", at="cli")
-        print(json.dumps({"audit_stale": audit["evaluation_stale"], "model": updated.model, "key_present": show(updated, environ)["key_present"]}, sort_keys=True))
+    if args[0] == "set" and len(args) >= 3:
+        from datetime import datetime, timezone
+        from pathlib import Path
+
+        from app.infrastructure.model_settings import commit_change
+
+        field, value = args[1], args[2]
+        database = ""
+        override = ""
+        rest = args[3:]
+        while rest:
+            flag = rest.pop(0)
+            if flag == "--database-url" and rest:
+                database = rest.pop(0)
+            elif flag == "--override" and rest:
+                override = rest.pop(0)
+        connection = None
+        engine = None
+        if database:
+            from sqlalchemy import create_engine
+
+            engine = create_engine(database)
+            connection = engine.connect()
+        try:
+            result = commit_change(
+                settings,
+                {field: _cast(field, value)},
+                actor="cli",
+                at=datetime.now(timezone.utc).isoformat(),
+                is_admin=True,
+                override_path=Path(override) if override else None,
+                connection=connection,
+            )
+            if connection is not None:
+                connection.commit()
+        finally:
+            if connection is not None:
+                connection.close()
+            if engine is not None:
+                engine.dispose()
+        audit = result["audit"]
+        print(
+            json.dumps(
+                {
+                    "audit_stale": audit["evaluation_stale"],
+                    "key_present": show(result["settings"], environ)["key_present"],
+                    "model": result["settings"].model,
+                    "saved": True,
+                },
+                sort_keys=True,
+            )
+        )
         return 0
     print("usage: python -m app.workers.research_agent_settings show|set FIELD VALUE")
     return 2
