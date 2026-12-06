@@ -667,6 +667,51 @@ class ResearchAgentSettings(BaseModel):
         return value
 
 
+class OutsideSignalSettings(BaseModel):
+    """Automatic X-call collection. Off until the owner turns it on. No key is stored here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    interval_seconds: int = 900
+    lookback_days: int = 1
+    horizon_blocks: int = 600
+    block_seconds: int = 12
+    max_calls_per_hour: int = 6
+    max_tokens_per_hour: int = 50000
+    max_turns: int = 2
+    input_usd_per_million: Decimal = Decimal("2")
+    output_usd_per_million: Decimal = Decimal("6")
+    posts_usd_per_thousand: Decimal = Decimal("5")
+    users_usd_per_thousand: Decimal = Decimal("10")
+    handles: list[str] = Field(default_factory=list)
+
+    @field_validator("handles")
+    @classmethod
+    def bare_handles(cls, value: list[str]) -> list[str]:
+        cleaned = []
+        for handle in value:
+            name = handle.strip().lstrip("@")
+            if name:
+                cleaned.append(name)
+        return cleaned
+
+    @field_validator(
+        "interval_seconds",
+        "lookback_days",
+        "horizon_blocks",
+        "block_seconds",
+        "max_calls_per_hour",
+        "max_tokens_per_hour",
+        "max_turns",
+    )
+    @classmethod
+    def positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("outside_signals limits must be >= 1")
+        return value
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -688,6 +733,7 @@ class Settings(BaseModel):
     btbs: BtbsSettings = Field(default_factory=BtbsSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     research_agent: ResearchAgentSettings = Field(default_factory=ResearchAgentSettings)
+    outside_signals: OutsideSignalSettings = Field(default_factory=OutsideSignalSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
     taostats_api_key: str | None = None

@@ -1,5 +1,13 @@
 # Progress
 
+## Research workflow — outside-signal collector — 2026-12-06
+
+Status: a read-only worker can store directional calls from tracked X handles. `outside_signals.enabled` defaults to false. `execution_enabled` stays false. Migration `0354_outside_signal_posts` follows `0353_x_trader_signals` and refuses `btis`.
+
+- `python -m app.workers.outside_signals_collector --once` reads through xAI `x_search` when `BTIS_XAI_API_KEY` is set. `BTIS_X_BEARER_TOKEN` is a recent-search fallback. The process does not post.
+- A call is kept only when it has a post id, a tracked handle, an asset, a direction, and a time. `@WhaleNewsDaily` is excluded. Duplicate post ids are ignored.
+- Usage is logged as `cost_in_usd_ticks` (micro-dollars) with an hourly call and token cap. The shortlist still ignores a source until the pre-registered hit-rate test passes.
+
 ## Research workflow — X trader findings — 2026-12-06
 
 Status: four paper-only checks from the 2026-12-06 X and GitHub note. `execution_enabled` stays false. No address list was copied. Migration `0353_x_trader_signals` adds `btis.outside_signals` on a database whose name ends in `_test` and refuses `btis`. It follows `0352_research_agent`.
