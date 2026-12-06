@@ -22,6 +22,7 @@ from app.analytics.market import (
 )
 from app.database.models import Block, CollectionCheckpoint, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.partitions import ensure_upcoming_partitions
+from app.database.pool_lookup import latest_pool_rows
 
 INGESTION_STREAM = "live_blocks"
 OVERVIEW_STREAM = "analytics_market_overviews"
@@ -41,12 +42,13 @@ def publish(session: Session) -> PublishResult:
     if ingestion is None or ingestion.last_block is None:
         return PublishResult(0, 0, ())
     lifecycles = _lifecycles(session)
-    head = _latest_pools(session, ingestion.last_block)
+    lifecycle_ids = [row.lifecycle_id for row in lifecycles]
+    head = _latest_pools(session, ingestion.last_block, lifecycle_ids)
     span = _span(session, ingestion.last_block)
     streams: list[str] = []
     overviews = 0
     for window in WINDOW_SECONDS:
-        row = _overview(lifecycles, span, window, session, ingestion.last_block)
+        row = _overview(lifecycles, span, window, session, ingestion.last_block, lifecycle_ids)
         if row is None:
             continue
         ensure_upcoming_partitions(
@@ -70,7 +72,14 @@ def publish(session: Session) -> PublishResult:
     return PublishResult(overviews, len(snapshots), tuple(streams))
 
 
-def _overview(lifecycles: list[LifecycleView], span: tuple[PoolPoint, PoolPoint, PoolPoint] | None, window: str, session: Session, head: int):
+def _overview(
+    lifecycles: list[LifecycleView],
+    span: tuple[PoolPoint, PoolPoint, PoolPoint] | None,
+    window: str,
+    session: Session,
+    head: int,
+    lifecycle_ids: list[int],
+):
     if span is None:
         return None
     earliest, latest, _oldest = span
@@ -100,7 +109,7 @@ def _overview(lifecycles: list[LifecycleView], span: tuple[PoolPoint, PoolPoint,
     if inside is None:
         return None
     as_of = int(inside.block_number)
-    pools = (earliest, latest, span[2], _point(inside), *_latest_pools(session, as_of))
+    pools = (earliest, latest, span[2], _point(inside), *_latest_pools(session, as_of, lifecycle_ids))
     return overview_row(MarketInputs(tuple(lifecycles), pools), window)
 
 
@@ -142,22 +151,15 @@ def _span(session: Session, as_of_block: int) -> tuple[PoolPoint, PoolPoint, Poo
     return _point(earliest), _point(latest), _point(oldest)
 
 
-def _latest_pools(session: Session, as_of_block: int) -> tuple[PoolPoint, ...]:
-    ranked = (
-        select(
-            SubnetPoolSnapshot.block_number,
-            SubnetPoolSnapshot.lifecycle_id,
-            SubnetPoolSnapshot.tao_reserve_rao,
-            SubnetPoolSnapshot.alpha_reserve_rao,
-            SubnetPoolSnapshot.spot_price_rao,
-            Block.block_time,
-        )
-        .join(Block, Block.block_number == SubnetPoolSnapshot.block_number)
-        .where(SubnetPoolSnapshot.block_number <= as_of_block)
-        .distinct(SubnetPoolSnapshot.lifecycle_id)
-        .order_by(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.block_number.desc())
-    )
-    return tuple(_point(row) for row in session.execute(ranked))
+def _latest_pools(
+    session: Session,
+    as_of_block: int,
+    lifecycle_ids: list[int],
+    *,
+    table: str | None = None,
+) -> tuple[PoolPoint, ...]:
+    extra = {} if table is None else {"table": table}
+    return tuple(_point(row) for row in latest_pool_rows(session, lifecycle_ids, as_of_block, **extra))
 
 
 def _one(session: Session, statement):
