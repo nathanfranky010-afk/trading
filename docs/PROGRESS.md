@@ -1,5 +1,16 @@
 # Progress
 
+## Strategy publisher reads stored inputs — 2026-12-06
+
+Status: `app.workers.strategies` publishes `btss-publish-v3`. Holdings, whale events, flow-window trades, fusion factors, and rotation candidates come from rows at or before the pinned block. `execution_enabled` stays false. No migration.
+
+- One real-time paper account supplies holdings. Several unnamed accounts leave the book unobserved.
+- Momentum uses its lookback of contiguous closes. A missing close stays missing.
+- The regime map is off. `sideways` is not rewritten as `range_bound`.
+- Relative value stays blocked: there is no stored pair source. Rotation stays blocked where cost, advantage, or risk is not stored. Fusion stays blocked on `technical`, which the score model does not store.
+- Paper risk does not stop a repeated `buy_and_hold` buy. Its stored policy leaves `max_open_positions` unset, and the request does not mark the lifecycle already open. A holding now makes the strategy emit `HOLD already_long` instead.
+- Restart only the strategies worker.
+
 ## Paper follow skips a stale backlog — 2026-12-06
 
 Status: `python -m app.workers.paper --follow` jumps when its cursor is more than `paper.follow.max_lag_blocks` (default 50) behind the newest signal block that has a quote. Skipped signals are not filled. `--run` does not jump. `execution_enabled` stays false.

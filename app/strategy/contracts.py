@@ -263,6 +263,7 @@ def decision_id(strategy: str, version: str, context: StrategyContext) -> str:
         "config_hash": context.config_hash,
         "input_version": context.input_version,
         "lifecycle_id": context.identity.lifecycle_id,
+        "target_strategy": context.target_strategy,
         "strategy": strategy,
         "version": version,
     }

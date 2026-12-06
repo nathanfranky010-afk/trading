@@ -204,6 +204,13 @@ paper:
   follow:
     max_lag_blocks: 50
     skip_ahead: true
+# Analytics regime labels are uncertain, sideways, bearish, and bullish.
+# Mean reversion asks for range_bound. The map is off, so sideways is not rewritten.
+strategy_publisher:
+  holdings_account:
+  regime_map_enabled: false
+  regime_map:
+    sideways: range_bound
 auth:
   session_hours: 12
   secure_cookie: false
