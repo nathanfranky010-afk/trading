@@ -193,6 +193,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     if coingecko:
         raw["coingecko_api_key"] = coingecko
     _apply_collection_env(raw, env)
+    _apply_research_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -219,6 +220,35 @@ def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
     if not isinstance(raw["collection"], dict):
         raise ConfigError("collection must be a mapping")
     raw["collection"].update(chosen)
+
+
+def _apply_research_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Non-secret research defaults. Unset variables leave config/base.yaml in place."""
+    mapping = {
+        "BTIS_RESEARCH_SHORTLIST_CAP": ("shortlist_cap", int),
+        "BTIS_RESEARCH_MIN_RESERVE_TAO": ("min_reserve_tao", str),
+        "BTIS_RESEARCH_MIN_AGE_BLOCKS": ("min_age_blocks", int),
+        "BTIS_RESEARCH_MAX_ROUND_TRIP_IMPACT": ("max_round_trip_impact", str),
+        "BTIS_RESEARCH_REFERENCE_SIZE_TAO": ("reference_size_tao", str),
+        "BTIS_RESEARCH_FILL_DELAY_BLOCKS": ("fill_delay_blocks", int),
+        "BTIS_RESEARCH_MAX_POOL_SHARE": ("max_pool_share", str),
+        "BTIS_RESEARCH_MAX_ADVERSE_MOVE": ("max_adverse_move", str),
+    }
+    chosen = {}
+    for name, (key, cast) in mapping.items():
+        text = env.get(name, "").strip()
+        if not text:
+            continue
+        try:
+            chosen[key] = cast(text)
+        except ValueError as exc:
+            raise ConfigError(f"{name} must be a number") from exc
+    if not chosen:
+        return
+    raw.setdefault("research", {})
+    if not isinstance(raw["research"], dict):
+        raise ConfigError("research must be a mapping")
+    raw["research"].update(chosen)
 
 
 def _database_url(value: str, name: str) -> str:

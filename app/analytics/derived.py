@@ -27,6 +27,7 @@ from app.analytics.correlation import (
     store_correlation,
     store_regime,
 )
+from app.analytics.publication_store import seal_stored_block
 from app.analytics.scoring import RANKED_FACTORS, SCORE_VERSION, assign_ranks, percentiles, regime_factor, score_rows, store_scores
 from app.config.settings import BUCKET_SECONDS, DURATION_SECONDS, CorrelationSettings, RegimeSettings, ScoringSettings
 from app.database.models import Block, MarketCandle, MarketRegime, SubnetLifecycle
@@ -274,6 +275,7 @@ def scores(session: Session, settings: ScoringSettings, weights: dict[str, int],
         for row, components in built:
             store_scores(session, row, components)
             rows += 1
+        seal_stored_block(session, point.block, SCORE_VERSION)
         session.flush()
     return PassResult(rows, evaluated)
 

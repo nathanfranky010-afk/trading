@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.application.screening import Gate, WorkerFact
@@ -38,6 +39,47 @@ class SqlScreeningReader:
             .limit(limit)
         ).all()
         return tuple(_dump(row) for row in rows)
+
+    def pinned(self, lifecycle_id: int, block: int, score_version: str, revision: int) -> dict | None:
+        """One score from the publication at this block and revision. Later revisions are ignored."""
+        self._prepare()
+        if not _publications_ready(self.session):
+            return None
+        payload = self.session.execute(
+            text(
+                "SELECT payload FROM btis.score_publications "
+                "WHERE block_number = :block AND score_version = :score_version AND revision = :revision "
+                "ORDER BY network, block_hash LIMIT 1"
+            ),
+            {"block": block, "score_version": score_version, "revision": revision},
+        ).scalar()
+        if payload is None:
+            return None
+        body = json.loads(payload) if isinstance(payload, str) else payload
+        for row in body.get("rows", []):
+            if int(row["lifecycle_id"]) == lifecycle_id and int(row["as_of_block"]) == block:
+                return row
+        return None
+
+    def ranked_at(self, block: int, score_version: str, revision: int, limit: int) -> tuple[dict, ...]:
+        """Ranked rows at one publication. This does not read the newest block in the table."""
+        self._prepare()
+        if not _publications_ready(self.session):
+            return ()
+        payload = self.session.execute(
+            text(
+                "SELECT payload FROM btis.score_publications "
+                "WHERE block_number = :block AND score_version = :score_version AND revision = :revision "
+                "ORDER BY network, block_hash LIMIT 1"
+            ),
+            {"block": block, "score_version": score_version, "revision": revision},
+        ).scalar()
+        if payload is None:
+            return ()
+        body = json.loads(payload) if isinstance(payload, str) else payload
+        scored = [row for row in body.get("rows", []) if row.get("score") is not None and int(row["as_of_block"]) == block]
+        scored.sort(key=lambda row: (row.get("rank") is None, row.get("rank") or 0, int(row["lifecycle_id"])))
+        return tuple(scored[:limit])
 
     def latest(self, lifecycle_id: int) -> dict | None:
         self._prepare()
@@ -78,6 +120,11 @@ class SqlScreeningReader:
         if not self.session.in_transaction():
             self.session.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
         self._prepared = True
+
+
+def _publications_ready(session: Session) -> bool:
+    found = session.execute(text("SELECT to_regclass('btis.score_publications')")).scalar()
+    return found is not None
 
 
 def _dump(row: object) -> dict:
