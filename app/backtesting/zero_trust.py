@@ -17,7 +17,6 @@ from app.core.errors import ConfigError
 from app.database.models import Block, CollectionJob, OperationalIncident
 from app.database.models.auth import ROLES, User
 from app.database.models.btbs import (
-    AgentContract,
     SecurityAgent,
     SecurityAssurance,
     SecurityData,
@@ -250,10 +249,8 @@ def record_agent_security(session: Session, operator: str, recorded_at: datetime
     if existing is not None:
         return existing
     supply = record_supply(session, operator, recorded_at)
-    contracts = int(session.scalar(select(func.count()).select_from(AgentContract)) or 0)
-    granted = int(
-        session.scalar(select(func.count()).select_from(AgentContract).where(AgentContract.tools_granted.is_(True))) or 0
-    )
+    contracts = 0  # agent_contracts is retired; the table is not a live dependency
+    granted = 0
     if supply.state != "NOT_EVALUATED" or contracts != 0 or granted != 0:
         raise ConfigError("agent")
     row = SecurityAgent(

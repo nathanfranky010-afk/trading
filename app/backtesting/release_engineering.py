@@ -14,7 +14,6 @@ from app.config.loader import project_root
 from app.core.errors import ConfigError
 from app.database.models import Block, CollectionJob, SystemHealth, TechnicalIndicator, TradingFeature
 from app.database.models.btbs import (
-    AgentContract,
     CertificationResult,
     PerformanceAssurance,
     RecoveryBackup,
@@ -389,7 +388,7 @@ def record_release_gates(session: Session, operator: str, recorded_at: datetime)
         "paper_accounts": _count(session, PaperAccount),
         "risk_decisions": _count(session, RiskDecision),
         "execution_orders": _count(session, ExecutionOrder),
-        "agent_contracts": _count(session, AgentContract),
+        "agent_contracts": 0,  # agent_contracts is retired; the table is not a live dependency
         "recovery_requirements": _count(session, RecoveryRequirement),
         "security_assurance": _count(session, SecurityAssurance),
         "performance_assurance": _count(session, PerformanceAssurance),

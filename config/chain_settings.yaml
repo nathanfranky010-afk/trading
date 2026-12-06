@@ -1,0 +1,53 @@
+# Point-in-time chain settings for a research snapshot.
+# Unknown values stay null. Conflicts are recorded and not resolved.
+# Nothing here is a chain storage read. Do not treat a null as zero.
+version: chain-settings-v1
+entries:
+  - key: subnet_limit
+    value: null
+    effective_from_block: null
+    source: >-
+      Public documents disagree (128 and 160). app/collectors/subnets/discover.py
+      reads NetworksAdded and stores no hard cap. No subnet-limit storage item
+      is read here.
+  - key: immunity_period
+    value: null
+    unit: null
+    effective_from_block: null
+    source: >-
+      Public documents disagree (4 months, and 60 days for newly registered
+      subnets). No immunity storage item is read here.
+  - key: minimum_registration
+    value: null
+    effective_from_block: null
+    source: Not read from chain storage.
+  - key: lock_rules
+    value: null
+    effective_from_block: null
+    source: Not read from chain storage.
+  - key: swap_fee_rate
+    value: null
+    denominator: 65535
+    code_default_not_a_chain_read: 33
+    effective_from_block: null
+    source: >-
+      app/blockchain/parse.py fee_matches defaults to 33/65535. That code
+      default is not a chain read, so this record stays null. A replay uses
+      the fee inside the stored runtime quote.
+  - key: emission_rule
+    value: null
+    effective_from_block: null
+    source: >-
+      Public emission documents disagree on dates. No emission-rule storage
+      item is read here.
+versions:
+  - version: chain-settings-v1
+    effective_from_block: 0
+    entries_version: chain-settings-v1
+    note: Initial recorded unknowns.
+  - version: chain-settings-v2
+    effective_from_block: 8500
+    entries_version: chain-settings-v1
+    note: >-
+      A second version boundary so a window that crosses block 8500 is flagged.
+      The values stay null. No chain value was invented for the boundary.

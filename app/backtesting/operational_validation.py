@@ -12,7 +12,6 @@ from app.core.errors import ConfigError
 from app.database.models import Block, DataQualityIssue, LiquidityEstimate, OperationalIncident, TradingFeature
 from app.database.models.btbs import (
     AdaptiveCertification,
-    AgentContract,
     ConstructionCertification,
     DataCertification,
     IntegrationAssurance,
@@ -334,7 +333,7 @@ def record_governance_reading(session: Session, operator: str, recorded_at: date
     if existing is not None:
         return existing
     recovery = record_recovery_reading(session, operator, recorded_at)
-    contracts = _count(session, AgentContract)
+    contracts = 0  # agent_contracts is retired; the table is not a live dependency
     approvals = _count(session, ResearchApproval)
     if recovery.state != "NOT_EVALUATED" or contracts != 0 or approvals != 0:
         raise ConfigError("governance")

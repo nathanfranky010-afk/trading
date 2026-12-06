@@ -1,3 +1,5 @@
+Superseded on 2026-12-06 (America/New_York). Missions 21, 24, and 25 are replaced by docs/research-agent/SPEC_V2.md. This file is historical and is not deleted.
+
 # Mission 24 acceptance
 
 Mission 24 is complete. `execution_enabled` stays false. Live execution is not authorized.

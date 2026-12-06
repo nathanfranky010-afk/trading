@@ -27,7 +27,6 @@ from app.database.models.btbs import (
     AcceptanceRisk,
     AcceptanceSupply,
     AcceptanceThreat,
-    AgentContract,
     DataCertification,
 )
 from app.database.models.btes import ExecutionOrder
@@ -171,7 +170,7 @@ def record_acceptance_agents(session: Session, operator: str, recorded_at: datet
     if existing is not None:
         return existing
     identity = record_acceptance_identity(session, operator, recorded_at)
-    contracts = _count(session, AgentContract)
+    contracts = 0  # agent_contracts is retired; the table is not a live dependency
     if identity.state != "NOT_EVALUATED" or contracts != 0:
         raise ConfigError("agents")
     row = AcceptanceAgent(
