@@ -70,6 +70,18 @@ from app.api.btss_read import (
 )
 from app.api import layout
 from app.api.auth_web import _form, _same_origin, install_auth
+from app.api.desk_contract import (
+    CandlePage,
+    CoveragePage,
+    DeskNames,
+    MarketPin,
+    MarketScreenPage,
+    RankingDetail,
+    SignalFactorPage,
+    SignalPage,
+    TaoUsdQuote,
+    pin_document,
+)
 from app.api.tao_usd import quote_document
 from app.auth.service import CURRENT, Authenticator
 from app.config.loader import environment_name, load_config
@@ -390,7 +402,7 @@ def create_app(
             return refused
         return JSONResponse({"rows": list(result.rows), "next_cursor": None, "coverage": result.coverage})
 
-    @app.get("/v1/market/screen")
+    @app.get("/v1/market/screen", response_model=MarketScreenPage)
     def market_screen_route(
         block: int = Query(..., ge=0),
         version: str = Query(...),
@@ -420,7 +432,7 @@ def create_app(
             }
         )
 
-    @app.get("/v1/rankings/opportunities/{lifecycle_id}")
+    @app.get("/v1/rankings/opportunities/{lifecycle_id}", response_model=RankingDetail)
     def ranking_detail(
         lifecycle_id: int,
         consistent: bool = True,
@@ -483,7 +495,7 @@ def create_app(
             return error(503, "not_ready", "No strategy checkpoint")
         return JSONResponse({"rows": [dump_row(row) for row in strategy_runs(session)], "next_cursor": None})
 
-    @app.get("/v1/signals")
+    @app.get("/v1/signals", response_model=SignalPage)
     def signal_rows(
         lifecycle_id: int | None = None,
         action: str | None = None,
@@ -530,7 +542,7 @@ def create_app(
         )
         return JSONResponse({"rows": [dump_row(row) for row in rows], "next_cursor": nxt})
 
-    @app.get("/v1/signals/{signal_id}/factors")
+    @app.get("/v1/signals/{signal_id}/factors", response_model=SignalFactorPage)
     def factor_rows(signal_id: str, session: Session = Depends(sessions)) -> JSONResponse:
         return _signal_children(session, signal_id, signal_factors)
 
@@ -1100,7 +1112,7 @@ def create_app(
         except ConfigError as exc:
             return error(404, "not_found", str(exc))
 
-    @app.get("/v1/coverage")
+    @app.get("/v1/coverage", response_model=CoveragePage)
     def coverage(consistent: bool = True, session: Session = Depends(sessions)) -> JSONResponse:
         if consistent and session.scalars(
             select(CollectionCheckpoint.stream).where(CollectionCheckpoint.stream.like("analytics_%"))
@@ -1111,25 +1123,19 @@ def create_app(
         ).all()
         return JSONResponse({"rows": [_dump(row) for row in rows], "next_cursor": None})
 
-    @app.get("/v1/market/pin")
+    @app.get("/v1/market/pin", response_model=MarketPin)
     def market_pin(session: Session = Depends(sessions)) -> JSONResponse:
         _readonly(session)
         row = session.scalars(select(Block).order_by(Block.block_number.desc()).limit(1)).first()
         if row is None:
             return error(404, "block_not_stored", "No stored block")
-        return JSONResponse(
-            {
-                "block_number": row.block_number,
-                "block_hash": row.block_hash,
-                "block_time": row.block_time.isoformat(),
-            }
-        )
+        return JSONResponse(pin_document(row.block_number, row.block_hash, row.block_time.isoformat()))
 
-    @app.get("/v1/desk/tao-usd")
+    @app.get("/v1/desk/tao-usd", response_model=TaoUsdQuote)
     def desk_tao_usd(session: Session = Depends(sessions)) -> JSONResponse:
         return JSONResponse(quote_document(session))
 
-    @app.get("/v1/desk/names")
+    @app.get("/v1/desk/names", response_model=DeskNames)
     def desk_names(session: Session = Depends(sessions)) -> JSONResponse:
         _readonly(session)
         rows = session.scalars(select(Subnet).order_by(Subnet.netuid)).all()
@@ -1142,16 +1148,23 @@ def create_app(
             }
         )
 
-    @app.get("/v1/candles")
+    @app.get("/v1/candles", response_model=CandlePage)
     def desk_candles(
         basis: str,
         interval: str,
         lifecycle_id: int = Query(..., ge=1),
         limit: int = Query(300, ge=1, le=1000),
+        start: str | None = None,
+        end: str | None = None,
+        order: str = "desc",
         session: Session = Depends(sessions),
     ) -> JSONResponse:
+        start = start or None
+        end = end or None
         if interval not in WINDOWS:
             return error(400, "invalid_argument", "Unknown interval", {"interval": interval})
+        if order not in {"asc", "desc"}:
+            return error(400, "invalid_argument", "Unknown order", {"order": order})
         if basis == "quote":
             return JSONResponse(
                 {
@@ -1163,17 +1176,26 @@ def create_app(
             )
         if basis not in {"spot_state", "executed_trade"}:
             return error(400, "invalid_argument", "Unknown candle basis", {"basis": basis})
+        opened = _time(start, "start")
+        if isinstance(opened, JSONResponse):
+            return opened
+        closed = _time(end, "end")
+        if isinstance(closed, JSONResponse):
+            return closed
+        if opened is not None and closed is not None and opened > closed:
+            return error(400, "invalid_argument", "The time range is reversed")
         _readonly(session)
-        rows = session.scalars(
-            select(MarketCandle)
-            .where(
-                MarketCandle.lifecycle_id == lifecycle_id,
-                MarketCandle.interval == interval,
-                MarketCandle.candle_basis == basis,
-            )
-            .order_by(MarketCandle.bucket_start.desc())
-            .limit(limit)
-        ).all()
+        statement = select(MarketCandle).where(
+            MarketCandle.lifecycle_id == lifecycle_id,
+            MarketCandle.interval == interval,
+            MarketCandle.candle_basis == basis,
+        )
+        if opened is not None:
+            statement = statement.where(MarketCandle.bucket_start >= opened)
+        if closed is not None:
+            statement = statement.where(MarketCandle.bucket_start <= closed)
+        column = MarketCandle.bucket_start.asc() if order == "asc" else MarketCandle.bucket_start.desc()
+        rows = session.scalars(statement.order_by(column).limit(limit)).all()
         return JSONResponse(
             {
                 "basis": basis,

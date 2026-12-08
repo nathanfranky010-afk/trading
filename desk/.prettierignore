@@ -5,6 +5,9 @@ playwright-report
 test-results
 blob-report
 
+# Written by `python -m app.api.dump_openapi`. Prettier must not reflow it.
+src/api/openapi.json
+
 # Left as written. Prettier rewrites template text, reflows desk.css, or rewraps the two scripts.
 src/App.svelte
 src/chart.ts

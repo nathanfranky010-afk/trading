@@ -1,5 +1,11 @@
 # Progress
 
+## Desk routes keep their JSON and publish an OpenAPI snapshot — 2026-12-08
+
+Status: the nine desk reads have Pydantic response models. The JSON keeps the same fields, types, nulls, and key order. `/v1/market/pin` adds `score_version` (`btas-score-pctrank-v1`) after the existing pin fields. Signals and factors are typed objects. `python -m app.api.dump_openapi` writes `desk/src/api/openapi.json`, and CI fails when that file is stale. `/v1/candles` still returns newest first with a limit of 300. `start`, `end`, and `order=asc` are optional. No migration. No config change. `execution_enabled` stays false.
+
+- Reload the research app so the models and the pin field are served. Collectors, analytics, strategies, and paper do not load these routes.
+
 ## Pool backfill fills netuids 129–135 — 2026-12-08
 
 Status: `backfill range --pools-only` writes missing pool rows for blocks that are already stored. It reads dynamic info, alpha prices, and the fee map, keeps the fee map per spec version, and commits about every 100 heights on a `pools` job. A rate limit halves concurrency, which caps at 32. The default is 16. No migration. No config change. `execution_enabled` stays false.
