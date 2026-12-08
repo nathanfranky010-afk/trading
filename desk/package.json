@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "api:types": "openapi-typescript src/api/openapi.json --alphabetize -o src/api/generated/schema.d.ts && prettier --write src/api/generated/schema.d.ts",
-    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts src/chart.test.ts src/api/query.test.ts src/api/client.test.ts src/state/lifecycle.test.ts src/state/refresh-loop.test.ts src/state/score.test.ts src/state/snapshot.test.ts src/ui/format.test.ts src/ui/sort.test.ts src/ui/contrast.test.ts tests/unit/route.test.ts tests/unit/bundle-manifest.test.ts",
+    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts src/chart.test.ts src/api/query.test.ts src/api/client.test.ts src/state/lifecycle.test.ts src/state/refresh-loop.test.ts src/state/score.test.ts src/state/snapshot.test.ts src/ui/format.test.ts src/ui/sort.test.ts src/ui/contrast.test.ts tests/unit/route.test.ts tests/unit/bundle-manifest.test.ts tests/unit/mixed-import-build.test.ts",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.playwright.json",
     "svelte-check": "svelte-check --tsconfig ./tsconfig.json",
