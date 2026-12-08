@@ -18,7 +18,15 @@ from app.database.models.btss import StrategyCheckpoint, StrategySignal
 from app.config.loader import load_config
 from app.paper.features import spot_returns
 from app.paper.policy import PaperRiskLimits, stored_policy
-from app.paper.quotes import buy_needs_quote, stored_quote_keys
+from app.paper.quotes import (
+    buy_needs_quote,
+    clear_quote_hold,
+    note_quote_hold,
+    quote_hold_decision,
+    quote_hold_progress,
+    signal_would_be_quoted,
+    stored_quote_keys,
+)
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
 
@@ -121,7 +129,8 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
     if checkpoint is None or checkpoint.watermark_block is None:
         return _pause(session, row, "no_strategy_checkpoint")
-    risk = load_config(require_database=False).paper.risk
+    settings = load_config(require_database=False)
+    risk = settings.paper.risk
     policy = stored_policy(
         row,
         PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version),
@@ -146,12 +155,31 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
             int(row.requested_rao),
             stored_quotes,
         ):
-            logging.getLogger("btis.workers").info(
-                "paper quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
-                signal.as_of_block,
-                signal.lifecycle_id,
+            passes, blocks = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
+            decision = quote_hold_decision(
+                quotable=signal_would_be_quoted(session, signal),
+                passes_waited=passes,
+                blocks_waited=blocks,
             )
-            break
+            if decision == "wait":
+                note_quote_hold(account_id, signal.signal_id, int(checkpoint.watermark_block))
+                logging.getLogger("btis.workers").info(
+                    "paper quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
+                    signal.as_of_block,
+                    signal.lifecycle_id,
+                )
+                break
+            clear_quote_hold(account_id, signal.signal_id)
+            if decision == "release":
+                logging.getLogger("btis.workers").info(
+                    "paper quote hold released block=%s lifecycle=%s passes=%s blocks=%s execution_enabled=false",
+                    signal.as_of_block,
+                    signal.lifecycle_id,
+                    passes,
+                    blocks,
+                )
+        else:
+            clear_quote_hold(account_id, signal.signal_id)
         if attempt is None:
             try:
                 proposal = propose(
@@ -183,6 +211,19 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         row.last_signal_id = signal.signal_id
         row.updated_at = datetime.now(timezone.utc)
         session.flush()
+    if realtime:
+        from app.paper.recheck import RECHECK_LIMIT, recheck_unvalidated
+
+        recheck_unvalidated(
+            session,
+            account_id,
+            policy,
+            int(row.requested_rao),
+            watermark=int(checkpoint.watermark_block),
+            max_lag_blocks=settings.paper.follow.max_lag_blocks,
+            limit=RECHECK_LIMIT,
+            returns_for=returns_provider,
+        )
     return WorkerPass("running", processed, None, row.last_block, row.last_signal_id, False)
 
 

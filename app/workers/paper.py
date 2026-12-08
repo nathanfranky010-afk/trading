@@ -191,6 +191,7 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
         return []
     from app.database.models.btss import StrategyCheckpoint
     from app.paper.quotes import needed_buy_quotes, signals_needing_quotes, stored_quote_keys
+    from app.paper.recheck import RECHECK_LIMIT, unvalidated_retries
     from app.paper.universe import signal_outside_universe
     from app.strategy.registry import CONSUMER
 
@@ -199,15 +200,24 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     cursor = None if worker is None or worker.last_block is None else int(worker.last_block)
     watermark = None if checkpoint is None else checkpoint.watermark_block
     size = 0 if worker is None else int(worker.requested_rao)
+    lag = settings.paper.follow.max_lag_blocks
     signals = signals_needing_quotes(
         session,
         cursor_block=cursor,
         watermark=None if watermark is None else int(watermark),
-        max_blocks=settings.paper.follow.max_lag_blocks,
+        max_blocks=lag,
         in_universe=lambda lifecycle_id, block: not signal_outside_universe(session, lifecycle_id, block),
         actions=("BUY",),
     )
-    return needed_buy_quotes(signals, size, stored_quote_keys(session, signals))
+    retries = unvalidated_retries(
+        session,
+        account.id,
+        None if watermark is None else int(watermark),
+        lag,
+        RECHECK_LIMIT,
+    )
+    planned = [*signals, *retries]
+    return needed_buy_quotes(planned, size, stored_quote_keys(session, planned))
 
 
 def _running_pass(engine, account_id: int, settings, limit: int) -> None:

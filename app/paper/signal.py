@@ -44,6 +44,7 @@ def propose(
     *,
     authorization: PaperAuthorization | None = None,
     returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None,
+    ignore_cursor_stale: bool = False,
 ) -> Proposal:
     """Record a risk decision. An approval fills from the stored quote and posts no second leg."""
     if authorization is not None and authorization.account_id != account_id:
@@ -53,7 +54,7 @@ def propose(
         if account is None or account.mode != authorization.mode or account.run_id != authorization.run_id:
             return Proposal("run_mismatch", None, 0, None, False)
     signal = session.get(StrategySignal, signal_id) if signal_id else None
-    if signal is not None and realtime_signal_is_stale(session, account_id, signal):
+    if signal is not None and not ignore_cursor_stale and realtime_signal_is_stale(session, account_id, signal):
         return Proposal("stale_signal", None, 0, None, False)
     current = snapshot(session, account_id)
     blocked = _blocked(session, signal)
