@@ -36,6 +36,20 @@ export function unexpectedSameOrigin(method: string, url: URL): string | null {
 export interface ApiTraffic {
   screen: string[];
   candles: string[];
+  /** Warehouse paths, in order, including reads that return 401. */
+  requests: string[];
+  /** `location.search` of each GET /login, including the leading `?`. */
+  logins: string[];
+  /** Later warehouse reads return 401. Reads already in flight keep the status they started with. */
+  failUnauthorized(): void;
+  /** The next GET /v1/market/pin waits until `releasePin`. Status defaults to 401. */
+  holdNextPin(status?: number): void;
+  releasePin(): void;
+}
+
+interface PinHold {
+  status: number;
+  promise: Promise<void>;
 }
 
 interface CandleBody {
@@ -109,11 +123,55 @@ function unexpectedRequest(method: string, url: string): Error {
   return new Error(`Unexpected same-origin request ${method} ${url}`);
 }
 
-export async function installApi(page: Page): Promise<ApiTraffic> {
-  const traffic: ApiTraffic = { screen: [], candles: [] };
+function deliveredPin(omitScoreVersion: boolean): unknown {
+  if (!omitScoreVersion || typeof pin !== "object" || pin === null) return pin;
+  const body = { ...(pin as Record<string, unknown>) };
+  delete body.score_version;
+  return body;
+}
+
+export async function installApi(
+  page: Page,
+  options?: { unauthorized?: boolean; omitScoreVersion?: boolean },
+): Promise<ApiTraffic> {
+  let unauthorized = options?.unauthorized === true;
+  const omitScoreVersion = options?.omitScoreVersion === true;
+  const pinBody = deliveredPin(omitScoreVersion);
+  let pinHold: PinHold | null = null;
+  let releasePinHold: (() => void) | null = null;
+  const traffic: ApiTraffic = {
+    screen: [],
+    candles: [],
+    requests: [],
+    logins: [],
+    failUnauthorized() {
+      unauthorized = true;
+    },
+    holdNextPin(status = 401) {
+      let release = () => {};
+      const promise = new Promise<void>((resolve) => {
+        release = () => resolve();
+      });
+      pinHold = { status, promise };
+      releasePinHold = release;
+    },
+    releasePin() {
+      releasePinHold?.();
+      releasePinHold = null;
+    },
+  };
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.origin === PREVIEW_ORIGIN && url.pathname === "/login") {
+      traffic.logins.push(url.search);
+      await route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><title>Sign in</title><p>Sign in</p>",
+      });
+      return;
+    }
     const blocked = unexpectedSameOrigin(request.method(), url);
     if (blocked) throw new Error(blocked);
     if (url.origin !== PREVIEW_ORIGIN || !url.pathname.startsWith("/v1/")) {
@@ -122,7 +180,21 @@ export async function installApi(page: Page): Promise<ApiTraffic> {
     }
     if (request.method() !== "GET") throw unexpectedRequest(request.method(), request.url());
     const path = url.pathname;
-    if (path === "/v1/market/pin") return fulfill(route, pin);
+    traffic.requests.push(path);
+    if (path === "/v1/market/pin" && pinHold) {
+      const held = pinHold;
+      pinHold = null;
+      await held.promise;
+      try {
+        if (held.status === 200) await fulfill(route, pinBody);
+        else await fulfill(route, { error: { message: "nope" } }, held.status);
+      } catch {
+        // The desk aborted the read when the screen unmounted.
+      }
+      return;
+    }
+    if (unauthorized) return fulfill(route, { error: { message: "nope" } }, 401);
+    if (path === "/v1/market/pin") return fulfill(route, pinBody);
     if (path === "/v1/market/screen") {
       traffic.screen.push(url.search);
       return fulfill(route, screen);

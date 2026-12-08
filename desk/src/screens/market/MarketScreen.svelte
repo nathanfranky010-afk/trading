@@ -11,7 +11,9 @@
     screen as loadScreen,
     signalFactors as loadSignalFactors,
     signals as loadSignals,
+    signInHref,
     taoUsd as loadTaoUsd,
+    type ReadInit,
   } from "../../api/client.ts";
   import type { ScoreComponentRow, ScreenCounts, SignalFactorRow, SignalRow } from "../../api/types.ts";
   import { intervalForRange, intervalMs, latestIndex, withinRange, type Candle } from "../../chart.ts";
@@ -35,6 +37,8 @@
   import { screenScoreVersion, shownScoreVersion } from "../../state/score.ts";
   import { selectFromSearch, selection } from "../../state/selection.svelte.ts";
   import { QUOTE_UNAVAILABLE, coverageLine, quoteFromBody, stepCursor, tallyCounts } from "../../state/snapshot.ts";
+  import Button from "../../ui/Button.svelte";
+  import Freshness from "../../ui/Freshness.svelte";
   import DeskFilters from "./DeskFilters.svelte";
   import DeskNav from "./DeskNav.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
@@ -83,6 +87,8 @@
   let unit = $state<PriceUnit>("tao");
   let taoUsd = $state<string | null>(null);
   let taoUsdNote = $state("TAO/USD has not been read.");
+  let sessionExpired = $state(false);
+  let hasSnapshot = false;
 
   const filtered = $derived(
     rows
@@ -131,14 +137,41 @@
   }
 
   onMount(() => {
-    void refresh();
-    return mountRefresh(() => {
-      void refresh();
+    void refresh("mount");
+    const stop = mountRefresh(() => {
+      void refresh("interval");
     });
+    return () => {
+      stop();
+      refreshLoop.abort();
+    };
   });
 
-  async function refresh() {
+  function isAbort(error: unknown): boolean {
+    return error instanceof Error && error.name === "AbortError";
+  }
+
+  function markSessionExpired() {
+    sessionExpired = true;
+    refreshControl.auto = false;
+    problem = "";
+  }
+
+  function signInAgain() {
+    const page = globalThis.location;
+    page.assign(signInHref(page));
+  }
+
+  function quietUnauthorized(error: unknown, init: ReadInit | undefined): boolean {
+    if (!(error instanceof ApiError) || error.status !== 401) return false;
+    if (init?.redirectOnUnauthorized === false) markSessionExpired();
+    return true;
+  }
+
+  async function refresh(trigger: "mount" | "interval" | "user" = "user") {
     const { mine, signal } = refreshLoop.begin();
+    const background = trigger === "interval" && hasSnapshot;
+    const init: ReadInit = { redirectOnUnauthorized: !background };
     loading = true;
     if (demo) {
       rows = demoRows();
@@ -160,112 +193,125 @@
       taoUsd = DEMO_TAO_USD;
       taoUsdNote = "Synthetic. Not a market print.";
       problem = "";
+      sessionExpired = false;
       loading = false;
       return;
     }
     try {
-      const pinned = await loadPin(signal);
+      const pinned = await loadPin(signal, init);
       if (!refreshLoop.isCurrent(mine)) return;
       const version = screenScoreVersion(pinned);
       const loaded: Row[] = [];
       let next: string | null = null;
       let screenCounts = counts;
       do {
-        const screenPage = await loadScreen(signal, {
-          block: pinned.block_number,
-          version,
-          limit: 1000,
-          cursor: next,
-        });
+        const screenPage = await loadScreen(
+          signal,
+          {
+            block: pinned.block_number,
+            version,
+            limit: 1000,
+            cursor: next,
+          },
+          init,
+        );
         if (!refreshLoop.isCurrent(mine)) return;
         screenCounts = screenPage.counts;
         loaded.push(...screenPage.rows.map((row) => ({ ...row, name: null, missing: row.missing ?? [] })));
         next = screenPage.next_cursor;
       } while (next);
-      const namePage = await loadNames(signal);
+      const namePage = await loadNames(signal, init);
       if (!refreshLoop.isCurrent(mine)) return;
       const byId = new Map(namePage.rows.map((row) => [row.lifecycle_id, row.name]));
       rows = loaded.map((row) => ({ ...row, name: byId.get(row.lifecycle_id) ?? null }));
       applyPin(pinned);
+      hasSnapshot = true;
       counts = screenCounts;
-      coverage = await readCoverage(signal);
-      await readQuote(signal, mine);
+      coverage = await readCoverage(signal, init);
+      await readQuote(signal, mine, init);
       problem = "";
-      if (selection.lifecycleId !== null) await readLifecycle(selection.lifecycleId, signal, mine);
+      sessionExpired = false;
+      if (selection.lifecycleId !== null) await readLifecycle(selection.lifecycleId, signal, mine, init);
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (isAbort(error)) return;
       if (!refreshLoop.isCurrent(mine)) return;
-      if (error instanceof ApiError && error.status === 401) return;
+      if (error instanceof ApiError && error.status === 401) {
+        if (background) markSessionExpired();
+        return;
+      }
       problem = error instanceof Error ? error.message : "The warehouse request failed.";
     } finally {
       if (refreshLoop.isCurrent(mine)) loading = false;
     }
   }
 
-  async function readQuote(signal: AbortSignal, mine: number) {
+  async function readQuote(signal: AbortSignal, mine: number, init: ReadInit) {
     try {
-      const quote = quoteFromBody(await loadTaoUsd(signal));
+      const quote = quoteFromBody(await loadTaoUsd(signal, init));
       if (!refreshLoop.isCurrent(mine)) return;
       taoUsd = quote.priceUsd;
       taoUsdNote = quote.note;
       if (quote.resetUnit) unit = "tao";
-    } catch {
-      if (!refreshLoop.isCurrent(mine)) return;
+    } catch (error) {
+      if (isAbort(error) || !refreshLoop.isCurrent(mine)) return;
+      if (error instanceof ApiError && error.status === 401) throw error;
       taoUsd = QUOTE_UNAVAILABLE.priceUsd;
       taoUsdNote = QUOTE_UNAVAILABLE.note;
       unit = "tao";
     }
   }
 
-  async function readCoverage(signal: AbortSignal): Promise<string> {
+  async function readCoverage(signal: AbortSignal, init: ReadInit): Promise<string> {
     try {
-      return coverageLine(await loadCoverage(signal));
+      return coverageLine(await loadCoverage(signal, init));
     } catch (error) {
+      if (isAbort(error) || (error instanceof ApiError && error.status === 401)) throw error;
       if (error instanceof ApiError) return error.message;
       return "Coverage could not be read.";
     }
   }
 
-  async function readLifecycle(lifecycleId: number, signal: AbortSignal, mine: number) {
+  async function readLifecycle(lifecycleId: number, signal: AbortSignal, mine: number, init?: ReadInit) {
     chartNote = "";
     detailNote = "";
     try {
       const interval = candleIntervalFor(chartRange.value);
-      const series = await loadCandles(signal, { lifecycle_id: lifecycleId, interval, basis });
+      const series = await loadCandles(signal, { lifecycle_id: lifecycleId, interval, basis }, init);
       if (!refreshLoop.isCurrent(mine)) return;
       candles = series.items;
       candleInterval = interval;
       chartNote = series.note ?? (series.items.length === 0 ? `No closed ${interval} ${basis} candles.` : "");
       focusLatest(series.items);
     } catch (error) {
-      if (!refreshLoop.isCurrent(mine)) return;
+      if (isAbort(error) || !refreshLoop.isCurrent(mine) || quietUnauthorized(error, init)) return;
       candles = [];
       chartNote = error instanceof Error ? error.message : "Candles could not be read.";
     }
     try {
-      const storedSignals = await loadSignals(signal, { lifecycle_id: lifecycleId, limit: 1 });
+      const storedSignals = await loadSignals(signal, { lifecycle_id: lifecycleId, limit: 1 }, init);
       if (!refreshLoop.isCurrent(mine)) return;
       signalRow = storedSignals.rows[0] ?? null;
       const signalId = signalRow?.signal_id;
       if (typeof signalId === "string") {
-        const stored = await loadSignalFactors(signal, signalId);
+        const stored = await loadSignalFactors(signal, signalId, init);
         if (!refreshLoop.isCurrent(mine)) return;
         factors = stored.rows;
       } else {
         factors = [];
       }
     } catch (error) {
-      if (!refreshLoop.isCurrent(mine)) return;
+      if (isAbort(error) || !refreshLoop.isCurrent(mine) || quietUnauthorized(error, init)) return;
       signalRow = null;
       factors = [];
       detailNote = error instanceof ApiError ? error.message : "Signals could not be read.";
     }
     try {
-      const score = await opportunityRanking(signal, lifecycleId);
+      const score = await opportunityRanking(signal, lifecycleId, init);
       if (!refreshLoop.isCurrent(mine)) return;
       components = score.components;
-    } catch {
-      if (refreshLoop.isCurrent(mine)) components = [];
+    } catch (error) {
+      if (isAbort(error) || !refreshLoop.isCurrent(mine) || quietUnauthorized(error, init)) return;
+      components = [];
     }
   }
 
@@ -287,7 +333,11 @@
       return;
     }
     const signal = refreshLoop.currentSignal();
-    if (signal) void readLifecycle(lifecycleId, signal, refreshLoop.currentTicket());
+    if (signal) {
+      void readLifecycle(lifecycleId, signal, refreshLoop.currentTicket(), {
+        redirectOnUnauthorized: !sessionExpired,
+      });
+    }
   }
 
   function applyReserve(value: string) {
@@ -377,6 +427,13 @@
 </script>
 
 <div class="desk" aria-busy={loading}>
+  {#if sessionExpired}
+    <div class="session">
+      <Freshness state="stale" asOf={pin.blockTime} />
+      <p role="alert">Session expired. Sign in to resume.</p>
+      <Button variant="primary" onclick={signInAgain}>Sign in</Button>
+    </div>
+  {/if}
   {#if demo}
     <p class="banner" role="status">{DEMO_LABEL}</p>
   {/if}

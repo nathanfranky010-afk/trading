@@ -19,6 +19,19 @@ test("a new pass aborts the previous signal and keeps its own ticket", () => {
   assert.equal(loop.currentSignal(), second.signal);
 });
 
+test("abort cancels the in-flight pass", () => {
+  const loop = new RefreshLoop();
+  const pass = loop.begin();
+  loop.abort();
+  assert.equal(pass.signal.aborted, true);
+  assert.equal(loop.currentSignal(), null);
+  assert.equal(loop.isCurrent(pass.mine), false);
+  const next = loop.begin();
+  assert.equal(next.signal.aborted, false);
+  assert.equal(loop.isCurrent(next.mine), true);
+  assert.equal(loop.currentSignal(), next.signal);
+});
+
 test("the refresh loop waits 12 seconds and runs only while auto is on", () => {
   mock.timers.enable({ apis: ["setInterval"] });
   try {
