@@ -29,6 +29,6 @@ npm run build
 npm run bundle:check
 ```
 
-`npm test` runs `src/cohort.test.ts` and `src/money.test.ts`. `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.mjs`.
+`npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, and `src/chart.test.ts`. `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.mjs`.
 
 `src/api/`, `src/state/`, `src/ui/`, `src/screens/`, and `src/lib/` are reserved for later pull requests. Current modules stay put. `tests/unit/`, `tests/e2e/`, and `tests/fixtures/` are the planned test homes. See `CONTRIBUTING.md`.

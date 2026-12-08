@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
 
   import { ApiError, getJson } from "./api.ts";
-  import { withinRange, type Candle } from "./chart.ts";
+  import { intervalForRange, intervalMs, latestIndex, withinRange, type Candle } from "./chart.ts";
   import {
     compareRows,
     matchesQuery,
@@ -20,7 +20,7 @@
   import EvidencePanel from "./components/EvidencePanel.svelte";
   import SnapshotCards from "./components/SnapshotCards.svelte";
   import SubnetTable from "./components/SubnetTable.svelte";
-  import { DEMO_LABEL, DEMO_TAO_USD, demoCandles, demoInterval, demoRows } from "./demo.ts";
+  import { DEMO_LABEL, DEMO_TAO_USD, demoCandles, demoRows } from "./demo.ts";
   import type { PriceUnit } from "./money.ts";
 
   type ScreenCounts = { ranked: number; excluded: number; unscored: number; alpha: number };
@@ -80,12 +80,24 @@
   );
   const view = $derived(visiblePage(filtered, page));
   const chosen = $derived(rows.find((row) => row.lifecycle_id === selected) ?? null);
-  const shownCandles = $derived(withinRange(candles, range, demo ? "2026-11-27T15:00:00Z" : blockTime));
-  const stepMs = $derived(candleInterval === "24h" ? 86_400_000 : candleInterval === "4h" ? 14_400_000 : candleInterval === "1h" ? 3_600_000 : candleInterval === "15m" ? 900_000 : 300_000);
+  const shownCandles = $derived(withinRange(candles, range, decisionTime()));
+  const stepMs = $derived(intervalMs(candleInterval));
   const atDefaults = $derived(
     query === "" && status === "all" && reserveText === "" && appliedRao === null && sort === "rank" && page === 0 && range === "1h" && representation === "line" && basis === "spot_state",
   );
   const showing = $derived(filtered.length === 0 ? "0" : `${view.page * PAGE_SIZE + 1}–${view.page * PAGE_SIZE + view.slice.length}`);
+
+  function decisionTime(): string | null {
+    return demo ? "2026-11-27T15:00:00Z" : blockTime;
+  }
+
+  function candleIntervalFor(item: string): string {
+    return intervalForRange(item) ?? "5m";
+  }
+
+  function focusLatest(series: readonly Candle[]) {
+    cursor = latestIndex(withinRange(series, range, decisionTime()));
+  }
 
   function link(path: string): string {
     const params = new URLSearchParams();
@@ -116,9 +128,10 @@
       blockTime = "2026-11-27T15:00:00Z";
       counts = tally(rows);
       coverage = "Synthetic coverage. No warehouse age.";
-      candles = demoCandles(range);
-      candleInterval = demoInterval(range);
-      cursor = Math.max(candles.length - 1, 0);
+      const next = demoCandles(range);
+      candles = next;
+      candleInterval = candleIntervalFor(range);
+      focusLatest(next);
       chartNote = "Synthetic candles. One bucket is omitted so the line breaks.";
       signalRow = null;
       factors = [];
@@ -199,15 +212,16 @@
     chartNote = "";
     detailNote = "";
     try {
+      const interval = candleIntervalFor(range);
       const series = await getJson<{ items: Candle[]; note: string | null }>(
-        `/v1/candles?lifecycle_id=${lifecycleId}&interval=${range}&basis=${encodeURIComponent(basis)}`,
+        `/v1/candles?lifecycle_id=${lifecycleId}&interval=${encodeURIComponent(interval)}&basis=${encodeURIComponent(basis)}`,
         signal,
       );
       if (mine !== ticket) return;
       candles = series.items;
-      candleInterval = range;
-      chartNote = series.note ?? (series.items.length === 0 ? `No closed ${range} ${basis} candles.` : "");
-      cursor = Math.max(series.items.length - 1, 0);
+      candleInterval = interval;
+      chartNote = series.note ?? (series.items.length === 0 ? `No closed ${interval} ${basis} candles.` : "");
+      focusLatest(series.items);
     } catch (error) {
       if (mine !== ticket) return;
       candles = [];
@@ -250,9 +264,10 @@
       queueMicrotask(() => document.getElementById("evidence")?.focus());
     }
     if (demo) {
-      candles = demoCandles(range);
-      candleInterval = demoInterval(range);
-      cursor = Math.max(candles.length - 1, 0);
+      const next = demoCandles(range);
+      candles = next;
+      candleInterval = candleIntervalFor(range);
+      focusLatest(next);
       return;
     }
     const mine = ticket;
@@ -284,9 +299,10 @@
     basis = "spot_state";
     searchBox?.focus();
     if (demo) {
-      candles = demoCandles(range);
-      candleInterval = demoInterval(range);
-      cursor = Math.max(candles.length - 1, 0);
+      const next = demoCandles(range);
+      candles = next;
+      candleInterval = candleIntervalFor(range);
+      focusLatest(next);
     } else {
       void refresh();
     }
@@ -295,9 +311,10 @@
   function setRange(item: string) {
     range = item;
     if (demo) {
-      candles = demoCandles(item);
-      candleInterval = demoInterval(item);
-      cursor = Math.max(candles.length - 1, 0);
+      const next = demoCandles(item);
+      candles = next;
+      candleInterval = candleIntervalFor(item);
+      focusLatest(next);
     } else if (selected) void refresh();
   }
 
