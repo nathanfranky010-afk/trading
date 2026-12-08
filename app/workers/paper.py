@@ -191,6 +191,7 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
         return []
     from app.database.models.btss import StrategyCheckpoint
     from app.paper.quotes import needed_buy_quotes, signals_needing_quotes, stored_quote_keys
+    from app.paper.follow import untried_approved_buys
     from app.paper.recheck import RECHECK_LIMIT, unvalidated_retries
     from app.paper.universe import signal_outside_universe
     from app.strategy.registry import CONSUMER
@@ -209,14 +210,10 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
         in_universe=lambda lifecycle_id, block: not signal_outside_universe(session, lifecycle_id, block),
         actions=("BUY",),
     )
-    retries = unvalidated_retries(
-        session,
-        account.id,
-        None if watermark is None else int(watermark),
-        lag,
-        RECHECK_LIMIT,
-    )
-    planned = [*signals, *retries]
+    height = None if watermark is None else int(watermark)
+    retries = unvalidated_retries(session, account.id, height, lag, RECHECK_LIMIT)
+    missed = [] if height is None else untried_approved_buys(session, account.id, height, lag)
+    planned = [*signals, *retries, *missed]
     return needed_buy_quotes(planned, size, stored_quote_keys(session, planned))
 
 

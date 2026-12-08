@@ -1,5 +1,12 @@
 # Progress
 
+## Skip-ahead stops before an untried validated buy — 2026-12-08
+
+Status: a follow jump lands on the bar before the oldest untried BUY in the lag window whose signal is `VALIDATED` and whose latest strategy review is `APPROVED`. The normal pass then runs that buy. A cursor that already passed such a buy moves back to that bar. Unvalidated BUYs left behind inside the window get one `unvalidated` attempt, in a single insert, so a later validation is retried. Signals older than the window, and actions other than BUY, are not marked. `execution_enabled` stays false. No migration. No config change.
+
+- Quotes for those buys are requested at the buy's own block and the account order size. The lag-floor bar is included.
+- Restart only the paper worker.
+
 ## Paper holds the cursor only for a buy it will quote — 2026-12-08
 
 Status: a realtime BUY with no stored quote holds the cursor only after validation, approval, and the correlation universe. Anything else is rejected in the normal way and the cursor advances. The hold gives up after 4 passes or after the strategies watermark moves 30 blocks, and that pass records `no_quote`. `execution_enabled` stays false. No migration. No new config keys.

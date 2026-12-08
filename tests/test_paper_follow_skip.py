@@ -49,6 +49,53 @@ def test_a_far_cursor_jumps_and_records_the_skip_without_a_fill() -> None:
     assert session.orders == []
 
 
+def test_a_jump_stops_on_the_bar_before_an_untried_validated_buy() -> None:
+    plan = plan_follow_skip(
+        cursor_block=100,
+        cursor_signal="a",
+        head_block=4000,
+        head_signal="z",
+        skipped=0,
+        max_lag_blocks=150,
+        skip_ahead=True,
+        follow=True,
+        anchor_block=3900,
+        anchor_signal="buy",
+    )
+    assert plan is not None
+    assert plan.to_block == 3899
+    assert plan.to_signal_id == ""
+    assert plan.reason == "lag"
+    passed = plan_follow_skip(
+        cursor_block=4000,
+        cursor_signal="z",
+        head_block=5000,
+        head_signal="head",
+        skipped=0,
+        max_lag_blocks=150,
+        skip_ahead=True,
+        follow=True,
+        anchor_block=3800,
+        anchor_signal="old",
+    )
+    assert passed is not None
+    assert passed.to_block == 5000
+    assert passed.to_signal_id == "head"
+    unchanged = plan_follow_skip(
+        cursor_block=100,
+        cursor_signal="a",
+        head_block=4000,
+        head_signal="z",
+        skipped=12,
+        max_lag_blocks=150,
+        skip_ahead=True,
+        follow=True,
+    )
+    assert unchanged is not None
+    assert unchanged.to_block == 4000
+    assert unchanged.to_signal_id == "z"
+
+
 def test_a_close_cursor_and_a_disabled_switch_do_not_skip() -> None:
     close = plan_follow_skip(
         cursor_block=100,

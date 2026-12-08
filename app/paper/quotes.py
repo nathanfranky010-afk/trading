@@ -19,7 +19,7 @@ from app.core.errors import ConfigError, ParseError, RuntimeUnsupported
 from app.database.models.base import RAO_PER_TAO
 from app.database.models.btas import LiquidityEstimate
 from app.database.models.btss import StrategySignal
-from app.paper.universe import quote_block_window, quote_candidates
+from app.paper.universe import quote_candidates, quote_query_start
 from app.workers.backtest import _store
 
 TRADED = {**DIRECTIONS, "REDUCE": "alpha_to_tao"}
@@ -43,7 +43,8 @@ def signals_needing_quotes(
     """
     if watermark is None:
         return []
-    start, end = quote_block_window(cursor_block, int(watermark), max_blocks)
+    end = int(watermark)
+    start = quote_query_start(cursor_block, end, max_blocks)
     chosen = tuple(TRADED) if actions is None else actions
     rows = session.scalars(
         select(StrategySignal)

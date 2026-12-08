@@ -10,6 +10,7 @@ from app.paper.universe import (
     CorrelationRow,
     choose_correlation,
     quote_block_window,
+    quote_query_start,
     quote_candidates,
     universe_contains,
 )
@@ -56,6 +57,8 @@ def test_quotes_cover_every_bar_and_skip_the_outside_subnet() -> None:
     assert TRADED["BUY"] == "tao_to_alpha"
     bounded_start, bounded_end = quote_block_window(1, 500, 150)
     assert bounded_start == 350 and bounded_end == 500
+    assert quote_query_start(1, 500, 150) == 349
+    assert quote_query_start(90, 175, 150) == 90
 
 
 def test_outside_universe_and_empty_7d_rows() -> None:
