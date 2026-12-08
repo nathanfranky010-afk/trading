@@ -30,7 +30,7 @@ npm run build
 npm run bundle:check
 ```
 
-`npm run api:types` writes `src/api/generated/schema.d.ts` from `src/api/openapi.json`. Commit that file. `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, the unit tests in `src/ui/`, and `tests/unit/route.test.ts`. `npm run typecheck` checks `src/` and the Playwright files (`playwright.config.ts`, `tests/e2e/`, `tests/fixtures/contract.ts`, and the route unit test). `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.mjs`.
+`npm run api:types` writes `src/api/generated/schema.d.ts` from `src/api/openapi.json`. Commit that file. `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, the unit tests in `src/ui/`, `tests/unit/route.test.ts`, and `tests/unit/bundle-manifest.test.ts`. `npm run typecheck` checks `src/`, `scripts/`, and the Playwright files (`playwright.config.ts`, `tests/e2e/`, `tests/fixtures/contract.ts`, and the unit tests under `tests/unit/`). `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.ts`. 120,000 raw and 45,000 gzip cover the JS and CSS the desk loads up front. Each lazy chunk has its own budget of 40,000 raw and 14,000 gzip.
 
 ## End to end
 

@@ -6,14 +6,14 @@
     "dev": "vite",
     "build": "vite build",
     "api:types": "openapi-typescript src/api/openapi.json --alphabetize -o src/api/generated/schema.d.ts && prettier --write src/api/generated/schema.d.ts",
-    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts src/chart.test.ts src/api/query.test.ts src/ui/format.test.ts src/ui/sort.test.ts src/ui/contrast.test.ts tests/unit/route.test.ts",
+    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts src/chart.test.ts src/api/query.test.ts src/ui/format.test.ts src/ui/sort.test.ts src/ui/contrast.test.ts tests/unit/route.test.ts tests/unit/bundle-manifest.test.ts",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.playwright.json",
     "svelte-check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "bundle:check": "node scripts/check-bundle.mjs"
+    "bundle:check": "node --experimental-strip-types scripts/check-bundle.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

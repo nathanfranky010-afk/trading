@@ -114,6 +114,8 @@ export default defineConfig({
     // The kit route is a separate chunk. Its stylesheet stays out of the desk entry.
     cssCodeSplit: true,
     modulePreload: false,
+    // check-bundle.ts walks this file. Hashed chunk names are not a stable list.
+    manifest: true,
     assetsInlineLimit: 0,
   },
 });
