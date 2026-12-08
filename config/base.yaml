@@ -215,7 +215,7 @@ paper:
   # btrs-paper-policy-v1. A BUY for a lifecycle this account already holds is
   # position_limit unless allow_scale_in is true. The cap counts open lifecycles.
   risk:
-    max_open_positions: 3
+    max_open_positions: 8
     allow_scale_in: false
     policy_version: btrs-paper-policy-v1
 # Analytics regime labels are uncertain, sideways, bearish, bullish, and high_volatility.

@@ -2,25 +2,33 @@
 
 Skip-ahead can pass a BUY that is still unvalidated. Once that signal is
 validated and its strategy version is approved, one later pass runs it through
-the same gates. Other rejection reasons stay as they are. The cursor does not
-move. execution_enabled stays false.
+the same gates. An UNVALIDATED SELL or REDUCE for a lifecycle this account
+holds is validated first, when the strategy that opened the position is still
+APPROVED, and then retried the same way. Other rejection reasons stay as they
+are. The cursor does not move. execution_enabled stays false.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.database.models.btps import PaperAlert, PaperAttempt
 from app.database.models.btss import StrategySignal
+from app.paper.policy_validate import EXIT_ACTIONS, approved_exit_lifecycle_ids, validate_held_exits
 from app.paper.quotes import buy_needs_quote, signal_would_be_quoted, stored_quote_keys
 from app.paper.signal import propose
 from app.strategy.validation import approved_version_ids
 
 RECHECK_LIMIT = 10
 log = logging.getLogger("btis.workers")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def within_recheck_window(block: int, watermark: int, max_lag_blocks: int) -> bool:
@@ -34,6 +42,12 @@ def unvalidated_retries(session: Session, account_id: int, watermark: int | None
     if watermark is None or limit <= 0 or max_lag_blocks < 0:
         return []
     floor = int(watermark) - int(max_lag_blocks)
+    approved_exits = approved_exit_lifecycle_ids(session, account_id)
+    exit_gate = (
+        and_(StrategySignal.action.in_(EXIT_ACTIONS), StrategySignal.lifecycle_id.in_(approved_exits))
+        if approved_exits
+        else and_(StrategySignal.action.in_(EXIT_ACTIONS), StrategySignal.signal_id.is_(None))
+    )
     return list(
         session.scalars(
             select(StrategySignal)
@@ -43,7 +57,10 @@ def unvalidated_retries(session: Session, account_id: int, watermark: int | None
                 PaperAttempt.reason == "unvalidated",
                 StrategySignal.validation_status == "VALIDATED",
                 StrategySignal.execution_enabled.is_(False),
-                StrategySignal.version_id.in_(approved_version_ids()),
+                or_(
+                    and_(StrategySignal.action == "BUY", StrategySignal.version_id.in_(approved_version_ids())),
+                    exit_gate,
+                ),
                 StrategySignal.as_of_block >= floor,
                 StrategySignal.as_of_block <= int(watermark),
             )
@@ -66,9 +83,12 @@ def recheck_unvalidated(
 ) -> int:
     """Fill or reject the bounded retry set. A quotable buy with no quote stays unvalidated.
 
+    Held exits that are still UNVALIDATED are validated before the retry query.
     The previous reason is kept on a `recheck` alert. The attempt row becomes the new outcome.
     A second call does not select that signal, and a stored fill is not posted again.
     """
+    if limit > 0:
+        validate_held_exits(session, account_id, _now(), limit=limit)
     signals = unvalidated_retries(session, account_id, watermark, max_lag_blocks, limit)
     if not signals:
         return 0

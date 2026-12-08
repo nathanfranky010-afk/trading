@@ -167,12 +167,19 @@ def validate_signal(
     operator: str,
     expires_at: datetime,
     reviewed_at: datetime,
+    *,
+    approval_version_id: int | None = None,
 ) -> StrategySignal:
-    """Mark one pending order signal VALIDATED. A repeat with the same expiry is the same row."""
+    """Mark one pending order signal VALIDATED. A repeat with the same expiry is the same row.
+
+    `approval_version_id` is the strategy version whose latest review must be APPROVED.
+    Exit signals pass the version that opened the position. A missing value uses the signal's own version.
+    """
     signal = _order(session, signal_id, operator)
     if expires_at <= reviewed_at:
         raise ConfigError("expiry")
-    if strategy_allows(session, signal.version_id) is not None:
+    approved_id = signal.version_id if approval_version_id is None else approval_version_id
+    if strategy_allows(session, approved_id) is not None:
         raise ConfigError("unapproved_strategy")
     if signal.validation_status == "VALIDATED":
         if signal.expires_at != expires_at:
@@ -183,7 +190,10 @@ def validate_signal(
     signal.validation_status = "VALIDATED"
     signal.expires_at = expires_at
     signal.execution_enabled = False
-    _history(session, signal, "ACTIVE", f"validated by {operator.strip()}", reviewed_at)
+    note = f"validated by {operator.strip()}"
+    if approval_version_id is not None:
+        note = f"{note}; opening version {approval_version_id}"
+    _history(session, signal, "ACTIVE", note, reviewed_at)
     return signal
 
 

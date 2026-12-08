@@ -239,10 +239,22 @@ def _alert(session: Session, account_id: int, code: str, message: str) -> None:
     session.add(PaperAlert(account_id=account_id, code=code, message=message))
 
 
+TRADE_ACTIONS = ("BUY", "SELL", "REDUCE")
+
+
 def _pending(session: Session, row: PaperWorker, watermark: int, limit: int) -> list[StrategySignal]:
+    """Signals that can become a paper order. NO_SIGNAL, BLOCKED, and HOLD are not returned.
+
+    The cursor stays on the last signal this pass handled. A page of only skipped
+    actions moves the cursor to the newest signal at or before the watermark, so
+    those rows are not selected again.
+    """
     statement = (
         select(StrategySignal)
-        .where(StrategySignal.as_of_block <= watermark)
+        .where(
+            StrategySignal.as_of_block <= watermark,
+            StrategySignal.action.in_(TRADE_ACTIONS),
+        )
         .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
         .limit(limit)
     )
@@ -256,7 +268,29 @@ def _pending(session: Session, row: PaperWorker, watermark: int, limit: int) -> 
                 ),
             )
         )
-    return list(session.scalars(statement).all())
+    rows = list(session.scalars(statement).all())
+    if not rows:
+        _consume_skipped(session, row, watermark)
+    return rows
+
+
+def _consume_skipped(session: Session, row: PaperWorker, watermark: int) -> None:
+    """Move the cursor to the newest stored signal when nothing tradable remains."""
+    last = session.scalars(
+        select(StrategySignal)
+        .where(StrategySignal.as_of_block <= watermark)
+        .order_by(StrategySignal.as_of_block.desc(), StrategySignal.signal_id.desc())
+        .limit(1)
+    ).first()
+    if last is None:
+        return
+    cursor = (-1 if row.last_block is None else int(row.last_block), row.last_signal_id or "")
+    if (int(last.as_of_block), last.signal_id) <= cursor:
+        return
+    row.last_block = last.as_of_block
+    row.last_signal_id = last.signal_id
+    row.updated_at = datetime.now(timezone.utc)
+    session.flush()
 
 
 def _worker(session: Session, account_id: int) -> PaperWorker:

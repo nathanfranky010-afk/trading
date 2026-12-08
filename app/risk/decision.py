@@ -209,7 +209,7 @@ def _research_limits(policy: Policy, request: RiskRequest) -> str | None:
     if policy.max_exit_impact is not None and request.exit_impact is not None:
         if request.exit_impact > policy.max_exit_impact:
             return "exit_impact_cap"
-    if policy.max_open_positions is not None:
+    if policy.max_open_positions is not None and request.action not in {"SELL", "REDUCE"}:
         if request.open_positions is None:
             return "missing_exposure"
         if request.open_positions >= policy.max_open_positions or (
