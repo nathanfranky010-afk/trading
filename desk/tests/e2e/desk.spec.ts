@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { installApi } from "./route.ts";
 
 test("loads the snapshot, opens evidence, and switches the chart range", async ({ page }, testInfo) => {
+  expect(false, "temporary probe: force an e2e failure so the report upload runs").toBe(true);
   const traffic = await installApi(page);
   await page.goto("/desk/");
 
