@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
 
   import { ApiError, getJson } from "./api.ts";
+  import type { Candles, Coverage, DeskNames, MarketPin, TaoUsd } from "./api/types.ts";
   import { intervalForRange, intervalMs, latestIndex, withinRange, type Candle } from "./chart.ts";
   import {
     compareRows,
@@ -145,7 +146,7 @@
       return;
     }
     try {
-      const pin = await getJson<{ block_number: number; block_hash: string; block_time: string }>("/v1/market/pin", control.signal);
+      const pin = await getJson<MarketPin>("/v1/market/pin", control.signal);
       if (mine !== ticket) return;
       const loaded: Row[] = [];
       let next: string | null = null;
@@ -158,7 +159,7 @@
         loaded.push(...screen.rows.map((row: Row) => ({ ...row, name: null, missing: row.missing ?? [] })));
         next = screen.next_cursor;
       } while (next);
-      const names = await getJson<{ rows: { lifecycle_id: number; name: string | null }[] }>("/v1/desk/names", control.signal);
+      const names = await getJson<DeskNames>("/v1/desk/names", control.signal);
       if (mine !== ticket) return;
       const byId = new Map(names.rows.map((row) => [row.lifecycle_id, row.name]));
       rows = loaded.map((row) => ({ ...row, name: byId.get(row.lifecycle_id) ?? null }));
@@ -185,7 +186,7 @@
 
   async function readQuote(signal: AbortSignal, mine: number) {
     try {
-      const quote = await getJson<{ available: boolean; price_usd: string | null; source: string | null }>("/v1/desk/tao-usd", signal);
+      const quote = await getJson<TaoUsd>("/v1/desk/tao-usd", signal);
       if (mine !== ticket) return;
       taoUsd = quote.available ? quote.price_usd : null;
       taoUsdNote = quote.available && quote.source ? `From ${quote.source}.` : "Unavailable. Prices stay in TAO.";
@@ -200,7 +201,7 @@
 
   async function readCoverage(signal: AbortSignal): Promise<string> {
     try {
-      const body = await getJson<{ rows: { stream: string; last_block: number | null }[] }>("/v1/coverage", signal);
+      const body = await getJson<Coverage>("/v1/coverage", signal);
       if (body.rows.length === 0) return "No analytics checkpoint is stored.";
       return body.rows.map((row) => `${row.stream} ${row.last_block ?? "withheld"}`).join(", ");
     } catch (error) {
@@ -214,7 +215,7 @@
     detailNote = "";
     try {
       const interval = candleIntervalFor(range);
-      const series = await getJson<{ items: Candle[]; note: string | null }>(
+      const series = await getJson<Candles>(
         `/v1/candles?lifecycle_id=${lifecycleId}&interval=${encodeURIComponent(interval)}&basis=${encodeURIComponent(basis)}`,
         signal,
       );

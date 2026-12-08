@@ -101,6 +101,19 @@ jobs:
         working-directory: desk
         run: npm ci
 
+      # Regenerates desk/src/api/generated/schema.d.ts from the committed OpenAPI
+      # snapshot. A diff means the types were not regenerated after the snapshot changed.
+      - name: Generated API types match the snapshot
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: desk
+        run: |
+          set -eu
+          npm run api:types
+          if ! git diff --exit-code -- src/api/generated/schema.d.ts; then
+            echo "Generated API types differ from the committed file. From desk/, run npm run api:types and commit the result."
+            exit 1
+          fi
+
       - name: Typecheck, lint, test, and build
         if: steps.changes.outputs.changed == 'true'
         working-directory: desk

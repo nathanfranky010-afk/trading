@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts src/chart.test.ts tests/unit/route.test.ts",
+    "api:types": "openapi-typescript src/api/openapi.json --alphabetize -o src/api/generated/schema.d.ts && prettier --write src/api/generated/schema.d.ts",
+    "test": "node --experimental-strip-types --test src/cohort.test.ts src/money.test.ts src/chart.test.ts src/api/query.test.ts tests/unit/route.test.ts",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.playwright.json",
     "svelte-check": "svelte-check --tsconfig ./tsconfig.json",
@@ -23,6 +24,7 @@
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-svelte": "3.24.1",
     "globals": "17.15.0",
+    "openapi-typescript": "7.13.0",
     "prettier": "3.10.2",
     "prettier-plugin-svelte": "4.2.0",
     "svelte": "^5.43.8",
