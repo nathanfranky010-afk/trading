@@ -50,6 +50,7 @@
 </script>
 
 <div class="chart-controls" role="group" aria-label="Chart range">
+  <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
   {#each ["1h", "4h", "24h"] as item}
     <button type="button" aria-pressed={range === item} onclick={() => onrange(item)}>Range {item}</button>
   {/each}
@@ -71,6 +72,7 @@
   <caption>Text alternative for the chart. Prices in {unitName}.</caption>
   <thead><tr><th>Time (UTC)</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead>
   <tbody>
+    <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
     {#each candles as candle}
       <tr>
         <td>{candle.bucket_start}</td>
