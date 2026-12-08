@@ -212,16 +212,23 @@ def attach_pools(session: Session, bundle: BlockBundle) -> int:
     return stored
 
 
-def _stage_pool(session: Session, bundle: BlockBundle, pool: PoolView) -> None:
-    lifecycle = session.scalars(
-        select(SubnetLifecycle).where(
-            SubnetLifecycle.netuid == pool.netuid,
-            SubnetLifecycle.ended_block.is_(None),
-        )
-    ).one_or_none()
+def _stage_pool(
+    session: Session,
+    bundle: BlockBundle,
+    pool: PoolView,
+    lifecycle: SubnetLifecycle | None = None,
+) -> None:
+    """Insert one pool row. The live path looks up the open lifecycle when none is passed."""
     if lifecycle is None:
-        note_dropped_pool(pool.netuid, bundle.number)
-        return
+        lifecycle = session.scalars(
+            select(SubnetLifecycle).where(
+                SubnetLifecycle.netuid == pool.netuid,
+                SubnetLifecycle.ended_block.is_(None),
+            )
+        ).one_or_none()
+        if lifecycle is None:
+            note_dropped_pool(pool.netuid, bundle.number)
+            return
     info = pool.dynamic_info
     session.add(
         SubnetPoolSnapshot(

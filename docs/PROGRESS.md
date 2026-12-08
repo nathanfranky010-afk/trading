@@ -1,5 +1,13 @@
 # Progress
 
+## Pool backfill fills netuids 129–135 — 2026-12-08
+
+Status: `backfill range --pools-only` writes missing pool rows for blocks that are already stored. It reads dynamic info, alpha prices, and the fee map, keeps the fee map per spec version, and commits about every 100 heights on a `pools` job. A rate limit halves concurrency, which caps at 32. The default is 16. No migration. No config change. `execution_enabled` stays false.
+
+- The command is `python -m app.workers.backfill range --from 9584698 --to 9676606 --pools-only --netuids 129-135 --concurrency 16`. About 9 hours at that concurrency, or about 5.5 hours at 32. It uses the `backfill_pools` lock, so a running block backfill can keep `backfill_range`.
+- The rows do not feed analytics or strategies. Analytics is forward-only, and these lifecycles have `first_seen_block` 9,676,671.
+- No service restart. Run the command by hand against a `_test` database.
+
 ## Live collection opens new subnets — 2026-12-08
 
 Status: the live collector runs `apply_discovery` at start, after a stored `NetworkAdded` or `NetworkRemoved` event, and at most once every 50 blocks when a pool has no open lifecycle. A repeated run does not open a second lifecycle for the same registration. A pool with no lifecycle logs a warning at most once per netuid every 50 blocks. Analytics and strategies load open lifecycles on every pass, so they do not need a restart. No migration. No config change. `execution_enabled` stays false.

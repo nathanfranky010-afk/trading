@@ -63,7 +63,17 @@ Netuids 129–135 registered after discovery last ran at block 9,584,697, so the
 python -m app.workers.backfill range --from 9584698 --to 9676606
 ```
 
-That is 91,909 blocks. The default wait is 1 second between blocks, about 25.5 hours of waiting, plus the archive read, so plan on a bit more than a day. The job resumes from its cursor. A block that is already stored is left in place and only missing pool rows are attached. The command uses `BTIS_DATABASE_URL`. The name must end in `_test`. Do not point it at the database named `btis`. Do not start it until this note is the procedure you mean to run.
+That is 91,909 blocks. The default wait is 1 second between blocks, about 25.5 hours of waiting, plus the archive read, so plan on a bit more than a day. Measured on the desktop, a full block read is about 3 seconds per block even with `--batch 8 --interval 0`, because each height still makes the serial archive calls and then finds the block already stored. The job resumes from its cursor. A block that is already stored is left in place and only missing pool rows are attached. The command uses `BTIS_DATABASE_URL`. The name must end in `_test`. Do not point it at the database named `btis`.
+
+Pool history for netuids 129–135 is a pool-only pass. It does not read the runtime spec, the block, or events. Each stored height reads dynamic info, alpha prices, and the `Swap.FeeRate` map together. The fee map is reused for later heights of the same spec. The default is 16 reads in flight, and 32 is the cap. A desktop probe was about 0.36 seconds per block at 16 and about 0.21 seconds per block at 32. For the same 91,909 blocks that is about 9 hours at the default, or about 5.5 hours at 32. The job kind is `pools`, the stream is `pools_<job>`, and the lock is `backfill_pools`, so it does not resume the block job or take the `backfill_range` lock. It skips a height whose block row is missing and continues from its own cursor.
+
+```text
+python -m app.workers.backfill range --from 9584698 --to 9676606 --pools-only --netuids 129-135 --concurrency 16
+```
+
+Use the stored `live_blocks` checkpoint as `--to` when it is not 9,676,606. The database name must end in `_test`. Do not point it at the database named `btis`.
+
+Those pool rows do not feed analytics or the strategy publisher. Analytics only opens a lifecycle on a bar at or after `first_seen_block`, and it moves forward from its watermark. The lifecycles for netuids 129–135 were opened at block 9,676,671. Strategies read the analytics candles and the pool on the decision bar, and their watermark is already past that block, so they do not walk back over the filled history.
 
 ## Web apps and sign-in
 
