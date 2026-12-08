@@ -118,6 +118,8 @@ def _blocked(session: Session, signal: StrategySignal | None, account_id: int | 
         return "expired"
     if signal.validation_status != "VALIDATED":
         return "unvalidated"
+    if signal.action in {"SELL", "REDUCE"} and account_id is not None and not _still_held(session, account_id, signal):
+        return "position_closed"
     version = session.get(StrategyVersion, signal.version_id)
     if version is None:
         return "missing_strategy"
@@ -132,6 +134,12 @@ def _blocked(session: Session, signal: StrategySignal | None, account_id: int | 
     if lifecycle is None or lifecycle.netuid != signal.netuid:
         return "subnet_mismatch"
     return None
+
+
+def _still_held(session: Session, account_id: int, signal: StrategySignal) -> bool:
+    from app.paper.policy_validate import held_lifecycle_ids
+
+    return int(signal.lifecycle_id) in held_lifecycle_ids(session, account_id)
 
 
 def _opened_by_approved(session: Session, account_id: int | None, signal: StrategySignal) -> bool:

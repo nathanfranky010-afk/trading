@@ -2,7 +2,7 @@
 
 ## Paper can exit a held subnet — 2026-12-08
 
-Status: auto-validation marks SELL and REDUCE for a lifecycle the account still holds when the strategy version that opened that position is APPROVED. A revoked opener does not qualify. Those exits are not rejected as `position_limit` or `outside_universe`. `paper.risk.max_open_positions` is 8. The config shape is unchanged. The paper pass does not fetch `NO_SIGNAL`, `BLOCKED`, or `HOLD`. No migration. `execution_enabled` stays false.
+Status: auto-validation marks the newest in-window SELL or REDUCE for a lifecycle the account still holds. The strategy version is the buy that opened the current position, after the last time that balance was zero. Older exits in that window are expired as superseded. A skip-ahead jump writes an attempt for a held exit it passes. A closed position reports `position_closed`. Exits are not rejected as `position_limit` or `outside_universe`. `paper.risk.max_open_positions` is 8. The config shape is unchanged. The paper pass does not fetch `NO_SIGNAL`, `BLOCKED`, or `HOLD`. No migration. `execution_enabled` stays false.
 
 - Restart only the paper worker. A `BTIS_PAPER_MAX_OPEN_POSITIONS` value in the environment still overrides the file.
 

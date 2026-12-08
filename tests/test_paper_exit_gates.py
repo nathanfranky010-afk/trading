@@ -16,12 +16,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.config.loader import environment_value, load_config, project_root
-from app.database.models import SubnetLifecycle
-from app.database.models.btps import PaperAttempt, PaperOrder
+from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
+from app.database.models.btps import PaperAttempt, PaperEntry, PaperOrder
+from app.database.partitions import ensure_block_span
 from app.database.models.btss import Strategy, StrategyCheckpoint, StrategyRun, StrategySignal, StrategyVersion
-from app.paper.account import open_account, post_buy
+from app.paper.account import open_account, post_buy, post_sell
+from app.paper.follow import note_skipped_held_exits
 from app.paper.policy import PaperRiskLimits, stored_policy
-from app.paper.policy_validate import set_auto_validation, validate_held_exits
+from app.paper.policy_validate import opening_version_id, set_auto_validation, validate_held_exits
 from app.paper.recheck import recheck_unvalidated
 from app.paper.signal import propose
 from app.paper.worker import _pending, arm, run_once
@@ -32,8 +34,10 @@ from tests.test_strategy_follow import _request
 
 WHEN = datetime(2026, 12, 8, 15, tzinfo=timezone.utc)
 TAO = 1_000_000_000
+SELL = 1_000
 MISSING = Path("/tmp/btis-no-such-env-file")
 BLOCK = 9_900_010
+MARK = 9_910_200
 
 
 def test_the_paper_cap_in_config_is_8_and_an_exit_is_not_position_limit() -> None:
@@ -87,16 +91,21 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
             set_auto_validation(session, account.account_id, True, 24, 10, WHEN)
             _open(session, account.account_id, opener, held, "open-held")
             _open(session, account.account_id, revoked, revoked_life, "open-revoked")
-            post_buy(session, account.account_id, "fill-held", held, TAO, 1_000)
-            post_buy(session, account.account_id, "fill-revoked", revoked_life, TAO, 1_000)
             _signal(session, other_version, held, "sell-held", "SELL", WHEN + timedelta(minutes=3))
             _signal(session, opener, other, "sell-flat", "SELL", WHEN + timedelta(minutes=4))
             _signal(session, revoked, revoked_life, "sell-revoked", "SELL", WHEN + timedelta(minutes=5))
             _signal(session, opener, held, "reduce-held", "REDUCE", WHEN + timedelta(minutes=6))
-            stored = validate_held_exits(session, account.account_id, WHEN + timedelta(hours=1), limit=10)
-            assert stored == 2
+            stored = validate_held_exits(
+                session,
+                account.account_id,
+                WHEN + timedelta(hours=1),
+                watermark=20,
+                max_lag_blocks=150,
+                limit=10,
+            )
+            assert stored == 1
             assert session.get(StrategySignal, "sell-held").validation_status == "VALIDATED"
-            assert session.get(StrategySignal, "reduce-held").validation_status == "VALIDATED"
+            assert session.get(StrategySignal, "reduce-held").validation_status == "EXPIRED"
             assert session.get(StrategySignal, "sell-flat").validation_status == "UNVALIDATED"
             assert session.get(StrategySignal, "sell-revoked").validation_status == "UNVALIDATED"
             assert all(row.execution_enabled is False for row in session.scalars(select(StrategySignal)))
@@ -142,6 +151,124 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
             assert proposal.reason != "outside_universe"
             assert proposal.reason != "position_limit"
             assert proposal.execution_enabled is False
+            transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_one_lifecycle_fills_only_its_newest_in_window_exit() -> None:
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            session = Session(bind=connection)
+            lifecycle = _lifecycle(session, 96031)
+            version = _version(session, "one-exit")
+            approve_strategy(session, version.id, "Nathan", "opens and exits", WHEN)
+            account = open_account(session, "one-exit", 100 * TAO, WHEN)
+            arm(session, account.account_id, SELL, None, None, WHEN)
+            set_auto_validation(session, account.account_id, True, 24, 10, WHEN)
+            _open(session, account.account_id, version, lifecycle, "open-one", alpha=5_000)
+            _signal(session, version, lifecycle, "sell-old", "SELL", WHEN + timedelta(minutes=2), block=MARK - 1, price=5_000_000)
+            _signal(session, version, lifecycle, "sell-new", "SELL", WHEN + timedelta(minutes=4), block=MARK, price=5_000_000)
+            _signal(session, version, lifecycle, "sell-stale", "SELL", WHEN - timedelta(minutes=5), block=MARK, price=5_000_000)
+            _signal(session, version, lifecycle, "sell-far", "SELL", WHEN + timedelta(minutes=6), block=MARK - 400, price=5_000_000)
+            _book_exit(connection, session, lifecycle, MARK)
+            session.add(StrategyCheckpoint(consumer=CONSUMER, watermark_block=MARK, updated_at=WHEN))
+            session.flush()
+            moment = WHEN + timedelta(hours=1)
+            stored = validate_held_exits(
+                session, account.account_id, moment, watermark=MARK, max_lag_blocks=150, limit=10
+            )
+            assert stored == 1
+            assert session.get(StrategySignal, "sell-new").validation_status == "VALIDATED"
+            assert session.get(StrategySignal, "sell-old").validation_status == "EXPIRED"
+            assert session.get(StrategySignal, "sell-stale").validation_status == "UNVALIDATED"
+            assert session.get(StrategySignal, "sell-far").validation_status == "UNVALIDATED"
+            worker = arm(session, account.account_id, SELL, None, None, WHEN)
+            policy = stored_policy(worker, PaperRiskLimits(8, False, "btrs-paper-policy-v1"))
+            filled = propose(session, policy, account.account_id, "sell-new", moment, SELL, None)
+            skipped = propose(session, policy, account.account_id, "sell-old", moment, SELL, None)
+            assert filled.reason == "approved"
+            assert skipped.reason == "expired"
+            assert _filled_exit_ids(session, account.account_id) == ["sell-new"]
+            post_sell(session, account.account_id, "flatten-one", lifecycle, 4_000, TAO)
+            closed = _signal(session, version, lifecycle, "sell-closed", "SELL", WHEN + timedelta(minutes=8), block=MARK, price=5_000_000)
+            closed.validation_status = "VALIDATED"
+            closed.expires_at = moment + timedelta(hours=1)
+            session.flush()
+            after = propose(session, policy, account.account_id, "sell-closed", moment, SELL, None)
+            assert after.reason == "position_closed"
+            assert _filled_exit_ids(session, account.account_id) == ["sell-new"]
+            transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_a_reopened_position_uses_the_later_buy_and_fills() -> None:
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            session = Session(bind=connection)
+            lifecycle = _lifecycle(session, 96041)
+            first = _version(session, "open-first")
+            second = _version(session, "open-second")
+            approve_strategy(session, first.id, "Nathan", "first open", WHEN)
+            approve_strategy(session, second.id, "Nathan", "reopen", WHEN)
+            revoke_strategy(session, first.id, "Nathan", "closed already", WHEN + timedelta(minutes=1))
+            account = open_account(session, "reopen", 100 * TAO, WHEN)
+            arm(session, account.account_id, SELL, None, None, WHEN)
+            set_auto_validation(session, account.account_id, True, 24, 10, WHEN)
+            _open(session, account.account_id, first, lifecycle, "open-a", alpha=5_000)
+            post_sell(session, account.account_id, "close-a", lifecycle, 5_000, TAO)
+            _open(session, account.account_id, second, lifecycle, "open-b", alpha=5_000)
+            assert opening_version_id(session, account.account_id, lifecycle) == second.id
+            _signal(session, first, lifecycle, "sell-reopen", "SELL", WHEN + timedelta(minutes=9), block=MARK, price=5_000_000)
+            _book_exit(connection, session, lifecycle, MARK)
+            session.add(StrategyCheckpoint(consumer=CONSUMER, watermark_block=MARK, updated_at=WHEN))
+            session.flush()
+            moment = WHEN + timedelta(hours=1)
+            assert validate_held_exits(
+                session, account.account_id, moment, watermark=MARK, max_lag_blocks=150, limit=10
+            ) == 1
+            worker = arm(session, account.account_id, SELL, None, None, WHEN)
+            proposal = propose(
+                session,
+                stored_policy(worker, PaperRiskLimits(8, False, "btrs-paper-policy-v1")),
+                account.account_id,
+                "sell-reopen",
+                moment,
+                SELL,
+                None,
+            )
+            assert proposal.reason == "approved"
+            assert _filled_exit_ids(session, account.account_id) == ["sell-reopen"]
+            transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_skip_ahead_records_an_attempt_for_a_passed_exit() -> None:
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            session = Session(bind=connection)
+            lifecycle = _lifecycle(session, 96051)
+            version = _version(session, "skip-exit")
+            approve_strategy(session, version.id, "Nathan", "still open", WHEN)
+            account = open_account(session, "skip-exit", 100 * TAO, WHEN)
+            arm(session, account.account_id, SELL, None, None, WHEN)
+            _open(session, account.account_id, version, lifecycle, "open-skip", alpha=5_000)
+            _signal(session, version, lifecycle, "sell-passed", "SELL", WHEN + timedelta(minutes=2), block=MARK - 2)
+            session.add(StrategyCheckpoint(consumer=CONSUMER, watermark_block=MARK, updated_at=WHEN))
+            session.flush()
+            noted = note_skipped_held_exits(session, account.account_id, MARK, "", MARK, 150)
+            assert noted == 1
+            attempt = session.scalar(select(PaperAttempt).where(PaperAttempt.signal_id == "sell-passed"))
+            assert attempt is not None and attempt.reason == "unvalidated"
+            assert note_skipped_held_exits(session, account.account_id, MARK, "", MARK, 150) == 0
             transaction.rollback()
     finally:
         engine.dispose()
@@ -234,9 +361,9 @@ def _signal(
     action: str,
     moment: datetime,
     block: int = 5,
-) -> None:
-    session.add(
-        StrategySignal(
+    price: int | None = None,
+) -> StrategySignal:
+    signal = StrategySignal(
             signal_id=signal_id,
             run_id=session.scalar(select(StrategyRun.id).where(StrategyRun.version_id == version.id)),
             version_id=version.id,
@@ -246,21 +373,70 @@ def _signal(
             score_is_probability=False,
             as_of_block=block,
             as_of=moment,
+            reference_price_rao=None if price is None else Decimal(price),
             data_quality="incomplete",
             validation_status="UNVALIDATED",
             execution_enabled=False,
             input_version=signal_id,
         )
+    session.add(signal)
+    session.flush()
+    return signal
+
+
+def _book_exit(connection, session: Session, lifecycle: int, block: int) -> None:
+    ensure_block_span(connection, block - 1, block + 1)
+    session.add(
+        Block(
+            block_number=block,
+            block_hash=f"0x{block:064x}",
+            parent_hash=f"0x{block - 1:064x}",
+            block_time=WHEN,
+            spec_version=493,
+            extrinsic_count=0,
+            event_count=0,
+            source="backfill",
+        )
+    )
+    session.add(
+        LiquidityEstimate(
+            lifecycle_id=lifecycle,
+            block_number=block,
+            direction="alpha_to_tao",
+            size_rao=SELL,
+            model_version="paper-v1",
+            output_rao=TAO,
+            slippage_rao=0,
+            stale=False,
+        )
     )
     session.flush()
 
 
-def _open(session: Session, account_id: int, version: StrategyVersion, lifecycle_id: int, signal_id: str) -> None:
+def _filled_exit_ids(session: Session, account_id: int) -> list[str]:
+    rows = session.scalars(
+        select(PaperOrder.signal_id)
+        .where(
+            PaperOrder.account_id == account_id,
+            PaperOrder.action.in_(("SELL", "REDUCE")),
+            PaperOrder.status == "filled",
+        )
+        .order_by(PaperOrder.id)
+    ).all()
+    sells = session.scalar(
+        select(PaperEntry.id).where(PaperEntry.account_id == account_id, PaperEntry.kind == "sell")
+    )
+    assert sells is not None
+    return list(rows)
+
+
+def _open(session: Session, account_id: int, version: StrategyVersion, lifecycle_id: int, signal_id: str, alpha: int = 5_000) -> None:
     _signal(session, version, lifecycle_id, signal_id, "BUY", WHEN, block=1)
     session.add(
         PaperOrder(
             account_id=account_id,
             order_key=signal_id,
+            decision_id=signal_id,
             signal_id=signal_id,
             status="filled",
             action="BUY",
@@ -269,3 +445,4 @@ def _open(session: Session, account_id: int, version: StrategyVersion, lifecycle
         )
     )
     session.flush()
+    post_buy(session, account_id, signal_id, lifecycle_id, TAO, alpha)

@@ -87,8 +87,15 @@ def recheck_unvalidated(
     The previous reason is kept on a `recheck` alert. The attempt row becomes the new outcome.
     A second call does not select that signal, and a stored fill is not posted again.
     """
-    if limit > 0:
-        validate_held_exits(session, account_id, _now(), limit=limit)
+    if limit > 0 and watermark is not None:
+        validate_held_exits(
+            session,
+            account_id,
+            _now(),
+            watermark=int(watermark),
+            max_lag_blocks=max_lag_blocks,
+            limit=limit,
+        )
     signals = unvalidated_retries(session, account_id, watermark, max_lag_blocks, limit)
     if not signals:
         return 0

@@ -14,8 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
-from app.database.models.btps import PaperOrder, PaperWorker
-from app.database.models.btss import StrategySignal
+from app.database.models.btps import PaperAttempt, PaperEntry, PaperOrder, PaperWorker
+from app.database.models.btss import SignalHistory, StrategySignal
 from app.paper.account import snapshot
 from app.strategy.validation import approved_version_ids, strategy_allows, validate_signal
 
@@ -47,7 +47,14 @@ def set_auto_validation(
     session.flush()
 
 
-def apply_new_signal_policy(session: Session, account_id: int, now: datetime) -> int:
+def apply_new_signal_policy(
+    session: Session,
+    account_id: int,
+    now: datetime,
+    *,
+    watermark: int | None = None,
+    max_lag_blocks: int = 0,
+) -> int:
     """Validate up to the stored limit of BUY signals that arrived after the person confirmed.
 
     The limit counts only versions whose latest review is APPROVED. A revoked or
@@ -62,7 +69,14 @@ def apply_new_signal_policy(session: Session, account_id: int, now: datetime) ->
     if worker.auto_validate_since is None or not worker.auto_validate_hours or not worker.auto_validate_limit:
         return 0
     expiry = now + timedelta(hours=int(worker.auto_validate_hours))
-    stored = validate_held_exits(session, account_id, now, limit=int(worker.auto_validate_limit))
+    stored = validate_held_exits(
+        session,
+        account_id,
+        now,
+        watermark=watermark,
+        max_lag_blocks=max_lag_blocks,
+        limit=int(worker.auto_validate_limit),
+    )
     rows = session.scalars(
         select(StrategySignal)
         .where(
@@ -88,20 +102,57 @@ def held_lifecycle_ids(session: Session, account_id: int) -> set[int]:
 
 
 def opening_version_id(session: Session, account_id: int, lifecycle_id: int) -> int | None:
-    """The strategy version of the earliest filled BUY that opened this lifecycle."""
-    return session.scalar(
-        select(StrategySignal.version_id)
-        .join(PaperOrder, PaperOrder.signal_id == StrategySignal.signal_id)
-        .where(
+    """The strategy version of the BUY that opened the position still on the books.
+
+    A later buy after the alpha balance returned to zero is a new position.
+    The earliest buy of a position that already closed is not used.
+    """
+    opener = _current_open_ref(session, account_id, lifecycle_id)
+    if opener is None:
+        return None
+    signal_id = session.scalar(
+        select(PaperOrder.signal_id).where(
             PaperOrder.account_id == account_id,
-            PaperOrder.status == "filled",
             PaperOrder.action == "BUY",
-            StrategySignal.action == "BUY",
-            StrategySignal.lifecycle_id == lifecycle_id,
+            PaperOrder.status == "filled",
+            (PaperOrder.decision_id == opener) | (PaperOrder.order_key == opener),
         )
-        .order_by(PaperOrder.id)
-        .limit(1)
     )
+    if signal_id is None:
+        return None
+    signal = session.get(StrategySignal, signal_id)
+    if signal is None or signal.action != "BUY" or int(signal.lifecycle_id) != int(lifecycle_id):
+        return None
+    return int(signal.version_id)
+
+
+def _current_open_ref(session: Session, account_id: int, lifecycle_id: int) -> str | None:
+    """Journal ref of the buy that opened the alpha still held. None when the balance is zero."""
+    rows = session.scalars(
+        select(PaperEntry)
+        .where(
+            PaperEntry.account_id == account_id,
+            PaperEntry.lifecycle_id == lifecycle_id,
+            PaperEntry.kind.in_(("buy", "sell")),
+        )
+        .order_by(PaperEntry.id)
+    ).all()
+    balance = 0
+    opener: str | None = None
+    for row in rows:
+        amount = int(row.alpha_rao or 0)
+        if row.kind == "buy":
+            if balance == 0:
+                opener = row.ref
+            balance += amount
+        else:
+            balance -= amount
+            if balance <= 0:
+                balance = 0
+                opener = None
+    if balance <= 0:
+        return None
+    return opener
 
 
 def exit_opened_by_approved(session: Session, account_id: int, lifecycle_id: int) -> bool:
@@ -112,14 +163,31 @@ def exit_opened_by_approved(session: Session, account_id: int, lifecycle_id: int
     return version_id is not None and strategy_allows(session, int(version_id)) is None
 
 
-def validate_held_exits(session: Session, account_id: int, now: datetime, *, limit: int) -> int:
-    """Validate UNVALIDATED SELL and REDUCE signals for lifecycles this account holds.
+def validate_held_exits(
+    session: Session,
+    account_id: int,
+    now: datetime,
+    *,
+    watermark: int | None,
+    max_lag_blocks: int,
+    limit: int,
+) -> int:
+    """Validate the newest in-window exit for each held lifecycle. Older ones are superseded.
 
-    The approval is the opening version, not the exit signal's own version.
-    Signals for a lifecycle that is not held stay UNVALIDATED.
+    The signal must be after auto_validate_since and inside the recheck window.
+    One lifecycle contributes at most one validation per pass. The approval is the
+    version that opened the current position. execution_enabled stays false.
     """
     worker = session.get(PaperWorker, account_id)
-    if worker is None or not worker.auto_validate or not worker.auto_validate_hours or limit <= 0:
+    if (
+        worker is None
+        or not worker.auto_validate
+        or worker.auto_validate_since is None
+        or not worker.auto_validate_hours
+        or watermark is None
+        or max_lag_blocks < 0
+        or limit <= 0
+    ):
         return 0
     approved: dict[int, int] = {}
     for lifecycle_id in held_lifecycle_ids(session, account_id):
@@ -128,30 +196,73 @@ def validate_held_exits(session: Session, account_id: int, now: datetime, *, lim
             approved[lifecycle_id] = int(version_id)
     if not approved:
         return 0
-    expiry = now + timedelta(hours=int(worker.auto_validate_hours))
+    floor = int(watermark) - int(max_lag_blocks)
     rows = session.scalars(
         select(StrategySignal)
         .where(
             StrategySignal.action.in_(EXIT_ACTIONS),
-            StrategySignal.validation_status == "UNVALIDATED",
+            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATED")),
             StrategySignal.execution_enabled.is_(False),
             StrategySignal.lifecycle_id.in_(approved),
+            StrategySignal.as_of > worker.auto_validate_since,
+            StrategySignal.as_of_block >= floor,
+            StrategySignal.as_of_block <= int(watermark),
         )
-        .order_by(StrategySignal.as_of, StrategySignal.signal_id)
-        .limit(int(limit))
+        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
     ).all()
-    stored = 0
+    by_lifecycle: dict[int, list[StrategySignal]] = {}
     for signal in rows:
+        by_lifecycle.setdefault(int(signal.lifecycle_id), []).append(signal)
+    expiry = now + timedelta(hours=int(worker.auto_validate_hours))
+    stored = 0
+    for lifecycle_id, group in by_lifecycle.items():
+        if stored >= limit:
+            break
+        newest = group[-1]
+        for older in group[:-1]:
+            _supersede(session, account_id, older, newest.signal_id, now)
+        if newest.validation_status == "VALIDATED":
+            continue
         validate_signal(
             session,
-            signal.signal_id,
+            newest.signal_id,
             "setup-policy",
             expiry,
             now,
-            approval_version_id=approved[int(signal.lifecycle_id)],
+            approval_version_id=approved[lifecycle_id],
         )
         stored += 1
     return stored
+
+
+def _supersede(session: Session, account_id: int, signal: StrategySignal, newer_id: str, now: datetime) -> None:
+    """An older exit does not sell a second chunk. The row is expired and the attempt says superseded."""
+    if signal.validation_status != "EXPIRED":
+        signal.validation_status = "EXPIRED"
+        signal.execution_enabled = False
+        session.add(
+            SignalHistory(
+                signal_id=signal.signal_id,
+                state="SUPERSEDED",
+                reason=f"superseded by {newer_id}",
+                effective_at=now,
+            )
+        )
+    attempt = session.scalar(
+        select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
+    )
+    if attempt is None:
+        session.add(
+            PaperAttempt(
+                account_id=account_id,
+                signal_id=signal.signal_id,
+                block_number=signal.as_of_block,
+                reason="superseded",
+            )
+        )
+    elif attempt.reason == "unvalidated":
+        attempt.reason = "superseded"
+    session.flush()
 
 
 def approved_exit_lifecycle_ids(session: Session, account_id: int) -> set[int]:
