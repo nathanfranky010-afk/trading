@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 /** One record in Vite's build manifest. `imports` and `dynamicImports` are manifest keys. */
 export interface ManifestChunk {
   file: string;
@@ -23,6 +26,32 @@ export interface BundleGroups {
 }
 
 const COUNTED = /\.(?:css|js|mjs)$/;
+
+export const INITIAL_RAW_BUDGET_BYTES = 120_000;
+export const INITIAL_GZIP_BUDGET_BYTES = 45_000;
+export const LAZY_RAW_BUDGET_BYTES = 40_000;
+export const LAZY_GZIP_BUDGET_BYTES = 14_000;
+export const TOTAL_RAW_BUDGET_BYTES = 150_000;
+export const TOTAL_GZIP_BUDGET_BYTES = 55_000;
+
+export function isOverBudget(total: { raw: number; gzip: number }, rawBudget: number, gzipBudget: number): boolean {
+  return total.raw > rawBudget || total.gzip > gzipBudget;
+}
+
+/** JS and CSS under `build/assets`, including files the manifest graph does not name. Paths are relative to `build/`. */
+export function listCountedAssets(assetsDir: string): string[] {
+  const files: string[] = [];
+  function walk(dir: string, prefix: string): void {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) walk(join(dir, entry.name), rel);
+      else if (COUNTED.test(entry.name)) files.push(rel);
+    }
+  }
+  walk(assetsDir, "assets");
+  files.sort();
+  return files;
+}
 
 function countedFiles(chunk: ManifestChunk): string[] {
   const files = [chunk.file, ...(chunk.css ?? [])];

@@ -4,6 +4,8 @@ import { sep } from "node:path";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 
+import { relocateBuildManifest, thinPreloadHelper } from "./scripts/preload-helper.ts";
+
 const KIT_COPY = "?kit-copy";
 
 // Modules the desk and the kit both touch. A second copy lets Rollup keep the
@@ -36,34 +38,6 @@ function copyTarget(id) {
   return KIT_COPY_SUFFIXES.some((suffix) => file.endsWith(suffix));
 }
 
-// Vite wraps every literal import() in __vitePreload. The kit chunk has no CSS
-// to preload (styles are injected), so the helper would sit on the desk entry
-// and only call import().
-const PRELOAD_CALL =
-  /__vitePreload\(\s*\(\)\s*=>\s*(import\([^)]+\))\s*,\s*__VITE_IS_MODERN__\s*\?\s*__VITE_PRELOAD__\s*:\s*void 0\s*\)/g;
-
-function stripPreloadHelper(code) {
-  const start = code.indexOf("const scriptRel");
-  const marker = code.indexOf("vite:preloadError");
-  if (start < 0 || marker < 0 || marker < start) return code;
-  const fn = code.indexOf("function preload", start);
-  const open = code.indexOf("{", fn);
-  let depth = 0;
-  let end = open;
-  for (; end < code.length; end++) {
-    if (code[end] === "{") depth++;
-    else if (code[end] === "}") {
-      depth--;
-      if (depth === 0) {
-        end++;
-        break;
-      }
-    }
-  }
-  if (code[end] === ";") end++;
-  return code.slice(0, start) + code.slice(end);
-}
-
 export default defineConfig({
   base: "/desk/",
   plugins: [
@@ -91,22 +65,8 @@ export default defineConfig({
         return readFileSync(id.slice(0, -KIT_COPY.length), "utf8");
       },
     },
-    {
-      name: "drop-kit-preload-helper",
-      renderChunk(code) {
-        if (!code.includes("__vitePreload")) return null;
-        const rewritten = code.replace(PRELOAD_CALL, "$1");
-        if (rewritten === code) {
-          const at = code.indexOf("__vitePreload");
-          this.error(`preload rewrite missed: ${code.slice(at, at + 240)}`);
-        }
-        const stripped = stripPreloadHelper(rewritten);
-        if (stripped.includes("__vitePreload") || stripped.includes("vite:preloadError")) {
-          this.error("preload helper is still in the desk chunk");
-        }
-        return { code: stripped, map: null };
-      },
-    },
+    thinPreloadHelper(),
+    relocateBuildManifest(),
   ],
   build: {
     outDir: "build",
@@ -114,7 +74,7 @@ export default defineConfig({
     // The kit route is a separate chunk. Its stylesheet stays out of the desk entry.
     cssCodeSplit: true,
     modulePreload: false,
-    // check-bundle.ts walks this file. Hashed chunk names are not a stable list.
+    // relocateBuildManifest moves this out of build/. check-bundle.ts reads the copy.
     manifest: true,
     assetsInlineLimit: 0,
   },

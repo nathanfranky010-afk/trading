@@ -6,7 +6,7 @@ Pull requests that are only for the desk edit `desk/**`. Do not edit `app/`, `mi
 
 - Plain-language summary of what a person sees, or a note that nothing visible changed.
 - Screenshots for a user-interface change.
-- Bundle size before and after. The budgets live in `scripts/check-bundle.ts`. 120,000 raw and 45,000 gzip cover the initial load. Each lazy chunk is limited to 40,000 raw and 14,000 gzip. Say so if you raise them.
+- Bundle size before and after. The budgets live in `scripts/check-bundle.ts`. 120,000 raw and 45,000 gzip cover the initial load. Each lazy chunk is limited to 40,000 raw and 14,000 gzip. Every JS and CSS file in `build/assets` together stays within 150,000 raw and 55,000 gzip. Say so if you raise them.
 - Paper trading only. Do not add a control that signs, submits, or broadcasts a transaction. Execution stays off.
 - Do not commit `.env` or any secret. Do not read or print `.env` or secret files in the pull request, the logs, or the diff.
 
