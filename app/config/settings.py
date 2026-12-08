@@ -799,10 +799,36 @@ class PaperFollowSettings(BaseModel):
         return value
 
 
+class PaperQuoteSettings(BaseModel):
+    """How many runtime quotes paper reads at once. The chain call stays read-only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    concurrency: int = 8
+    attempts: int = 3
+    backoff_seconds: float = 0.5
+    backoff_cap_seconds: float = 8
+
+    @field_validator("concurrency", "attempts")
+    @classmethod
+    def at_least_one(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("paper.quotes counts must be >= 1")
+        return value
+
+    @field_validator("backoff_seconds", "backoff_cap_seconds")
+    @classmethod
+    def non_negative(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("paper.quotes backoff must be >= 0")
+        return value
+
+
 class PaperSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     follow: PaperFollowSettings = Field(default_factory=PaperFollowSettings)
+    quotes: PaperQuoteSettings = Field(default_factory=PaperQuoteSettings)
     risk: PaperRiskSettings = Field(default_factory=PaperRiskSettings)
 
 

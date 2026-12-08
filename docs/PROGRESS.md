@@ -1,5 +1,11 @@
 # Progress
 
+## Paper quotes pending buys together — 2026-12-08
+
+Status: realtime paper asks the chain only for pending BUY signals, at the account order size, and reads those quotes together. `paper.quotes.concurrency` defaults to 8 (`BTIS_PAPER_QUOTE_CONCURRENCY`). A rate-limit or connection error waits and tries again, up to 3 times. The plan session is closed before the chain calls. A BUY with no stored quote is not rejected as `no_quote`; the cursor stays and the next pass fetches that bar again. `execution_enabled` stays false. No migration. Skip-ahead and auto-validation order are unchanged.
+
+- Backtest `btbs.quote_concurrency` stays 1. Restart only the paper worker.
+
 ## Paper loads volatility only for a buy that reached it — 2026-12-08
 
 Status: realtime returns are read after validation, approval, the universe check, the quote, and correlation, and only for a buy. The query is `block_number` and `spot_price_rao`. The return series is unchanged. `execution_enabled` stays false. No migration.

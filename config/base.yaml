@@ -205,6 +205,13 @@ paper:
   follow:
     max_lag_blocks: 150
     skip_ahead: true
+  # Pending BUY signals only, at the paper order size. 8 in flight stays under
+  # the archive fan-out that 24-way reads exceed. A rate-limit reply backs off.
+  quotes:
+    concurrency: 8
+    attempts: 3
+    backoff_seconds: 0.5
+    backoff_cap_seconds: 8
   # btrs-paper-policy-v1. A BUY for a lifecycle this account already holds is
   # position_limit unless allow_scale_in is true. The cap counts open lifecycles.
   risk:

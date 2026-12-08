@@ -197,6 +197,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     _apply_research_agent_env(raw, env)
     _apply_outside_signal_env(raw, env)
     _apply_paper_follow_env(raw, env)
+    _apply_paper_quote_env(raw, env)
     _apply_strategy_publisher_env(raw, env)
     _apply_paper_risk_env(raw, env)
 
@@ -336,6 +337,24 @@ def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:
             raise ConfigError("BTIS_PAPER_MAX_OPEN_POSITIONS must be an integer") from exc
     if scale:
         risk["allow_scale_in"] = _bool_text(scale)
+
+
+def _apply_paper_quote_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Quote fan-out. This is not a secret."""
+    text = env.get("BTIS_PAPER_QUOTE_CONCURRENCY", "").strip()
+    if not text:
+        return
+    try:
+        concurrency = int(text)
+    except ValueError as exc:
+        raise ConfigError("BTIS_PAPER_QUOTE_CONCURRENCY must be an integer") from exc
+    raw.setdefault("paper", {})
+    if not isinstance(raw["paper"], dict):
+        raise ConfigError("paper must be a mapping")
+    quotes = raw["paper"].setdefault("quotes", {})
+    if not isinstance(quotes, dict):
+        raise ConfigError("paper.quotes must be a mapping")
+    quotes["concurrency"] = concurrency
 
 
 def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:
