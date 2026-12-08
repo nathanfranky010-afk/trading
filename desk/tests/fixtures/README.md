@@ -1,1 +1,1 @@
-Hand-made JSON for the desk smoke test. Shapes follow the read API. Candle files list buckets newest-first, which is the order `GET /v1/candles` returns. Nothing here was read from a database.
+Hand-made JSON for the desk smoke test. Shapes follow the read API. `contract.ts` assigns each file to the generated response type, so a missing or extra field fails `npm run typecheck`. Candle files list buckets newest-first, which is the order `GET /v1/candles` returns. Nothing here was read from a database.

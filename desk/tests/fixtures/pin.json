@@ -1,5 +1,6 @@
 {
   "block_number": 8123456,
   "block_hash": "0xde5c000000000000000000000000000000000000000000000000000000000001",
-  "block_time": "2026-12-08T12:00:00+00:00"
+  "block_time": "2026-12-08T12:00:00+00:00",
+  "score_version": "btas-score-pctrank-v1"
 }
