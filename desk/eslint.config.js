@@ -16,14 +16,6 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
     },
-    rules: {
-      // App.svelte calls URLSearchParams set/delete for the query string.
-      // SvelteURLSearchParams would change how those updates propagate.
-      "svelte/prefer-svelte-reactivity": "off",
-      // An {#each} key changes which DOM nodes Svelte reuses. These lists are
-      // replaced together and have no per-row state, so the templates stay as they are.
-      "svelte/require-each-key": "off",
-    },
   },
   {
     files: ["**/*.svelte"],

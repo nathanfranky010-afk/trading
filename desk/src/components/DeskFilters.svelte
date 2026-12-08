@@ -49,6 +49,7 @@
   </label>
   <fieldset>
     <legend>Status</legend>
+    <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
     {#each statuses as item}
       <label><input type="radio" name="status" value={item} checked={status === item} onchange={() => { status = item; onfilter(); }} /> {item}</label>
     {/each}

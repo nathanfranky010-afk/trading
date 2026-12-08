@@ -26,6 +26,7 @@
     </p>
   </div>
   <nav class="nav" aria-label="Research">
+    <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
     {#each NAV as [label, href, purpose]}
       <a href={link(href)} aria-current={href === "/desk" ? "page" : undefined} title={purpose}>{label}</a>
     {/each}

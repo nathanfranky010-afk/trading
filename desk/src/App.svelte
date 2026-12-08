@@ -100,6 +100,7 @@
   }
 
   function link(path: string): string {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- params.set() writes the query string. SvelteURLSearchParams would change how that update propagates.
     const params = new URLSearchParams();
     if (selected !== null) params.set("lifecycle", String(selected));
     if (path === "/desk" && demo) params.set("demo", "1");
@@ -256,6 +257,7 @@
 
   function choose(lifecycleId: number) {
     selected = lifecycleId;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- params.set() writes the query string. SvelteURLSearchParams would change how that update propagates.
     const params = new URLSearchParams(location.search);
     params.set("lifecycle", String(lifecycleId));
     if (demo) params.set("demo", "1");
@@ -334,6 +336,7 @@
 
   function toggleDemo() {
     demo = !demo;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- params.set() and params.delete() write the query string. SvelteURLSearchParams would change how that update propagates.
     const params = new URLSearchParams(location.search);
     if (demo) params.set("demo", "1");
     else {

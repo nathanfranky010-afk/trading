@@ -14,4 +14,4 @@ desk:
 	cd desk && npm ci && npm run build
 
 desk-check:
-	cd desk && npm ci && npm test && npx tsc --noEmit && npm run svelte-check && npm run build
+	cd desk && npm ci && npm test && npx tsc --noEmit && npm run svelte-check && npm run lint && npm run format:check && npm run build && npm run bundle:check

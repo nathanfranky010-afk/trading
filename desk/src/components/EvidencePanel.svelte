@@ -79,6 +79,7 @@
       {oncursor}
     />
     <h3>Configured score weights</h3>
+    <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
     <ul class="weights">{#each weights as [name, weight]}<li>{name}: {weight} percent</li>{/each}</ul>
     <h3>Stored signal</h3>
     {#if signalRow}
@@ -87,10 +88,12 @@
       <p>{detailNote || "No stored signal for this lifecycle."}</p>
     {/if}
     {#if factors.length}
+      <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
       <ul class="factors">{#each factors as factor}<li>{shown(factor.name)} value {shown(factor.value)} weight {shown(factor.weight)} contribution {shown(factor.contribution)}</li>{/each}</ul>
     {/if}
     {#if components.length}
       <h3>Score components</h3>
+      <!-- eslint-disable-next-line svelte/require-each-key -- A key changes which DOM nodes Svelte reuses. This list is replaced together and has no per-row state. -->
       <ul class="factors">{#each components as component}<li>{shown(component.factor)} weight {shown(component.weight_pct)} score {shown(component.factor_score)} contribution {shown(component.contribution)}</li>{/each}</ul>
     {/if}
   {/if}

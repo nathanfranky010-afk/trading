@@ -14,6 +14,6 @@ Pull requests that are only for the desk edit `desk/**`. Do not edit `app/`, `mi
 
 From `desk/`: `npm test`, `npx tsc --noEmit`, `npm run svelte-check`, `npm run lint`, `npm run format:check`, `npm run build`, and `npm run bundle:check`.
 
-`svelte/prefer-svelte-reactivity` and `svelte/require-each-key` are off in `eslint.config.js`. Turning them on would mean editing how query strings update or how list rows are reused. Leave them off unless that change is the point of the pull request.
+`svelte/prefer-svelte-reactivity` and `svelte/require-each-key` are on. Existing hits have a targeted `eslint-disable-next-line` and a reason. Leave those call sites on `URLSearchParams`, and leave those `{#each}` blocks unkeyed, unless changing that behavior is the point of the pull request.
 
 `.prettierignore` skips `src/App.svelte`, `DeskFilters.svelte`, `EvidencePanel.svelte`, `PriceChart.svelte`, `SubnetTable.svelte`, `src/chart.ts`, `src/cohort.test.ts`, and `src/desk.css`. Prettier would rewrite text in those templates, reflow the stylesheet, or rewrap the two scripts.
