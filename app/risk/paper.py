@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.btbs_read import tao_reserve
-from app.database.models import Block, LiquidityEstimate, MarketRegime, SubnetCorrelation, WhaleEvent
+from app.database.models import Block, LiquidityEstimate, MarketRegime, WhaleEvent
 from app.database.models.btss import Strategy, StrategySignal, StrategyVersion
 from app.risk.decision import Decision, Policy, RiskRequest
 from app.risk.store import record
@@ -150,21 +150,9 @@ def _regime(session: Session, signal: StrategySignal) -> MarketRegime | None:
 
 
 def _correlation(session: Session, signal: StrategySignal) -> tuple[Decimal | None, int | None]:
-    row = session.scalars(
-        select(SubnetCorrelation)
-        .where(
-            or_(
-                SubnetCorrelation.lifecycle_a == signal.lifecycle_id,
-                SubnetCorrelation.lifecycle_b == signal.lifecycle_id,
-            ),
-            SubnetCorrelation.as_of_block <= signal.as_of_block,
-        )
-        .order_by(SubnetCorrelation.as_of_block.desc())
-        .limit(1)
-    ).first()
-    if row is None:
-        return None, None
-    return row.coefficient, row.observations
+    from app.paper.universe import stored_correlation
+
+    return stored_correlation(session, signal.lifecycle_id, signal.as_of_block)
 
 
 def _whales(session: Session, signal: StrategySignal) -> int:

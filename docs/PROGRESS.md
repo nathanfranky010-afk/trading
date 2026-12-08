@@ -1,5 +1,12 @@
 # Progress
 
+## Paper can fill an in-universe signal — 2026-12-08
+
+Status: realtime paper passes stored spot returns into the risk check, quotes every traded bar from the cursor through the strategies watermark (at most `paper.follow.max_lag_blocks`), and rejects a subnet that is not in the latest 24h pearson universe with `outside_universe`. `execution_enabled` stays false. No migration.
+
+- Correlation uses the latest 24h pearson row at or before the signal block that has a coefficient and at least 30 observations. An empty 7d row is ignored. An in-universe `inactive_price` row still fails as `missing_correlation`.
+- Restart only the paper worker.
+
 ## SQLAlchemy 2.0 import — 2026-12-08
 
 Status: `app.strategy.validation` no longer imports `distinct_on`, which SQLAlchemy 2.0.58 does not provide. The latest review is `max(id)` per version. `sqlalchemy==2.0.58` is pinned. `execution_enabled` stays false. No migration.

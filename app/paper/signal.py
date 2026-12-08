@@ -15,6 +15,7 @@ from app.database.models.btss import StrategyCheckpoint, StrategySignal, Strateg
 from app.paper.account import post_buy, post_sell, snapshot
 from app.strategy.inputs import holdings_at
 from app.paper.follow import realtime_signal_is_stale
+from app.paper.universe import signal_outside_universe
 from app.paper.boundary import PaperAuthorization
 from app.risk.decision import Decision, Policy
 from app.risk.paper import PaperBook, paper
@@ -62,6 +63,16 @@ def propose(
             requested_rao,
             evaluated_at,
             Proposal(blocked or "missing_signal", None, 0, None, False),
+            authorization,
+        )
+    if signal_outside_universe(session, signal.lifecycle_id, signal.as_of_block):
+        return _persist(
+            session,
+            account_id,
+            signal,
+            requested_rao,
+            evaluated_at,
+            Proposal("outside_universe", None, 0, None, False),
             authorization,
         )
     book = _book(session, current, signal, evaluated_at, requested_rao, returns)

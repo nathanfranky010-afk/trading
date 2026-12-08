@@ -14,20 +14,38 @@ from app.backtesting.execution.runtime_quote import DIRECTIONS, QuoteRequest
 from app.database.models.base import RAO_PER_TAO
 from app.database.models.btas import LiquidityEstimate
 from app.database.models.btss import StrategySignal
+from app.paper.universe import quote_block_window, quote_candidates
 from app.workers.backtest import _store
 
 TRADED = {**DIRECTIONS, "REDUCE": "alpha_to_tao"}
 
 
-def signals_needing_quotes(session: Session, limit: int) -> list[StrategySignal]:
-    """Newest traded signals. Stored quotes are skipped later, one size at a time."""
+def signals_needing_quotes(
+    session: Session,
+    *,
+    cursor_block: int | None,
+    watermark: int | None,
+    max_blocks: int,
+    in_universe,
+) -> list[StrategySignal]:
+    """Traded signals on each bar from the paper cursor through the strategies watermark.
+
+    The span is at most `max_blocks`. A subnet outside the correlation universe is not quoted.
+    The quote block stays the signal block. `in_universe(lifecycle_id, block)` is that test.
+    """
+    if watermark is None:
+        return []
+    start, end = quote_block_window(cursor_block, int(watermark), max_blocks)
     rows = session.scalars(
         select(StrategySignal)
-        .where(StrategySignal.action.in_(tuple(TRADED)))
-        .order_by(StrategySignal.as_of_block.desc(), StrategySignal.signal_id.desc())
-        .limit(limit)
+        .where(
+            StrategySignal.action.in_(tuple(TRADED)),
+            StrategySignal.as_of_block > start,
+            StrategySignal.as_of_block <= end,
+        )
+        .order_by(StrategySignal.as_of_block, StrategySignal.lifecycle_id, StrategySignal.signal_id)
     ).all()
-    return list(rows)
+    return quote_candidates(rows, start=start, end=end, in_universe=in_universe)
 
 
 def quote_plan(signals, sizes_tao, stored: set[tuple[int, int, str, int]]) -> list[QuoteRequest]:
