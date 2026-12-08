@@ -5,7 +5,6 @@ from __future__ import annotations
 from decimal import Decimal
 from types import SimpleNamespace
 
-from app.paper.features import SpotFeatures
 from app.paper.quotes import TRADED
 from app.paper.universe import (
     CorrelationRow,
@@ -14,20 +13,26 @@ from app.paper.universe import (
     quote_candidates,
     universe_contains,
 )
-from app.paper.worker import realtime_returns
+from app.paper.worker import returns_provider
 
 WHEN_BLOCK = 100
 
 
 def test_realtime_passes_stored_returns(monkeypatch) -> None:
-    def fake(session, lifecycle_id, as_of_block, **kwargs):
-        assert lifecycle_id == 4
-        assert as_of_block == 20
-        return SpotFeatures(1, 2, (Decimal("0.01"), Decimal("-0.02")), Decimal("0.02"), None)
+    calls = []
 
-    monkeypatch.setattr("app.paper.worker.spot_features", fake)
+    def fake(session, lifecycle_id, as_of_block):
+        calls.append((lifecycle_id, as_of_block))
+        return (Decimal("0.01"), Decimal("-0.02"))
+
+    monkeypatch.setattr("app.paper.worker.spot_returns", fake)
     signal = SimpleNamespace(lifecycle_id=4, as_of_block=20)
-    assert realtime_returns(None, signal) == (Decimal("0.01"), Decimal("-0.02"))
+    load = returns_provider(None, signal, {})
+    assert calls == []
+    assert load() == (Decimal("0.01"), Decimal("-0.02"))
+    assert calls == [(4, 20)]
+    assert load() == (Decimal("0.01"), Decimal("-0.02"))
+    assert calls == [(4, 20)]
 
 
 def test_quotes_cover_every_bar_and_skip_the_outside_subnet() -> None:

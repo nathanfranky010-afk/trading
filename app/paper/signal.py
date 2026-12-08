@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -42,6 +43,7 @@ def propose(
     returns: tuple[Decimal, ...] | None = None,
     *,
     authorization: PaperAuthorization | None = None,
+    returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None,
 ) -> Proposal:
     """Record a risk decision. An approval fills from the stored quote and posts no second leg."""
     if authorization is not None and authorization.account_id != account_id:
@@ -75,7 +77,15 @@ def propose(
             Proposal("outside_universe", None, 0, None, False),
             authorization,
         )
-    book = _book(session, current, signal, evaluated_at, requested_rao, returns)
+    book = _book(
+        session,
+        current,
+        signal,
+        evaluated_at,
+        requested_rao,
+        returns,
+        None if returns is not None else returns_provider,
+    )
     decision = paper(session, policy, signal.signal_id, book, adjust_cash=False)
     if _filled(session, current.account_id, decision.decision_id):
         proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
@@ -121,7 +131,15 @@ def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
     return None
 
 
-def _book(session: Session, current, signal: StrategySignal, evaluated_at: datetime, requested_rao: int | None, returns) -> PaperBook:
+def _book(
+    session: Session,
+    current,
+    signal: StrategySignal,
+    evaluated_at: datetime,
+    requested_rao: int | None,
+    returns,
+    returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None,
+) -> PaperBook:
     held = current.alpha_rao.get(signal.lifecycle_id)
     spots = {lifecycle_id: None for lifecycle_id in current.alpha_rao}
     if signal.reference_price_rao is not None:
@@ -136,6 +154,7 @@ def _book(session: Session, current, signal: StrategySignal, evaluated_at: datet
         peak_equity_rao=equity,
         returns=returns,
         holdings_rao=_pinned_holdings(session, current.account_id, signal.as_of_block),
+        returns_provider=returns_provider,
     )
 
 

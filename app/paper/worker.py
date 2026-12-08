@@ -15,7 +15,7 @@ from app.database.models import Block
 from app.database.models.btps import PaperAlert, PaperAttempt, PaperWorker
 from app.database.models.btss import StrategyCheckpoint, StrategySignal
 from app.config.loader import load_config
-from app.paper.features import spot_features
+from app.paper.features import spot_returns
 from app.paper.policy import PaperRiskLimits, stored_policy
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
@@ -99,9 +99,16 @@ def emergency_stop(session: Session, account_id: int, updated_at: datetime) -> s
     return row.status
 
 
-def realtime_returns(session: Session, signal) -> tuple | None:
-    """The same stored spot returns the replay passes. A short history stays missing."""
-    return spot_features(session, signal.lifecycle_id, signal.as_of_block).returns
+def returns_provider(session: Session, signal, cache: dict[tuple[int, int], tuple | None]):
+    """Load returns only when the risk check asks. One load per subnet and block in this pass."""
+
+    def load() -> tuple | None:
+        key = (int(signal.lifecycle_id), int(signal.as_of_block))
+        if key not in cache:
+            cache[key] = spot_returns(session, key[0], key[1])
+        return cache[key]
+
+    return load
 
 
 def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPass:
@@ -118,6 +125,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version),
     )
     processed = 0
+    returns_cache: dict[tuple[int, int], tuple | None] = {}
     for signal in _pending(session, row, checkpoint.watermark_block, limit):
         block = session.get(Block, signal.as_of_block)
         if block is None:
@@ -134,7 +142,8 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
                     signal.signal_id,
                     signal.as_of,
                     int(row.requested_rao),
-                    realtime_returns(session, signal),
+                    None,
+                    returns_provider=returns_provider(session, signal, returns_cache),
                 )
                 reason = proposal.reason
                 decision_id = None if proposal.decision is None else proposal.decision.decision_id
