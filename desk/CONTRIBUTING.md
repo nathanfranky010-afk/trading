@@ -1,0 +1,19 @@
+# Contributing to the desk
+
+Pull requests that are only for the desk edit `desk/**`. Do not edit `app/`, `migrations/`, or other backend paths in a desk pull request. Write the API or schema need in the pull request and hand it to the backend owner (`@nathanfranky010-afk` in `.github/CODEOWNERS`). He reviews `/app/api/`, `/migrations/`, and the other backend paths.
+
+## Pull request checklist
+
+- Plain-language summary of what a person sees, or a note that nothing visible changed.
+- Screenshots for a user-interface change.
+- Bundle size before and after. The budgets live in `scripts/check-bundle.mjs`. Say so if you raise them.
+- Paper trading only. Do not add a control that signs, submits, or broadcasts a transaction. Execution stays off.
+- Do not commit `.env` or any secret. Do not read or print `.env` or secret files in the pull request, the logs, or the diff.
+
+## Checks
+
+From `desk/`: `npm test`, `npx tsc --noEmit`, `npm run svelte-check`, `npm run lint`, `npm run format:check`, `npm run build`, and `npm run bundle:check`.
+
+`svelte/prefer-svelte-reactivity` and `svelte/require-each-key` are off in `eslint.config.js`. Turning them on would mean editing how query strings update or how list rows are reused. Leave them off unless that change is the point of the pull request.
+
+`.prettierignore` skips `src/App.svelte`, `DeskFilters.svelte`, `EvidencePanel.svelte`, `PriceChart.svelte`, `SubnetTable.svelte`, `src/chart.ts`, `src/cohort.test.ts`, and `src/desk.css`. Prettier would rewrite text in those templates, reflow the stylesheet, or rewrap the two scripts.
