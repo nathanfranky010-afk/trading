@@ -1,1 +1,1 @@
-Chromium smoke test for the current desk. `playwright.config.ts` previews the Vite build and `route.ts` answers `/v1/*` from `tests/fixtures/`. No API and no database.
+Chromium smoke test for the current desk. `playwright.config.ts` previews the Vite build and `route.ts` answers `/v1/*` from `tests/fixtures/`. Any other same-origin request that is not a static build asset (JS, CSS, fonts, images, or index.html, including the `/desk/` document) fails the test and names the URL. No API and no database.
