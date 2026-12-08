@@ -18,7 +18,15 @@ from app.database.models.btss import StrategyCheckpoint, StrategySignal
 from app.config.loader import load_config
 from app.paper.features import spot_returns
 from app.paper.policy import PaperRiskLimits, stored_policy
-from app.paper.quotes import buy_needs_quote, stored_quote_keys
+from app.paper.quotes import (
+    buy_needs_quote,
+    clear_quote_hold,
+    note_quote_hold,
+    quote_hold_decision,
+    quote_hold_progress,
+    signal_would_be_quoted,
+    stored_quote_keys,
+)
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
 
@@ -147,12 +155,31 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
             int(row.requested_rao),
             stored_quotes,
         ):
-            logging.getLogger("btis.workers").info(
-                "paper quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
-                signal.as_of_block,
-                signal.lifecycle_id,
+            passes, blocks = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
+            decision = quote_hold_decision(
+                quotable=signal_would_be_quoted(session, signal),
+                passes_waited=passes,
+                blocks_waited=blocks,
             )
-            break
+            if decision == "wait":
+                note_quote_hold(account_id, signal.signal_id, int(checkpoint.watermark_block))
+                logging.getLogger("btis.workers").info(
+                    "paper quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
+                    signal.as_of_block,
+                    signal.lifecycle_id,
+                )
+                break
+            clear_quote_hold(account_id, signal.signal_id)
+            if decision == "release":
+                logging.getLogger("btis.workers").info(
+                    "paper quote hold released block=%s lifecycle=%s passes=%s blocks=%s execution_enabled=false",
+                    signal.as_of_block,
+                    signal.lifecycle_id,
+                    passes,
+                    blocks,
+                )
+        else:
+            clear_quote_hold(account_id, signal.signal_id)
         if attempt is None:
             try:
                 proposal = propose(

@@ -132,6 +132,45 @@ def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, s
     return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
 
 
+QUOTE_HOLD_PASSES = 4
+QUOTE_HOLD_BLOCKS = 30
+_holds: dict[tuple[int, str], tuple[int, int]] = {}
+
+
+def reset_quote_holds() -> None:
+    _holds.clear()
+
+
+def quote_hold_progress(account_id: int, signal_id: str, watermark: int) -> tuple[int, int]:
+    """Passes already waited, and how far the watermark has moved since the first wait."""
+    passes, started = _holds.get((int(account_id), signal_id), (0, int(watermark)))
+    return passes, int(watermark) - int(started)
+
+
+def note_quote_hold(account_id: int, signal_id: str, watermark: int) -> None:
+    key = (int(account_id), signal_id)
+    passes, started = _holds.get(key, (0, int(watermark)))
+    _holds[key] = (passes + 1, started)
+
+
+def clear_quote_hold(account_id: int, signal_id: str) -> None:
+    _holds.pop((int(account_id), signal_id), None)
+
+
+def quote_hold_decision(*, quotable: bool, passes_waited: int, blocks_waited: int) -> str:
+    """`wait`, `release`, or `proceed`.
+
+    A buy paper will not quote proceeds to its normal rejection. A quotable buy
+    waits until the pass cap or the watermark moves the block cap, then the
+    caller records `no_quote` and advances.
+    """
+    if not quotable:
+        return "proceed"
+    if passes_waited >= QUOTE_HOLD_PASSES or blocks_waited >= QUOTE_HOLD_BLOCKS:
+        return "release"
+    return "wait"
+
+
 def signal_would_be_quoted(session, signal) -> bool:
     """Paper requests a chain quote only for a validated, approved BUY inside the universe."""
     if getattr(signal, "action", None) != "BUY":

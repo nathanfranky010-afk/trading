@@ -1,5 +1,12 @@
 # Progress
 
+## Paper holds the cursor only for a buy it will quote — 2026-12-08
+
+Status: a realtime BUY with no stored quote holds the cursor only after validation, approval, and the correlation universe. Anything else is rejected in the normal way and the cursor advances. The hold gives up after 4 passes or after the strategies watermark moves 30 blocks, and that pass records `no_quote`. `execution_enabled` stays false. No migration. No new config keys.
+
+- Restart only the paper worker for this behavior.
+- A change to the config schema, such as the `paper.quotes` section, is loaded by every worker. Restart those processes together. An old process crashes with `paper.quotes: Extra inputs are not permitted`. That set is the strategies worker, the paper worker, analytics, the live collector, backfill, health, the API, the research app, the outside-signals collector, and telegram.
+
 ## Paper retries an unvalidated attempt after the signal is validated — 2026-12-08
 
 Status: each realtime pass re-runs up to 10 attempts whose reason is still `unvalidated`, once the signal is `VALIDATED` and the strategy version's latest review is `APPROVED`, and the signal block is within `paper.follow.max_lag_blocks` of the strategies watermark. The new outcome replaces the attempt reason. A `recheck` alert keeps the prior reason. Other reasons are left alone. A signal older than the window is left alone. The cursor and skip-ahead are unchanged. A second pass does not fill the same signal again. `execution_enabled` stays false. No migration.
