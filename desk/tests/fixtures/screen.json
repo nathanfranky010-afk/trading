@@ -1,0 +1,55 @@
+{
+  "decision": {
+    "network": "finney",
+    "block_number": 8123456,
+    "block_hash": "0xde5c000000000000000000000000000000000000000000000000000000000001",
+    "score_version": "btas-score-pctrank-v1"
+  },
+  "counts": {
+    "ranked": 2,
+    "excluded": 1,
+    "unscored": 0,
+    "root": 0,
+    "inactive": 0,
+    "alpha": 3
+  },
+  "rows": [
+    {
+      "lifecycle_id": 7,
+      "netuid": 7,
+      "state": "ranked",
+      "rank": 1,
+      "score": "81.05",
+      "excluded_reason": null,
+      "reserve_rao": "120000000000",
+      "spot_rao": "4200000",
+      "missing": [],
+      "signal": "HOLD"
+    },
+    {
+      "lifecycle_id": 18,
+      "netuid": 18,
+      "state": "ranked",
+      "rank": 2,
+      "score": "64.2",
+      "excluded_reason": null,
+      "reserve_rao": null,
+      "spot_rao": "3100000",
+      "missing": ["signal"],
+      "signal": null
+    },
+    {
+      "lifecycle_id": 41,
+      "netuid": 41,
+      "state": "excluded",
+      "rank": null,
+      "score": null,
+      "excluded_reason": "below_min_reserve",
+      "reserve_rao": "5000000000",
+      "spot_rao": "1000000",
+      "missing": [],
+      "signal": null
+    }
+  ],
+  "next_cursor": null
+}

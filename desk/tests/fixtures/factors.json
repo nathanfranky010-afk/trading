@@ -1,0 +1,23 @@
+{
+  "rows": [
+    {
+      "id": 1,
+      "signal_id": "sig-fixture-northwind-7",
+      "name": "momentum_12",
+      "value": "0.71",
+      "weight": "0.20",
+      "contribution": "0.142",
+      "source_id": "fixture-momentum"
+    },
+    {
+      "id": 2,
+      "signal_id": "sig-fixture-northwind-7",
+      "name": "reserve_tao",
+      "value": "120",
+      "weight": "0.25",
+      "contribution": "0.30",
+      "source_id": "fixture-reserve"
+    }
+  ],
+  "next_cursor": null
+}

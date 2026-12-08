@@ -1,6 +1,9 @@
 node_modules
 build
 package-lock.json
+playwright-report
+test-results
+blob-report
 
 # Left as written. Prettier rewrites template text, reflows desk.css, or rewraps the two scripts.
 src/App.svelte

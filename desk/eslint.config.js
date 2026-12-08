@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["build/**", "node_modules/**"],
+    ignores: ["build/**", "node_modules/**", "playwright-report/**", "test-results/**", "blob-report/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

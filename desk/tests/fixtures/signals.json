@@ -1,0 +1,27 @@
+{
+  "rows": [
+    {
+      "signal_id": "sig-fixture-northwind-7",
+      "run_id": 1,
+      "version_id": 1,
+      "lifecycle_id": 7,
+      "netuid": 7,
+      "action": "HOLD",
+      "signal_score": "0.62",
+      "score_is_probability": false,
+      "as_of_block": 8123456,
+      "as_of": "2026-12-08T12:00:00+00:00",
+      "expires_at": "2026-12-08T18:00:00+00:00",
+      "reference_price_rao": "4200000",
+      "entry_quote_rao": null,
+      "data_quality": "complete",
+      "validation_status": "UNVALIDATED",
+      "execution_enabled": false,
+      "reasons": ["paper fixture"],
+      "input_version": "fixture-inputs-v1",
+      "target_strategy": null,
+      "regime_map_note": null
+    }
+  ],
+  "next_cursor": null
+}

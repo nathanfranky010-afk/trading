@@ -1,0 +1,100 @@
+{
+  "row": {
+    "as_of_block": 8123456,
+    "coverage": {
+      "present": [
+        "capital_flow",
+        "price_momentum",
+        "whale_behavior",
+        "trading_volume",
+        "liquidity",
+        "subnet_fundamentals",
+        "market_regime"
+      ],
+      "missing": []
+    },
+    "excluded_reason": null,
+    "lifecycle_id": 7,
+    "rank": 1,
+    "score": "81.05",
+    "score_version": "btas-score-pctrank-v1"
+  },
+  "components": [
+    {
+      "as_of_block": 8123456,
+      "contribution": "22.5",
+      "evidence": null,
+      "factor": "capital_flow",
+      "factor_score": "90",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "25"
+    },
+    {
+      "as_of_block": 8123456,
+      "contribution": "16",
+      "evidence": null,
+      "factor": "price_momentum",
+      "factor_score": "80",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "20"
+    },
+    {
+      "as_of_block": 8123456,
+      "contribution": "10.5",
+      "evidence": null,
+      "factor": "whale_behavior",
+      "factor_score": "70",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "15"
+    },
+    {
+      "as_of_block": 8123456,
+      "contribution": "12.75",
+      "evidence": null,
+      "factor": "trading_volume",
+      "factor_score": "85",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "15"
+    },
+    {
+      "as_of_block": 8123456,
+      "contribution": "7.5",
+      "evidence": null,
+      "factor": "liquidity",
+      "factor_score": "75",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "10"
+    },
+    {
+      "as_of_block": 8123456,
+      "contribution": "8.8",
+      "evidence": null,
+      "factor": "subnet_fundamentals",
+      "factor_score": "88",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "10"
+    },
+    {
+      "as_of_block": 8123456,
+      "contribution": "3",
+      "evidence": null,
+      "factor": "market_regime",
+      "factor_score": "60",
+      "lifecycle_id": 7,
+      "score_version": "btas-score-pctrank-v1",
+      "weight_pct": "5"
+    }
+  ],
+  "coverage": {
+    "stream": "analytics_scores",
+    "last_block": 8123456,
+    "freshness": "current",
+    "lag_blocks": 0
+  }
+}
