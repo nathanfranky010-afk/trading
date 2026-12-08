@@ -1,4 +1,4 @@
-/** Warehouse refresh. Twelve seconds, and only while auto is on. A new pass aborts the previous one. */
+/** Warehouse refresh. Twelve seconds, and only while auto is on. A new pass aborts the previous one. Unmount aborts the pass in flight. */
 
 export const REFRESH_MS = 12_000;
 
@@ -24,6 +24,13 @@ export class RefreshLoop {
 
   currentSignal(): AbortSignal | null {
     return this.current?.signal ?? null;
+  }
+
+  /** Drop the in-flight read. A late response must not redirect or paint an error. */
+  abort(): void {
+    this.ticket += 1;
+    this.current?.abort();
+    this.current = null;
   }
 
   start(refresh: () => void, auto: () => boolean): () => void {

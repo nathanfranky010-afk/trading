@@ -8,9 +8,12 @@ import {
   names,
   opportunityRanking,
   pin,
+  resetSigningIn,
   screen,
+  SIGN_IN_MESSAGE,
   signalFactors,
   signals,
+  signInHref,
   taoUsd,
 } from "./client.ts";
 
@@ -111,19 +114,73 @@ test("desk reads keep the path, query order, and encoding", async () => {
   }
 });
 
+test("the sign-in link keeps the path and the query", () => {
+  assert.equal(SIGN_IN_MESSAGE, "Sign in to read the warehouse.");
+  assert.equal(signInHref({ pathname: "/desk/", search: "?lifecycle=7" }), "/login?next=%2Fdesk%2F%3Flifecycle%3D7");
+});
+
 test("a 401 redirects to sign-in and still rejects", async () => {
+  resetSigningIn();
   const fetched = installFetch(401, { error: { message: "nope" } });
   const page = installLocation("/desk/", "?lifecycle=7");
   const signal = new AbortController().signal;
   try {
     await assert.rejects(pin(signal), (error: unknown) => {
-      return error instanceof ApiError && error.status === 401 && error.message === "Sign in to read the warehouse.";
+      return error instanceof ApiError && error.status === 401 && error.message === SIGN_IN_MESSAGE;
     });
     assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F%3Flifecycle%3D7"]);
     assert.equal(fetched.calls[0]?.url, "/v1/market/pin");
   } finally {
     fetched.restore();
     page.restore();
+    resetSigningIn();
+  }
+});
+
+test("concurrent 401s redirect once and later reads omit the sign-in sentence", async () => {
+  resetSigningIn();
+  const fetched = installFetch(401, { error: { message: "nope" } });
+  const page = installLocation("/desk/", "?lifecycle=7");
+  const signal = new AbortController().signal;
+  try {
+    const first = pin(signal);
+    const second = coverage(signal);
+    await assert.rejects(first, (error: unknown) => {
+      return error instanceof ApiError && error.status === 401 && error.message === SIGN_IN_MESSAGE;
+    });
+    await assert.rejects(second, (error: unknown) => {
+      return error instanceof ApiError && error.status === 401 && error.message === "";
+    });
+    assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F%3Flifecycle%3D7"]);
+    await assert.rejects(names(signal), (error: unknown) => {
+      return error instanceof ApiError && error.status === 401 && error.message === "";
+    });
+    assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F%3Flifecycle%3D7"]);
+  } finally {
+    fetched.restore();
+    page.restore();
+    resetSigningIn();
+  }
+});
+
+test("a background 401 does not navigate or use up the sign-in redirect", async () => {
+  resetSigningIn();
+  const fetched = installFetch(401, { error: { message: "nope" } });
+  const page = installLocation("/desk/", "");
+  const signal = new AbortController().signal;
+  try {
+    await assert.rejects(pin(signal, { redirectOnUnauthorized: false }), (error: unknown) => {
+      return error instanceof ApiError && error.status === 401 && error.message === "";
+    });
+    assert.deepEqual(page.assigned, []);
+    await assert.rejects(taoUsd(signal), (error: unknown) => {
+      return error instanceof ApiError && error.status === 401 && error.message === SIGN_IN_MESSAGE;
+    });
+    assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F"]);
+  } finally {
+    fetched.restore();
+    page.restore();
+    resetSigningIn();
   }
 });
 
