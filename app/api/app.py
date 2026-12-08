@@ -1379,6 +1379,9 @@ def create_app(
 
     @app.get("/desk/{asset:path}", response_model=None)
     def desk_asset(asset: str) -> FileResponse | HTMLResponse:
+        # `/desk/` has an empty path. Serve the index so `/desk/#/kit` keeps its hash.
+        if asset in {"", "/"}:
+            return _desk_file("index.html")
         return _desk_file(asset)
 
     return app
