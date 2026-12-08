@@ -74,7 +74,7 @@ def test_returns_are_not_loaded_before_quote_correlation_or_for_a_sell() -> None
                 action="SELL",
                 held_alpha_rao=2_000,
                 requested_rao=1_000,
-                quote_size_rao=1_000,
+                quote_size_rao=2_000,
                 quote_output_rao=500,
                 returns_provider=provider,
             ),

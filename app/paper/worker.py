@@ -30,7 +30,7 @@ from app.paper.quotes import (
     stored_quote_keys,
 )
 from app.paper.recheck import within_recheck_window
-from app.risk.decision import exit_fill_size
+from app.risk.decision import exit_alpha_rao
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
 
@@ -167,7 +167,13 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         attempt = session.scalar(
             select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
         )
-        exit_size = exit_fill_size(int(row.requested_rao), held_alpha.get(int(signal.lifecycle_id), 0))
+        price = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+        exit_alpha = exit_alpha_rao(
+            signal.action,
+            int(row.requested_rao),
+            held_alpha.get(int(signal.lifecycle_id), 0),
+            price,
+        )
         exit_missing = (
             signal.signal_id in quote_exit_ids
             and int(signal.lifecycle_id) in approved_exits
@@ -178,7 +184,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
                 signal.action,
                 int(signal.lifecycle_id),
                 int(signal.as_of_block),
-                0 if exit_size is None else exit_size,
+                0 if exit_alpha is None else exit_alpha,
                 stored_quotes,
             )
         )

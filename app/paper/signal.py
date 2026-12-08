@@ -282,10 +282,11 @@ def _filled(session: Session, account_id: int, decision_id: str) -> bool:
 def _fill(session: Session, account_id: int, signal: StrategySignal, decision: Decision, evaluated_at: datetime) -> bool:
     """Post the stored quote output. The quote size is the gross input, fee included.
 
-    A sell matches one non-stale ``alpha_to_tao`` row for this lifecycle at
-    ``as_of_block`` whose ``size_rao`` equals the permitted alpha. That amount
-    is the requested sell size when it does not exceed the held alpha. A buy
-    matches ``tao_to_alpha`` the same way.
+    A SELL or REDUCE matches one non-stale ``alpha_to_tao`` row for this
+    lifecycle at ``as_of_block`` whose ``size_rao`` equals the permitted alpha
+    rao. A SELL permits every held alpha rao. A REDUCE permits the alpha rao
+    worth the requested TAO rao at the stored spot, capped at the held alpha.
+    A buy matches ``tao_to_alpha`` at the requested TAO rao.
     """
     if decision.permitted_rao is None:
         return False

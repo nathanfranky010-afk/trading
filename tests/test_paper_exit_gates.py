@@ -471,7 +471,7 @@ def _signal(
     return signal
 
 
-def _book_exit(connection, session: Session, lifecycle: int, block: int) -> None:
+def _book_exit(connection, session: Session, lifecycle: int, block: int, *, alpha_rao: int = 5_000) -> None:
     ensure_block_span(connection, block - 1, block + 1)
     digest = uuid.uuid4().hex
     session.add(
@@ -491,7 +491,7 @@ def _book_exit(connection, session: Session, lifecycle: int, block: int) -> None
             lifecycle_id=lifecycle,
             block_number=block,
             direction="alpha_to_tao",
-            size_rao=SELL,
+            size_rao=alpha_rao,
             model_version="paper-v1",
             output_rao=TAO,
             slippage_rao=0,

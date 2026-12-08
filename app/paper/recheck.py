@@ -43,15 +43,17 @@ def _exit_quote_on_hold(
     session: Session,
     account_id: int,
     signal: StrategySignal,
-    requested_rao: int,
+    requested_tao_rao: int,
     watermark: int | None,
     max_lag_blocks: int,
     stored: set[tuple[int, int, str, int]],
 ) -> bool:
     """True only while the quote plan's exit is inside an open quote hold.
 
-    A late exit with no hold yet is rechecked, as it was before the hold existed.
-    The hold uses the same account and signal key as the worker. Once the pass
+    ``requested_tao_rao`` is the paper order size in TAO rao. The alpha rao
+    the hold looks up is the same size the quote plan requests. A late exit
+    with no hold yet is rechecked, as it was before the hold existed. The
+    hold uses the same account and signal key as the worker. Once the pass
     or block cap is reached, recheck resolves the attempt.
     """
     if signal.action not in EXIT_ACTIONS or watermark is None:
@@ -62,10 +64,11 @@ def _exit_quote_on_hold(
     if signal.signal_id not in {row.signal_id for row in planned}:
         return False
     from app.paper.account import snapshot
-    from app.risk.decision import exit_fill_size
+    from app.risk.decision import exit_alpha_rao
 
     held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
-    size = exit_fill_size(requested_rao, held)
+    price = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+    size = exit_alpha_rao(signal.action, requested_tao_rao, held, price)
     if size is None or not exit_needs_quote(
         signal.action, int(signal.lifecycle_id), int(signal.as_of_block), size, stored
     ):

@@ -1,5 +1,11 @@
 # Progress
 
+## A SELL closes the position and a REDUCE sells the requested TAO — 2026-12-08
+
+Status: the paper order size is TAO rao. A SELL sends every held alpha rao, so the alpha balance reaches zero and the lifecycle leaves the book. A REDUCE converts that TAO rao into alpha rao at the signal's reference price (TAO rao per 1 alpha) and caps it at the held alpha. The sell quote takes alpha in, so the quote plan, the quote hold, recheck, the risk lookup, and the fill all use that alpha rao. No migration. No config change. `execution_enabled` stays false.
+
+- Restart only `btis-desktop-paper.service`.
+
 ## Skip-ahead also stops for a held exit — 2026-12-08
 
 Status: a follow jump stops on the bar before the oldest untried validated SELL or REDUCE on a lifecycle the account still holds, the same way it stops for an untried validated BUY. A BUY that already has an attempt, including `position_limit`, does not hold the cursor. The skip log prints the number of unvalidated buys it noted. The quote step stores one `alpha_to_tao` quote for the newest exit on each held lifecycle whose opener is still approved, at the signal block and at `min(requested, held alpha)`. A missing quote on that newest exit holds the cursor for the same pass and block cap as a buy, then the exit is `no_quote` and later signals run. Recheck leaves that attempt unvalidated only while the same hold is still open. An older exit on the same lifecycle does not wait. No migration. No config change. `execution_enabled` stays false.
