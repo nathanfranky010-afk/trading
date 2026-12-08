@@ -1,4 +1,4 @@
-/** Answer `/v1/*` from hand-made JSON so the desk never needs the API or a database. */
+/** Answer `/v1/*` from hand-made JSON. Any other same-origin request that is not a static build asset fails the test. */
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -7,6 +7,28 @@ import { fileURLToPath } from "node:url";
 import type { Page, Route } from "@playwright/test";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../fixtures");
+
+/** Matches `baseURL` in `playwright.config.ts`. */
+const APP_ORIGIN = "http://127.0.0.1:4173";
+
+const STATIC_EXTENSION = /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|mjs|otf|png|svg|ttf|webp|woff2?)$/i;
+
+function isIndexDocument(pathname: string): boolean {
+  // Vite preview serves the built index at `/desk/` as well as `index.html`.
+  return pathname === "/desk" || pathname === "/desk/" || pathname.endsWith("/index.html");
+}
+
+export function isStaticBuildAsset(pathname: string): boolean {
+  return isIndexDocument(pathname) || STATIC_EXTENSION.test(pathname);
+}
+
+/** A string fails the test and names the URL. Null lets a static asset, another origin, or `/v1/` through. */
+export function unexpectedSameOrigin(method: string, url: URL): string | null {
+  if (url.origin !== APP_ORIGIN) return null;
+  if (isStaticBuildAsset(url.pathname)) return null;
+  if (url.pathname.startsWith("/v1/")) return null;
+  return `Unexpected same-origin request ${method} ${url.href}`;
+}
 
 export interface ApiTraffic {
   screen: string[];
@@ -80,53 +102,58 @@ async function fulfill(route: Route, body: unknown, status = 200): Promise<void>
   });
 }
 
+function unexpectedRequest(method: string, url: string): Error {
+  return new Error(`Unexpected same-origin request ${method} ${url}`);
+}
+
 export async function installApi(page: Page): Promise<ApiTraffic> {
   const traffic: ApiTraffic = { screen: [], candles: [] };
-  await page.route(
-    (url) => url.pathname.startsWith("/v1/"),
-    async (route) => {
-      const request = route.request();
-      if (request.method() !== "GET") {
-        throw new Error(`Unexpected ${request.method()} ${request.url()}`);
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const blocked = unexpectedSameOrigin(request.method(), url);
+    if (blocked) throw new Error(blocked);
+    if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/v1/")) {
+      await route.continue();
+      return;
+    }
+    if (request.method() !== "GET") throw unexpectedRequest(request.method(), request.url());
+    const path = url.pathname;
+    if (path === "/v1/market/pin") return fulfill(route, pin);
+    if (path === "/v1/market/screen") {
+      traffic.screen.push(url.search);
+      return fulfill(route, screen);
+    }
+    if (path === "/v1/desk/names") return fulfill(route, names);
+    if (path === "/v1/desk/tao-usd") return fulfill(route, taoUsd);
+    if (path === "/v1/coverage") return fulfill(route, coverage);
+    if (path === "/v1/candles") {
+      traffic.candles.push(url.search);
+      return fulfill(route, candlesFor(url));
+    }
+    if (path === "/v1/signals") {
+      const lifecycleId = url.searchParams.get("lifecycle_id");
+      return fulfill(route, lifecycleId === "7" ? signals : emptySignals);
+    }
+    const factorsMatch = path.match(/^\/v1\/signals\/([^/]+)\/factors$/);
+    if (factorsMatch) {
+      if (factorsMatch[1] !== "sig-fixture-northwind-7") {
+        return fulfill(route, { error: { code: "not_found", message: "Signal was not found", details: {} } }, 404);
       }
-      const url = new URL(request.url());
-      const path = url.pathname;
-      if (path === "/v1/market/pin") return fulfill(route, pin);
-      if (path === "/v1/market/screen") {
-        traffic.screen.push(url.search);
-        return fulfill(route, screen);
+      return fulfill(route, factors);
+    }
+    const rankingMatch = path.match(/^\/v1\/rankings\/opportunities\/(\d+)$/);
+    if (rankingMatch) {
+      if (rankingMatch[1] !== "7") {
+        return fulfill(
+          route,
+          { error: { code: "not_found", message: `No score for lifecycle ${rankingMatch[1]}`, details: {} } },
+          404,
+        );
       }
-      if (path === "/v1/desk/names") return fulfill(route, names);
-      if (path === "/v1/desk/tao-usd") return fulfill(route, taoUsd);
-      if (path === "/v1/coverage") return fulfill(route, coverage);
-      if (path === "/v1/candles") {
-        traffic.candles.push(url.search);
-        return fulfill(route, candlesFor(url));
-      }
-      if (path === "/v1/signals") {
-        const lifecycleId = url.searchParams.get("lifecycle_id");
-        return fulfill(route, lifecycleId === "7" ? signals : emptySignals);
-      }
-      const factorsMatch = path.match(/^\/v1\/signals\/([^/]+)\/factors$/);
-      if (factorsMatch) {
-        if (factorsMatch[1] !== "sig-fixture-northwind-7") {
-          return fulfill(route, { error: { code: "not_found", message: "Signal was not found", details: {} } }, 404);
-        }
-        return fulfill(route, factors);
-      }
-      const rankingMatch = path.match(/^\/v1\/rankings\/opportunities\/(\d+)$/);
-      if (rankingMatch) {
-        if (rankingMatch[1] !== "7") {
-          return fulfill(
-            route,
-            { error: { code: "not_found", message: `No score for lifecycle ${rankingMatch[1]}`, details: {} } },
-            404,
-          );
-        }
-        return fulfill(route, ranking);
-      }
-      throw new Error(`Unexpected API ${path}`);
-    },
-  );
+      return fulfill(route, ranking);
+    }
+    throw unexpectedRequest(request.method(), request.url());
+  });
   return traffic;
 }
