@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chronological, cursorSlot, gap, intervalForRange, intervalMs, latestIndex, plot, withinRange, type Candle } from "./chart.ts";
+import {
+  chronological,
+  cursorSlot,
+  gap,
+  intervalForRange,
+  intervalMs,
+  latestIndex,
+  plot,
+  withinRange,
+  type Candle,
+} from "./chart.ts";
 import { demoInterval } from "./demo.ts";
 
 const ACCEPTED_INTERVALS = new Set(["5m", "15m", "1h", "4h", "24h", "7d", "30d"]);
@@ -96,7 +106,11 @@ test("candles stay oldest-first from either input order", () => {
 });
 
 test("the default cursor is the latest candle when the payload is newest-first", () => {
-  const newestFirst = [candle("2026-11-27T15:00:00.000Z", "3000"), candle("2026-11-27T14:10:00.000Z", null), candle("2026-11-27T14:00:00.000Z", "1000")];
+  const newestFirst = [
+    candle("2026-11-27T15:00:00.000Z", "3000"),
+    candle("2026-11-27T14:10:00.000Z", null),
+    candle("2026-11-27T14:00:00.000Z", "1000"),
+  ];
   const shown = withinRange(newestFirst, "1h", "2026-11-27T15:00:00.000Z");
   const cursor = latestIndex(shown);
   assert.deepEqual(
@@ -112,7 +126,11 @@ test("the default cursor is the latest candle when the payload is newest-first",
 });
 
 test("the cursor line and the readout stay on a candle with no close", () => {
-  const rows = chronological([candle("2026-11-27T14:10:00.000Z", "3000"), candle("2026-11-27T14:00:00.000Z", null), candle("2026-11-27T14:05:00.000Z", "2000")]);
+  const rows = chronological([
+    candle("2026-11-27T14:10:00.000Z", "3000"),
+    candle("2026-11-27T14:00:00.000Z", null),
+    candle("2026-11-27T14:05:00.000Z", "2000"),
+  ]);
   assert.deepEqual(
     rows.map((row) => row.close_price_rao),
     [null, "2000", "3000"],
@@ -145,7 +163,16 @@ test("a range is a time window and the request uses a finer stored interval", ()
     assert.equal(ACCEPTED_INTERVALS.has(item.interval), true);
     assert.notEqual(item.interval, item.range);
     assert.ok(intervalMs(item.interval) < item.seconds * 1000);
-    const shown = withinRange([candle(iso(end + 60_000), "9"), candle(iso(end - item.seconds * 1000 - intervalMs(item.interval)), "1"), candle(iso(end), "3"), candle(iso(end - item.seconds * 1000), "2")], item.range, iso(end));
+    const shown = withinRange(
+      [
+        candle(iso(end + 60_000), "9"),
+        candle(iso(end - item.seconds * 1000 - intervalMs(item.interval)), "1"),
+        candle(iso(end), "3"),
+        candle(iso(end - item.seconds * 1000), "2"),
+      ],
+      item.range,
+      iso(end),
+    );
     assert.deepEqual(
       shown.map((row) => row.close_price_rao),
       ["2", "3"],
