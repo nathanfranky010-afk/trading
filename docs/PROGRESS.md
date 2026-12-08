@@ -1,5 +1,11 @@
 # Progress
 
+## Skip-ahead also stops for a held exit — 2026-12-08
+
+Status: a follow jump stops on the bar before the oldest untried validated SELL or REDUCE on a lifecycle the account still holds, the same way it stops for an untried validated BUY. A BUY that already has an attempt, including `position_limit`, does not hold the cursor. The skip log prints the number of unvalidated buys it noted. No migration. No config change. `execution_enabled` stays false.
+
+- Restart only `btis-desktop-paper.service`.
+
 ## `/desk/` serves the desk index — 2026-12-08
 
 Status: `/desk/` returns the same `index.html` as `/desk` and `/desk/index.html`. The address stays `/desk/`, so a hash such as `#/kit` is kept. `/desk/assets/` and an unknown `/desk/foo` are unchanged. No migration. No config change. `execution_enabled` stays false.

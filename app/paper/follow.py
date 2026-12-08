@@ -1,9 +1,10 @@
 """Jump a follow-mode paper cursor that is too far behind the newest quoted signal.
 
-The jump stops before the oldest untried validated buy in the lag window, so
-that buy is still pending. Unvalidated buys the jump does pass, inside that
-window, get one attempt row. Older signals are not marked. --run does not call
-this. execution_enabled stays false.
+The jump stops before the oldest untried validated buy, and before the oldest
+untried validated sell or reduce on a lifecycle the account still holds. A buy
+that already has an attempt, including position_limit, does not hold the cursor.
+Unvalidated buys the jump does pass, inside the lag window, get one attempt row.
+Older signals are not marked. --run does not call this. execution_enabled stays false.
 """
 
 from __future__ import annotations
@@ -49,8 +50,9 @@ def plan_follow_skip(
     """None when follow should keep walking.
 
     With no anchor, a jump lands on the newest quoted signal. An anchor is the
-    oldest untried validated buy in the lag window. The jump then stops on the
-    bar before that buy, so the normal pass still reaches it.
+    oldest untried validated buy, or the oldest untried validated sell or reduce
+    on a held lifecycle, whichever is earlier. The jump stops on the bar before
+    that signal, so the normal pass still reaches it.
     """
     if not follow or not skip_ahead or head_block is None or not head_signal:
         return None
@@ -121,16 +123,21 @@ def apply_follow_skip(session: Session, worker: PaperWorker, plan: FollowSkip, n
 
 
 def consider_follow_skip(session: Session, worker: PaperWorker, *, max_lag_blocks: int, skip_ahead: bool, now: datetime) -> FollowSkip | None:
-    """Jump when the lag is past the cap, without passing an untried validated buy.
+    """Jump when the lag is past the cap, without passing an untried validated order.
 
-    A cursor that already passed such a buy moves back to the bar before it.
-    Unvalidated buys left behind inside the window get one attempt row.
+    The anchor is the earlier of an untried validated buy and an untried validated
+    sell or reduce on a held lifecycle. A cursor that already passed that signal
+    moves back to the bar before it. Unvalidated buys left behind inside the
+    window get one attempt row.
     """
     if not skip_ahead:
         return None
     watermark = _watermark(session)
-    anchor = None if watermark is None else oldest_untried_approved_buy(session, worker.account_id, watermark, max_lag_blocks)
-    applied = _place_cursor(session, worker, anchor, max_lag_blocks, now)
+    anchor = None
+    anchor_reason = "validated_buy"
+    if watermark is not None:
+        anchor, anchor_reason = _oldest_untried_anchor(session, worker.account_id, watermark, max_lag_blocks)
+    applied = _place_cursor(session, worker, anchor, anchor_reason, max_lag_blocks, now)
     if watermark is not None and worker.last_block is not None:
         noted = note_skipped_unvalidated_buys(
             session,
@@ -157,10 +164,17 @@ def consider_follow_skip(session: Session, worker: PaperWorker, *, max_lag_block
     return applied
 
 
-def _place_cursor(session: Session, worker: PaperWorker, anchor: tuple[int, str] | None, max_lag_blocks: int, now: datetime) -> FollowSkip | None:
-    """Land before an untried validated buy, or on the newest quoted signal."""
+def _place_cursor(
+    session: Session,
+    worker: PaperWorker,
+    anchor: tuple[int, str] | None,
+    anchor_reason: str,
+    max_lag_blocks: int,
+    now: datetime,
+) -> FollowSkip | None:
+    """Land before an untried validated order, or on the newest quoted signal."""
     if anchor is not None and signal_is_stale(worker.last_block, worker.last_signal_id, anchor[0], anchor[1]):
-        return _move(session, worker, anchor[0] - 1, "", now, "validated_buy")
+        return _move(session, worker, anchor[0] - 1, "", now, anchor_reason)
     head = newest_quoted_signal(session)
     if head is None:
         return None
@@ -182,7 +196,7 @@ def _place_cursor(session: Session, worker: PaperWorker, anchor: tuple[int, str]
     if plan is None:
         return None
     skipped = signals_between(session, worker.last_block, worker.last_signal_id, plan.to_block, plan.to_signal_id)
-    reason = "validated_buy" if plan.to_signal_id == "" else plan.reason
+    reason = anchor_reason if plan.to_signal_id == "" else plan.reason
     return _move(session, worker, plan.to_block, plan.to_signal_id, now, reason, skipped=skipped)
 
 
@@ -227,6 +241,52 @@ def untried_approved_buys(session: Session, account_id: int, watermark: int, max
             .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
         ).all()
     )
+
+
+def _oldest_untried_anchor(
+    session: Session, account_id: int, watermark: int, max_lag_blocks: int
+) -> tuple[tuple[int, str] | None, str]:
+    """The earlier untried validated buy or held exit. The reason names which one."""
+    buy = oldest_untried_approved_buy(session, account_id, watermark, max_lag_blocks)
+    exit_anchor = oldest_untried_held_exit(session, account_id, watermark, max_lag_blocks)
+    if buy is None and exit_anchor is None:
+        return None, "validated_buy"
+    if buy is None or (exit_anchor is not None and exit_anchor < buy):
+        return exit_anchor, "validated_exit"
+    return buy, "validated_buy"
+
+
+def oldest_untried_held_exit(session: Session, account_id: int, watermark: int, max_lag_blocks: int) -> tuple[int, str] | None:
+    """Oldest validated SELL or REDUCE on a held lifecycle that this account has not attempted."""
+    if max_lag_blocks < 0:
+        return None
+    from app.paper.policy_validate import EXIT_ACTIONS, held_lifecycle_ids
+
+    held = held_lifecycle_ids(session, account_id)
+    if not held:
+        return None
+    floor = int(watermark) - int(max_lag_blocks)
+    attempted = exists().where(
+        PaperAttempt.account_id == account_id,
+        PaperAttempt.signal_id == StrategySignal.signal_id,
+    )
+    row = session.execute(
+        select(StrategySignal.as_of_block, StrategySignal.signal_id)
+        .where(
+            StrategySignal.action.in_(EXIT_ACTIONS),
+            StrategySignal.lifecycle_id.in_(held),
+            StrategySignal.validation_status == "VALIDATED",
+            StrategySignal.execution_enabled.is_(False),
+            StrategySignal.as_of_block >= floor,
+            StrategySignal.as_of_block <= int(watermark),
+            ~attempted,
+        )
+        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    return int(row[0]), str(row[1])
 
 
 def oldest_untried_approved_buy(session: Session, account_id: int, watermark: int, max_lag_blocks: int) -> tuple[int, str] | None:
@@ -281,9 +341,9 @@ def note_skipped_unvalidated_buys(
             literal("unvalidated"),
         ).where(*filters),
     )
-    result = session.execute(statement)
+    inserted = session.scalars(statement.returning(PaperAttempt.signal_id)).all()
     session.flush()
-    return int(result.rowcount or 0)
+    return len(inserted)
 
 
 def note_skipped_held_exits(
