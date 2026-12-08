@@ -1,5 +1,13 @@
 # Progress
 
+## SQLAlchemy 2.0 import — 2026-12-08
+
+Status: `app.strategy.validation` no longer imports `distinct_on`, which SQLAlchemy 2.0.58 does not provide. The latest review is `max(id)` per version. `sqlalchemy==2.0.58` is pinned. `execution_enabled` stays false. No migration.
+
+- CI installs that pin and imports `app.workers.paper`, `app.api.research`, and `app.strategy.validation`. The desk job never did.
+- Restart the paper worker and the research app after this lands. Strategies, collector, and analytics do not import this symbol.
+- Paper follow `max_lag_blocks` is 150. A strategy batch is about 75 blocks, so the cursor walks that batch instead of jumping over it. A quote is still the one stored on the signal's own block, and `stale_mark` still allows only 5 blocks between that spot and the signal.
+
 ## Auto-validation skips unapproved versions — 2026-12-08
 
 Status: `apply_new_signal_policy` selects only BUY signals whose strategy version's latest review is APPROVED, before the batch limit. `execution_enabled` stays false. No migration.

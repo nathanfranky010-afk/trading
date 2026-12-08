@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
@@ -65,15 +64,25 @@ def revoke_strategy(
 
 
 def latest_reviews():
-    """One row per version. The greatest review id is the latest, matching `latest_review`."""
+    """One row per version. The greatest review id is the latest, matching `latest_review`.
+
+    `max(id)` is the SQLAlchemy 2.0 form of that order. DISTINCT ON is not required.
+    """
+    latest_id = (
+        select(
+            StrategyReview.version_id.label("version_id"),
+            func.max(StrategyReview.id).label("review_id"),
+        )
+        .group_by(StrategyReview.version_id)
+        .subquery("latest_strategy_review_ids")
+    )
     return (
         select(
             StrategyReview.id.label("review_id"),
             StrategyReview.version_id.label("version_id"),
             StrategyReview.status.label("status"),
         )
-        .ext(distinct_on(StrategyReview.version_id))
-        .order_by(StrategyReview.version_id, StrategyReview.id.desc())
+        .join(latest_id, StrategyReview.id == latest_id.c.review_id)
         .subquery("latest_strategy_reviews")
     )
 

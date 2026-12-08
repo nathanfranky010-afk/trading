@@ -113,7 +113,18 @@ def test_an_old_signal_behind_the_cursor_cannot_fill() -> None:
 
 def test_follow_defaults_and_env_override(tmp_path) -> None:
     settings = load_config(project_root() / "config" / "base.yaml", require_database=False, environ={}, env_file=tmp_path / "missing")
-    assert settings.paper.follow.max_lag_blocks == 50
+    assert settings.paper.follow.max_lag_blocks == 150
+    batch = plan_follow_skip(
+        cursor_block=100,
+        cursor_signal="a",
+        head_block=175,
+        head_signal="z",
+        skipped=40,
+        max_lag_blocks=settings.paper.follow.max_lag_blocks,
+        skip_ahead=True,
+        follow=True,
+    )
+    assert batch is None
     assert settings.paper.follow.skip_ahead is True
     changed = load_config(
         project_root() / "config" / "base.yaml",
