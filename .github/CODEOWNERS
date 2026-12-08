@@ -4,7 +4,6 @@
 /desk/ @nathanfranky010-afk
 
 /app/ @nathanfranky010-afk
-/app/api/ @nathanfranky010-afk
 /migrations/ @nathanfranky010-afk
 /tests/ @nathanfranky010-afk
 /config/ @nathanfranky010-afk
@@ -13,3 +12,4 @@
 /alembic.ini @nathanfranky010-afk
 /pyproject.toml @nathanfranky010-afk
 /.github/workflows/desk.yml @nathanfranky010-afk
+/.github/CODEOWNERS @nathanfranky010-afk
