@@ -7,27 +7,88 @@ on:
 jobs:
   desk:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: desk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      # The job always starts. Paths are not a workflow filter, because a
+      # required check that never starts stays pending. Steps below run only
+      # when this push or pull request changes desk/ or this workflow.
+      - name: Detect desk changes
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+            head="HEAD"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            base="$BEFORE"
+            head="$SHA"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Running the desk checks for event ${EVENT_NAME}."
+            exit 0
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "No base commit. Running the desk checks."
+            exit 0
+          fi
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Base commit is not in this checkout. Running the desk checks."
+            exit 0
+          fi
+          files="$(git diff --name-only --no-renames "$base" "$head")"
+          printf '%s\n' "$files"
+          changed=false
+          if printf '%s\n' "$files" | grep -Eq '^(desk/|\.github/workflows/desk\.yml$)'; then
+            changed=true
+          fi
+          echo "changed=${changed}" >> "$GITHUB_OUTPUT"
+          if [ "$changed" = "true" ]; then
+            echo "Desk paths changed. Running the desk checks."
+          else
+            echo "No changes under desk/ or in .github/workflows/desk.yml. Skipping the desk checks."
+          fi
+
+      - name: Setup Node
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desk/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npx tsc --noEmit
-      - run: npm run svelte-check
-      - run: npm run build
+
+      - name: Install
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: desk
+        run: npm ci
+
+      - name: Typecheck, lint, test, and build
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: desk
+        run: |
+          npx tsc --noEmit
+          npm run svelte-check
+          npm run lint
+          npm run format:check
+          npm test
+          npm run build
+          npm run bundle:check
 
   imports:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install pinned SQLAlchemy 2.0.58 and the import dependencies

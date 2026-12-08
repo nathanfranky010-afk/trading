@@ -1,0 +1,13 @@
+node_modules
+build
+package-lock.json
+
+# Left as written. Prettier rewrites template text, reflows desk.css, or rewraps the two scripts.
+src/App.svelte
+src/chart.ts
+src/cohort.test.ts
+src/components/DeskFilters.svelte
+src/components/EvidencePanel.svelte
+src/components/PriceChart.svelte
+src/components/SubnetTable.svelte
+src/desk.css
