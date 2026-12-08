@@ -215,9 +215,12 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     missed = [] if height is None else untried_approved_buys(session, account.id, height, lag)
     planned = [*signals, *retries, *missed]
     exits = [] if height is None else held_exits_to_quote(session, account.id, height, lag)
+    from app.paper.account import snapshot
+
+    held_alpha = {int(lifecycle_id): int(amount) for lifecycle_id, amount in snapshot(session, account.id).alpha_rao.items()}
     return [
         *needed_buy_quotes(planned, size, stored_quote_keys(session, planned)),
-        *needed_exit_quotes(exits, size, stored_quote_keys(session, exits)),
+        *needed_exit_quotes(exits, size, held_alpha, stored_quote_keys(session, exits)),
     ]
 
 

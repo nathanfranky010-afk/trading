@@ -188,11 +188,11 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
             if decision == "wait":
                 note_quote_hold(account_id, signal.signal_id, int(checkpoint.watermark_block))
                 logging.getLogger("btis.workers").info(
-                    "paper exit quote pending block=%s lifecycle=%s; later signals still run execution_enabled=false",
+                    "paper exit quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
                     signal.as_of_block,
                     signal.lifecycle_id,
                 )
-                continue
+                break
             clear_quote_hold(account_id, signal.signal_id)
             logging.getLogger("btis.workers").info(
                 "paper exit quote hold released block=%s lifecycle=%s passes=%s blocks=%s execution_enabled=false",

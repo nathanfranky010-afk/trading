@@ -2,7 +2,7 @@
 
 ## Skip-ahead also stops for a held exit — 2026-12-08
 
-Status: a follow jump stops on the bar before the oldest untried validated SELL or REDUCE on a lifecycle the account still holds, the same way it stops for an untried validated BUY. A BUY that already has an attempt, including `position_limit`, does not hold the cursor. The skip log prints the number of unvalidated buys it noted. The quote step stores one `alpha_to_tao` quote for the newest exit on each held lifecycle whose opener is still approved, at the signal block and at `min(requested, held alpha)`. A missing quote on that newest exit waits for the same pass and block cap as a buy, and later signals in the pass still run. After the cap the exit is `no_quote`. An older exit on the same lifecycle does not wait. No migration. No config change. `execution_enabled` stays false.
+Status: a follow jump stops on the bar before the oldest untried validated SELL or REDUCE on a lifecycle the account still holds, the same way it stops for an untried validated BUY. A BUY that already has an attempt, including `position_limit`, does not hold the cursor. The skip log prints the number of unvalidated buys it noted. The quote step stores one `alpha_to_tao` quote for the newest exit on each held lifecycle whose opener is still approved, at the signal block and at `min(requested, held alpha)`. A missing quote on that newest exit holds the cursor for the same pass and block cap as a buy, then the exit is `no_quote` and later signals run. An older exit on the same lifecycle does not wait. No migration. No config change. `execution_enabled` stays false.
 
 - Restart only `btis-desktop-paper.service`.
 

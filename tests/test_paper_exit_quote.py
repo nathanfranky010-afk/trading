@@ -197,6 +197,28 @@ def test_a_position_smaller_than_the_order_exits_at_the_held_alpha(monkeypatch) 
         engine.dispose()
 
 
+def test_quote_plan_returns_the_held_exit_quote() -> None:
+    tag = _tag()
+    sell_id = f"sell-plan-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, _worker = _held_sell(session, tag, sell_id, requested=SELL, alpha=5_000)
+                netuid = session.get(SubnetLifecycle, held).netuid
+                settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
+                plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
+                assert [(item.lifecycle_id, item.netuid, item.block_number, item.direction, item.size_rao) for item in plan] == [
+                    (held, netuid, block, "alpha_to_tao", SELL)
+                ]
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
 def test_an_unquoteable_exit_does_not_stall_the_following_buy(monkeypatch) -> None:
     reset_quote_holds()
     tag = _tag()
@@ -211,8 +233,13 @@ def test_an_unquoteable_exit_does_not_stall_the_following_buy(monkeypatch) -> No
                 block, held, account, worker = _held_sell(session, tag, sell_id, requested=SELL, alpha=5_000)
                 _buy_beside(session, sell_id, held, buy_id, block)
                 _enable(monkeypatch, worker, f"exit-stall-{tag}")
+                for _ in range(QUOTE_HOLD_PASSES):
+                    run_once(session, account.account_id, limit=10)
+                    assert _attempt(session, sell_id) is None
+                    assert _attempt(session, buy_id) is None
+                    assert worker.last_block == block - 1
                 passed = run_once(session, account.account_id, limit=10)
-                assert _attempt(session, sell_id) is None
+                assert _attempt(session, sell_id) == "no_quote"
                 assert _attempt(session, buy_id) is not None
                 assert passed.processed >= 1
                 assert passed.execution_enabled is False
@@ -264,6 +291,19 @@ def test_an_older_exit_does_not_block_the_pass(monkeypatch) -> None:
                 worker.last_block = block - 6
                 worker.last_signal_id = ""
                 newest = session.get(StrategySignal, sell_id)
+                session.add(
+                    LiquidityEstimate(
+                        lifecycle_id=held,
+                        block_number=int(newest.as_of_block),
+                        direction="alpha_to_tao",
+                        size_rao=SELL,
+                        model_version="paper-v1",
+                        output_rao=TAO,
+                        slippage_rao=0,
+                        stale=False,
+                    )
+                )
+                session.flush()
                 _buy_beside(session, sell_id, held, buy_id, int(newest.as_of_block))
                 _enable(monkeypatch, worker, f"exit-older-{tag}")
                 passed = run_once(session, account.account_id, limit=10)
