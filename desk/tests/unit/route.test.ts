@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { PREVIEW_ORIGIN } from "../e2e/preview.ts";
 import { isStaticBuildAsset, unexpectedSameOrigin } from "../e2e/route.ts";
 
-const origin = "http://127.0.0.1:4173";
+const origin = PREVIEW_ORIGIN;
 
 test("build assets and the desk index are static", () => {
   assert.equal(isStaticBuildAsset("/desk"), true);
@@ -14,6 +15,10 @@ test("build assets and the desk index are static", () => {
   assert.equal(isStaticBuildAsset("/desk/assets/inter.woff2"), true);
   assert.equal(isStaticBuildAsset("/favicon.svg"), true);
   assert.equal(isStaticBuildAsset("/favicon.ico"), true);
+  assert.equal(isStaticBuildAsset("/desk/assets/index-a1b2c3.js.map"), true);
+  assert.equal(isStaticBuildAsset("/desk/manifest.webmanifest"), true);
+  assert.equal(isStaticBuildAsset("/desk/assets/module.wasm"), true);
+  assert.equal(isStaticBuildAsset("/desk/favicon.json"), true);
 });
 
 test("a same-origin request outside the build assets and /v1 names the URL", () => {
@@ -26,7 +31,18 @@ test("a same-origin request outside the build assets and /v1 names the URL", () 
 test("static assets, /v1 fixtures, and other origins are not blocked here", () => {
   assert.equal(unexpectedSameOrigin("GET", new URL(`${origin}/desk/`)), null);
   assert.equal(unexpectedSameOrigin("GET", new URL(`${origin}/desk/assets/index-a1b2c3.js`)), null);
+  assert.equal(unexpectedSameOrigin("GET", new URL(`${origin}/desk/assets/index-a1b2c3.js.map`)), null);
+  assert.equal(unexpectedSameOrigin("GET", new URL(`${origin}/desk/favicon.json`)), null);
   assert.equal(unexpectedSameOrigin("GET", new URL(`${origin}/v1/market/pin`)), null);
   assert.equal(unexpectedSameOrigin("GET", new URL(`${origin}/v1/not-a-fixture`)), null);
   assert.equal(unexpectedSameOrigin("GET", new URL("https://example.test/api/health")), null);
+});
+
+test("a non-GET request for a static path is unexpected", () => {
+  const script = new URL(`${origin}/desk/assets/index-a1b2c3.js`);
+  assert.equal(unexpectedSameOrigin("POST", script), `Unexpected same-origin request POST ${script.href}`);
+  assert.equal(
+    unexpectedSameOrigin("PUT", new URL(`${origin}/desk/`)),
+    `Unexpected same-origin request PUT ${origin}/desk/`,
+  );
 });
