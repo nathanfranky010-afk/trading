@@ -3,7 +3,9 @@
 Each database test runs in one transaction and rolls it back, including when an
 assertion fails. Strategy ids are unique. The shared ``btss_registry`` checkpoint
 is updated in that transaction and restored by the rollback. Signal blocks sit
-above every stored signal so the worker does not read live rows.
+above every stored signal so the worker does not read live rows. Each test records
+risk decisions under its own policy version, with every requirement flag on, so a
+stored ``btrs-paper-policy-v1`` row is left unchanged.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from app.database.partitions import ensure_block_span
 from app.database.models.btss import Strategy, StrategyCheckpoint, StrategyRun, StrategySignal, StrategyVersion
 from app.paper.account import open_account, post_buy, post_sell
 from app.paper.follow import note_skipped_held_exits
-from app.paper.policy import PaperRiskLimits, stored_policy
+from app.paper.policy import FLAGS, PaperRiskLimits, stored_policy
 from app.paper.policy_validate import opening_version_id, set_auto_validation, validate_held_exits
 from app.paper.recheck import recheck_unvalidated
 from app.paper.signal import propose
@@ -138,7 +140,7 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                 updated = recheck_unvalidated(
                     session,
                     account.account_id,
-                    stored_policy(worker, PaperRiskLimits(8, False, "btrs-paper-policy-v1")),
+                    _policy(worker, tag, 8),
                     TAO,
                     watermark=20,
                     max_lag_blocks=150,
@@ -159,7 +161,7 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                 assert updated == 1
                 proposal = propose(
                     session,
-                    stored_policy(worker, PaperRiskLimits(3, False, "btrs-paper-policy-v1")),
+                    _policy(worker, tag, 3),
                     account.account_id,
                     sell_held,
                     WHEN + timedelta(hours=1),
@@ -212,7 +214,7 @@ def test_one_lifecycle_fills_only_its_newest_in_window_exit() -> None:
                 assert session.get(StrategySignal, sell_stale).validation_status == "UNVALIDATED"
                 assert session.get(StrategySignal, sell_far).validation_status == "UNVALIDATED"
                 worker = arm(session, account.account_id, SELL, None, None, WHEN)
-                policy = stored_policy(worker, PaperRiskLimits(8, False, "btrs-paper-policy-v1"))
+                policy = _policy(worker, tag, 8)
                 filled = propose(session, policy, account.account_id, sell_new, moment, SELL, None)
                 skipped = propose(session, policy, account.account_id, sell_old, moment, SELL, None)
                 assert filled.reason == "approved"
@@ -265,7 +267,7 @@ def test_a_reopened_position_uses_the_later_buy_and_fills() -> None:
                 worker = arm(session, account.account_id, SELL, None, None, WHEN)
                 proposal = propose(
                     session,
-                    stored_policy(worker, PaperRiskLimits(8, False, "btrs-paper-policy-v1")),
+                    _policy(worker, tag, 8),
                     account.account_id,
                     sell_reopen,
                     moment,
@@ -389,6 +391,17 @@ def _free_block(session: Session) -> int:
     signal_max = session.scalar(select(func.max(StrategySignal.as_of_block))) or 0
     block_max = session.scalar(select(func.max(Block.block_number))) or 0
     return int(max(signal_max, block_max)) + 500
+
+
+def _policy(worker, tag: str, positions: int):
+    """Risk decisions use a private version with every requirement flag on.
+
+    The stored ``btrs-paper-policy-v1`` row is not read or changed. The new row
+    is inserted in this test's transaction and removed by the rollback.
+    """
+    for name in FLAGS:
+        setattr(worker, name, True)
+    return stored_policy(worker, PaperRiskLimits(positions, False, f"exit-gate-{tag}"))
 
 
 def _checkpoint(session: Session, watermark: int) -> None:
