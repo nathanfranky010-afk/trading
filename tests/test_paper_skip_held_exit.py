@@ -13,9 +13,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.models import Block, LiquidityEstimate
-from app.database.models.btps import PaperAttempt
+from app.database.models.btps import PaperAttempt, PaperEntry
 from app.database.partitions import ensure_block_span
-from app.paper.account import open_account
+from app.paper.account import open_account, snapshot
 from app.paper.follow import consider_follow_skip, note_skipped_unvalidated_buys, signal_is_stale
 from app.paper.policy import PaperRiskLimits
 from app.paper.worker import arm, run_once
@@ -93,6 +93,7 @@ def test_a_jump_stops_before_a_held_validated_sell_and_the_sell_is_attempted(mon
                 assert worker.last_signal_id == ""
                 assert signal_is_stale(worker.last_block, worker.last_signal_id, sell_block, sell_id) is False
                 assert _reason(session, sell_id) is None
+                before = snapshot(session, account.account_id)
                 monkeypatch.setattr(
                     "app.paper.worker.PaperRiskLimits",
                     lambda positions, scale, _version: PaperRiskLimits(positions, scale, f"skip-exit-{tag}"),
@@ -109,10 +110,10 @@ def test_a_jump_stops_before_a_held_validated_sell_and_the_sell_is_attempted(mon
                     setattr(worker, name, True)
                 passed = run_once(session, account.account_id, limit=10)
                 attempt = _reason(session, sell_id)
-                assert attempt is not None
-                assert attempt != "position_limit"
+                assert attempt == "approved"
                 assert passed.processed >= 1
                 assert passed.execution_enabled is False
+                _assert_sell_fill(session, account.account_id, held, before)
             finally:
                 transaction.rollback()
     finally:
@@ -147,6 +148,18 @@ def _quote_buy(session, lifecycle: int, block: int) -> None:
         )
     )
     session.flush()
+
+
+def _assert_sell_fill(session, account_id: int, lifecycle: int, before) -> None:
+    after = snapshot(session, account_id)
+    entry = session.scalar(
+        select(PaperEntry).where(PaperEntry.account_id == account_id, PaperEntry.kind == "sell", PaperEntry.lifecycle_id == lifecycle)
+    )
+    assert entry is not None
+    assert int(entry.alpha_rao) == SELL
+    assert int(entry.tao_rao) == TAO
+    assert after.alpha_rao.get(lifecycle) == before.alpha_rao[lifecycle] - SELL
+    assert after.tao_rao == before.tao_rao + TAO
 
 
 def _reason(session, signal_id: str) -> str | None:

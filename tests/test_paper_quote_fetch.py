@@ -12,7 +12,7 @@ from app.backtesting.execution.runtime_quote import QuoteRequest
 from app.config.loader import load_config, project_root
 from app.core.errors import ConfigError, ParseError
 from app.database.models.base import RAO_PER_TAO
-from app.paper.quotes import buy_needs_quote, fetch_then_store, gather_quotes, needed_buy_quotes
+from app.paper.quotes import buy_needs_quote, fetch_then_store, gather_quotes, needed_buy_quotes, needed_exit_quotes
 
 SIZE = RAO_PER_TAO
 
@@ -38,6 +38,20 @@ def test_pending_buys_are_quoted_at_the_order_size_only() -> None:
     assert {item.block_number for item in plan} == {20, 21}
     held = needed_buy_quotes([buy, other], SIZE, {(4, 20, "tao_to_alpha", SIZE)})
     assert [item.lifecycle_id for item in held] == [5]
+
+
+def test_a_held_exit_is_quoted_in_alpha_at_the_sell_size() -> None:
+    sell = _signal(action="SELL", lifecycle_id=6, netuid=39, as_of_block=22)
+    reduce = _signal(action="REDUCE", lifecycle_id=6, netuid=39, as_of_block=22)
+    other = _signal(action="SELL", lifecycle_id=7, netuid=44, as_of_block=23)
+    buy = _signal()
+    plan = needed_exit_quotes([sell, reduce, other, buy], SIZE, set())
+    assert [(item.lifecycle_id, item.block_number, item.direction, item.size_rao, item.netuid) for item in plan] == [
+        (6, 22, "alpha_to_tao", SIZE, 39),
+        (7, 23, "alpha_to_tao", SIZE, 44),
+    ]
+    stored = needed_exit_quotes([sell], SIZE, {(6, 22, "alpha_to_tao", SIZE)})
+    assert stored == []
 
 
 def test_a_buy_without_a_quote_waits_and_a_stored_quote_does_not() -> None:
