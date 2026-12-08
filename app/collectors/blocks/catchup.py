@@ -84,6 +84,7 @@ async def catch_up(
     source: str = "backfill",
     progress: Callable[[int], object] | None = None,
     sleep: Callable[[float], object] = asyncio.sleep,
+    after_commit=None,
 ) -> int:
     """Fetch up to `batch` heights together, store them in order, and commit each block.
 
@@ -117,6 +118,8 @@ async def catch_up(
                 stored = _commit_in_order(
                     engine, ready, source=source, progress=progress, head=head, started=started, stored=stored
                 )
+                if after_commit is not None:
+                    await after_commit(ready)
             if failed is None:
                 pending = pending[len(window) :]
                 if current < size:

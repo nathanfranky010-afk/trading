@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.blockchain.market import MarketStateReader
 from app.collectors.blocks.catchup import reader_bundle
 from app.collectors.blocks.decode import BlockBundle
-from app.collectors.blocks.store import checkpoint, stage_block
+from app.collectors.blocks.store import attach_pools, checkpoint, stage_block
 from app.collectors.historical.jobs import create_job, cursor_height, mark_blocked, schedule_retry
 from app.core.errors import ChainUnavailable, ConfigError, QualityError, RuntimeUnsupported
 from app.database.models import Block, CollectionJob
@@ -65,6 +65,8 @@ def _store(session: Session, job: CollectionJob, bundle: BlockBundle) -> str:
         raise QualityError(f"block {bundle.number} is stored with a different hash")
     _check_neighbors(session, bundle)
     outcome = stage_block(session, bundle, source="backfill", stream=f"backfill_{job.id}")
+    if outcome == "duplicate":
+        attach_pools(session, bundle)
     job.cursor = str(bundle.number + 1)
     job.last_error = None
     return outcome

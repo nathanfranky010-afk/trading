@@ -55,7 +55,15 @@ BTIS_LIVE_LIMIT_BACKOFF_CAP=30
 
 `btis-backfill gap` uses `collection.backfill_concurrency` instead of the live value. A value above 16 is refused. Raising concurrency on the public archive can bring the historical budget error back.
 
-Subnet discovery is `read_subnet_observations` plus `apply_discovery` at a block that is already stored. Pool rows for that block are attached afterward with `attach_pools`. Both write only to the database named by `BTIS_DATABASE_URL`.
+Subnet discovery is `read_subnet_observations` plus `apply_discovery` at a block that is already stored. The live collector runs it at start, after a stored `NetworkAdded` or `NetworkRemoved` event, and at most once every 50 blocks when a fetched pool has no open lifecycle. Pool rows for that block are attached afterward with `attach_pools`. A dropped pool logs `pool dropped; netuid N has no open lifecycle at block B` at most once per netuid every 50 blocks. Analytics and strategies read open lifecycles from the database on every pass, so a new lifecycle is included without restarting them. Restart the live collector so the startup discovery runs.
+
+Netuids 129–135 registered after discovery last ran at block 9,584,697, so their pool rows were never stored. After the lifecycles exist, re-read that history. The live checkpoint must be at least the end. For a checkpoint of 9,676,606:
+
+```text
+python -m app.workers.backfill range --from 9584698 --to 9676606
+```
+
+That is 91,909 blocks. The default wait is 1 second between blocks, about 25.5 hours of waiting, plus the archive read, so plan on a bit more than a day. The job resumes from its cursor. A block that is already stored is left in place and only missing pool rows are attached. The command uses `BTIS_DATABASE_URL`. The name must end in `_test`. Do not point it at the database named `btis`. Do not start it until this note is the procedure you mean to run.
 
 ## Web apps and sign-in
 
