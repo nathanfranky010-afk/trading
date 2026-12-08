@@ -10,6 +10,63 @@ export interface Candle {
 
 const RANGE_SECONDS: Record<string, number> = { "1h": 3600, "4h": 14400, "24h": 86400 };
 
+/** Range is the window. The interval is a finer bucket `GET /v1/candles` already accepts. */
+const RANGE_INTERVAL: Record<string, string> = { "1h": "5m", "4h": "15m", "24h": "1h" };
+
+const INTERVAL_MS: Record<string, number> = {
+  "5m": 300_000,
+  "15m": 900_000,
+  "1h": 3_600_000,
+  "4h": 14_400_000,
+  "24h": 86_400_000,
+};
+
+export function intervalForRange(range: string): string | null {
+  return RANGE_INTERVAL[range] ?? null;
+}
+
+export function intervalMs(interval: string): number {
+  return INTERVAL_MS[interval] ?? 300_000;
+}
+
+/** Oldest first. Either input order is accepted. Unreadable times stay at the end. */
+export function chronological(candles: readonly Candle[]): Candle[] {
+  return candles
+    .map((candle, index) => ({ candle, index }))
+    .sort((left, right) => {
+      const start = Date.parse(left.candle.bucket_start);
+      const end = Date.parse(right.candle.bucket_start);
+      const startMissing = Number.isNaN(start);
+      const endMissing = Number.isNaN(end);
+      if (startMissing || endMissing) {
+        if (startMissing && endMissing) return left.index - right.index;
+        return startMissing ? 1 : -1;
+      }
+      if (start !== end) return start - end;
+      return left.index - right.index;
+    })
+    .map((item) => item.candle);
+}
+
+/** Index of the newest readable candle. Empty input stays at 0. */
+export function latestIndex(candles: readonly Candle[]): number {
+  let best = 0;
+  let bestStamp = Number.NEGATIVE_INFINITY;
+  for (let index = 0; index < candles.length; index += 1) {
+    const stamp = Date.parse(candles[index].bucket_start);
+    if (Number.isNaN(stamp) || stamp < bestStamp) continue;
+    bestStamp = stamp;
+    best = index;
+  }
+  return best;
+}
+
+/** Cursor line and readout share this index, including candles with no close. */
+export function cursorSlot(candles: readonly Candle[], cursor: number): number {
+  if (candles.length === 0) return 0;
+  return Math.min(Math.max(cursor, 0), candles.length - 1);
+}
+
 export function plot(
   canvas: HTMLCanvasElement,
   candles: readonly Candle[],
@@ -45,48 +102,51 @@ export function plot(
     if (current > high) high = current;
   }
   const span = high === low ? 1n : high - low;
-  const slot = width / priced.length;
+  const slot = width / candles.length;
+  const mark = cursorSlot(candles, cursor);
   const y = (value: string) => 16 + Number((high - BigInt(value)) * 148n / span);
-  context.strokeStyle = colors.series;
-  context.fillStyle = colors.series;
   context.lineWidth = 1.5;
   let pen = false;
-  priced.forEach((row, index) => {
+  let previous: Candle | undefined;
+  candles.forEach((row, index) => {
     const x = slot * index + slot / 2;
-    const close = y(row.close_price_rao as string);
-    if (representation === "line") {
-      const previous = priced[index - 1];
-      const broken = previous !== undefined && gap(previous.bucket_start, row.bucket_start, stepMs);
-      if (!pen || broken) {
+    if (row.close_price_rao !== null) {
+      const close = y(row.close_price_rao);
+      if (representation === "line") {
+        context.strokeStyle = colors.series;
+        context.fillStyle = colors.series;
+        const broken = previous !== undefined && gap(previous.bucket_start, row.bucket_start, stepMs);
+        if (!pen || broken) {
+          context.beginPath();
+          context.moveTo(x, close);
+          pen = true;
+        } else {
+          context.lineTo(x, close);
+        }
+        context.stroke();
+        previous = row;
+      } else if (row.high_price_rao && row.low_price_rao && row.open_price_rao) {
+        const up = BigInt(row.close_price_rao) >= BigInt(row.open_price_rao);
+        context.strokeStyle = up ? colors.series : colors.down;
+        context.fillStyle = up ? colors.series : colors.down;
         context.beginPath();
-        context.moveTo(x, close);
-        pen = true;
-      } else {
-        context.lineTo(x, close);
+        context.moveTo(x, y(row.high_price_rao));
+        context.lineTo(x, y(row.low_price_rao));
+        context.stroke();
+        const top = y(row.open_price_rao);
+        const bottom = close;
+        context.fillRect(x - 3, Math.min(top, bottom), 6, Math.max(1, Math.abs(bottom - top)));
       }
-      context.stroke();
-    } else if (row.high_price_rao && row.low_price_rao && row.open_price_rao) {
-      const up = BigInt(row.close_price_rao as string) >= BigInt(row.open_price_rao);
-      context.strokeStyle = up ? colors.series : colors.down;
-      context.fillStyle = up ? colors.series : colors.down;
-      context.beginPath();
-      context.moveTo(x, y(row.high_price_rao));
-      context.lineTo(x, y(row.low_price_rao));
-      context.stroke();
-      const top = y(row.open_price_rao);
-      const bottom = close;
-      context.fillRect(x - 3, Math.min(top, bottom), 6, Math.max(1, Math.abs(bottom - top)));
-    }
-    if (index === cursor) {
-      context.save();
-      context.strokeStyle = colors.cursor;
-      context.beginPath();
-      context.moveTo(x, 8);
-      context.lineTo(x, height - 8);
-      context.stroke();
-      context.restore();
     }
   });
+  const markX = slot * mark + slot / 2;
+  context.save();
+  context.strokeStyle = colors.cursor;
+  context.beginPath();
+  context.moveTo(markX, 8);
+  context.lineTo(markX, height - 8);
+  context.stroke();
+  context.restore();
 }
 
 export function gap(earlier: string, later: string, stepMs: number): boolean {
@@ -100,11 +160,11 @@ export function withinRange(candles: readonly Candle[], range: string, decisionT
   const seconds = RANGE_SECONDS[range];
   if (seconds === undefined) return [];
   const end = decisionTime === null ? null : Date.parse(decisionTime);
-  return candles.filter((row) => {
+  return chronological(candles.filter((row) => {
     const stamp = Date.parse(row.bucket_start);
     if (Number.isNaN(stamp)) return false;
     if (end !== null && !Number.isNaN(end) && stamp > end) return false;
     if (end === null || Number.isNaN(end)) return true;
     return stamp >= end - seconds * 1000;
-  });
+  }));
 }

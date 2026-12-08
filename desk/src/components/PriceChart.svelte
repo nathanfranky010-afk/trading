@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plot, type Candle } from "../chart.ts";
+  import { cursorSlot, plot, type Candle } from "../chart.ts";
   import { priceText, type PriceUnit } from "../money.ts";
 
   let {
@@ -35,12 +35,13 @@
   } = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
-  const point = $derived(candles[cursor]);
+  const slot = $derived(cursorSlot(candles, cursor));
+  const point = $derived(candles[slot]);
   const unitName = $derived(unit === "usd" ? "USD" : "TAO");
 
   $effect(() => {
     if (!canvas) return;
-    plot(canvas, candles, representation, Math.min(cursor, Math.max(candles.length - 1, 0)), stepMs);
+    plot(canvas, candles, representation, slot, stepMs);
   });
 
   function shown(value: string | null): string {

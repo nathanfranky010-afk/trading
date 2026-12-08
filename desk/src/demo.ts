@@ -1,6 +1,6 @@
 /** Synthetic desk rows. The banner must stay visible whenever this module is shown. */
 
-import type { Candle } from "./chart.ts";
+import { intervalForRange, type Candle } from "./chart.ts";
 import type { Row } from "./cohort.ts";
 
 export const DEMO_LABEL = "Synthetic data. This is not the signed-in warehouse.";
@@ -28,9 +28,7 @@ export function demoRows(): Row[] {
 }
 
 export function demoInterval(range: string): string {
-  if (range === "24h") return "1h";
-  if (range === "4h") return "15m";
-  return "5m";
+  return intervalForRange(range) ?? "5m";
 }
 
 export function demoCandles(range: string): Candle[] {
