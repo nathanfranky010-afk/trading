@@ -13,6 +13,7 @@ from typing import Literal
 from app.backtesting.metrics import _volatility
 from app.blockchain.runtimes import runtime_profile
 from app.core.errors import RuntimeUnsupported
+from app.database.models.base import RAO_PER_TAO
 
 POLICY_VERSION = "btrs-policy-v2"
 SPECS = frozenset({491, 492, 493})
@@ -108,11 +109,38 @@ class Decision:
     execution_enabled: bool
 
 
-def exit_fill_size(requested_rao: int | None, held_alpha_rao: int | None) -> int | None:
-    """Alpha a sell can actually send. A request larger than the position exits the position."""
-    if requested_rao is None or held_alpha_rao is None or requested_rao <= 0 or held_alpha_rao <= 0:
+def exit_alpha_rao(
+    action: str,
+    requested_tao_rao: int | None,
+    held_alpha_rao: int | None,
+    price_rao: int | None = None,
+) -> int | None:
+    """Alpha rao an exit sends.
+
+    ``requested_tao_rao`` is the paper order size in TAO rao. It is not an
+    alpha amount. A SELL sends every held alpha rao, so the position reaches
+    zero. A REDUCE converts that TAO rao into alpha rao at ``price_rao``
+    (TAO rao per 1 alpha, which is 1e9 alpha-rao) and caps the result at the
+    held alpha. ``sim_swap_alpha_for_tao`` takes alpha in, so this size is
+    chosen from the stored spot before the quote is fetched. A missing spot,
+    a non-positive input, or a conversion that rounds to zero alpha rao
+    returns None.
+    """
+    if action not in {"SELL", "REDUCE"}:
         return None
-    return min(int(requested_rao), int(held_alpha_rao))
+    if held_alpha_rao is None or int(held_alpha_rao) <= 0:
+        return None
+    held = int(held_alpha_rao)
+    if action == "SELL":
+        return held
+    if requested_tao_rao is None or int(requested_tao_rao) <= 0:
+        return None
+    if price_rao is None or int(price_rao) <= 0:
+        return None
+    alpha_rao = (int(requested_tao_rao) * RAO_PER_TAO) // int(price_rao)
+    if alpha_rao <= 0:
+        return None
+    return min(alpha_rao, held)
 
 
 def evaluate(policy: Policy, request: RiskRequest) -> Decision:
@@ -120,7 +148,7 @@ def evaluate(policy: Policy, request: RiskRequest) -> Decision:
     reason = _reason(policy, request)
     permitted = None if reason is not None else request.requested_rao
     if reason is None and request.action in {"SELL", "REDUCE"}:
-        permitted = exit_fill_size(request.requested_rao, request.held_alpha_rao)
+        permitted = exit_alpha_rao(request.action, request.requested_rao, request.held_alpha_rao, request.spot_rao)
     verdict: Verdict = "REJECT" if reason is not None else "APPROVE"
     if reason is None and request.action == "BUY":
         budget = _budget_rao(request.equity_rao, policy)
@@ -168,7 +196,7 @@ def _exit_reason(policy: Policy, request: RiskRequest) -> str | None:
         return "missing_mark"
     if request.held_alpha_rao is None:
         return "missing_position"
-    size = exit_fill_size(request.requested_rao, request.held_alpha_rao)
+    size = exit_alpha_rao(request.action, request.requested_rao, request.held_alpha_rao, request.spot_rao)
     if size is None:
         return "insufficient_alpha"
     return _quote_reason(policy, request, size)

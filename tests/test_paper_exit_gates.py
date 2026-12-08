@@ -220,7 +220,6 @@ def test_one_lifecycle_fills_only_its_newest_in_window_exit() -> None:
                 assert filled.reason == "approved"
                 assert skipped.reason == "expired"
                 assert _filled_exit_ids(session, account.account_id) == [sell_new]
-                post_sell(session, account.account_id, f"flatten-one-{tag}", lifecycle, 4_000, TAO)
                 closed = _signal(session, version, lifecycle, sell_closed, "SELL", WHEN + timedelta(minutes=8), block=mark, price=5_000_000)
                 closed.validation_status = "VALIDATED"
                 closed.expires_at = moment + timedelta(hours=1)
@@ -471,7 +470,7 @@ def _signal(
     return signal
 
 
-def _book_exit(connection, session: Session, lifecycle: int, block: int) -> None:
+def _book_exit(connection, session: Session, lifecycle: int, block: int, *, alpha_rao: int = 5_000) -> None:
     ensure_block_span(connection, block - 1, block + 1)
     digest = uuid.uuid4().hex
     session.add(
@@ -491,7 +490,7 @@ def _book_exit(connection, session: Session, lifecycle: int, block: int) -> None
             lifecycle_id=lifecycle,
             block_number=block,
             direction="alpha_to_tao",
-            size_rao=SELL,
+            size_rao=alpha_rao,
             model_version="paper-v1",
             output_rao=TAO,
             slippage_rao=0,

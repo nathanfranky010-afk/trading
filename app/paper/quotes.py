@@ -108,6 +108,7 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
 
     Older exits on the same lifecycle are not quoted. A validated exit whose
     opening buy is no longer approved is not quoted. The window is the lag cap.
+    The alpha rao to quote is chosen later, in ``needed_exit_quotes``.
     """
     if watermark is None or max_lag_blocks < 0:
         return []
@@ -140,25 +141,33 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
 
 def needed_exit_quotes(
     signals,
-    requested_rao: int,
+    requested_tao_rao: int,
     held_alpha: dict[int, int],
     stored: set[tuple[int, int, str, int]],
 ) -> list[QuoteRequest]:
-    """One alpha_to_tao quote per held exit, at the size the fill will look up.
+    """One alpha_to_tao quote per held exit, at the alpha rao the fill will send.
 
-    The fill reads ``liquidity_estimates`` for the signal lifecycle, the signal
-    block, direction ``alpha_to_tao``, and ``size_rao`` equal to the permitted
-    alpha. That size is the requested amount capped at the alpha still held.
-    A size larger than the position is not requested.
+    ``requested_tao_rao`` is the paper order size in TAO rao. ``size_rao`` on
+    the request is alpha rao. A SELL is quoted at the full held alpha. A
+    REDUCE is quoted at the alpha worth of that TAO at the signal's reference
+    price, capped at the held alpha. The fill reads ``liquidity_estimates``
+    for this lifecycle, the signal block, direction ``alpha_to_tao``, and
+    that same ``size_rao``.
     """
-    from app.risk.decision import exit_fill_size
+    from app.risk.decision import exit_alpha_rao
 
-    if requested_rao <= 0:
+    if requested_tao_rao <= 0:
         return []
     planned: list[QuoteRequest] = []
     seen: set[tuple[int, int, str, int]] = set()
     for signal in signals:
-        size = exit_fill_size(int(requested_rao), int(held_alpha.get(int(signal.lifecycle_id), 0)))
+        price = getattr(signal, "reference_price_rao", None)
+        size = exit_alpha_rao(
+            signal.action,
+            int(requested_tao_rao),
+            int(held_alpha.get(int(signal.lifecycle_id), 0)),
+            None if price is None else int(price),
+        )
         if size is None or signal.action not in EXIT_QUOTE_ACTIONS:
             continue
         key = (int(signal.lifecycle_id), int(signal.as_of_block), SELL_DIRECTION, int(size))
@@ -209,11 +218,11 @@ def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, s
     return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
 
 
-def exit_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, stored: set[tuple[int, int, str, int]]) -> bool:
-    """A held exit with no alpha quote at the fill size waits. No final no_quote is written."""
-    if action not in EXIT_QUOTE_ACTIONS or size_rao <= 0:
+def exit_needs_quote(action: str, lifecycle_id: int, block: int, alpha_rao: int, stored: set[tuple[int, int, str, int]]) -> bool:
+    """A held exit with no alpha_to_tao quote at this alpha rao waits. No final no_quote is written."""
+    if action not in EXIT_QUOTE_ACTIONS or alpha_rao <= 0:
         return False
-    return (int(lifecycle_id), int(block), SELL_DIRECTION, int(size_rao)) not in stored
+    return (int(lifecycle_id), int(block), SELL_DIRECTION, int(alpha_rao)) not in stored
 
 
 QUOTE_HOLD_PASSES = 4
@@ -347,6 +356,7 @@ async def _paper_fetch(settings, requests: list[QuoteRequest], cfg) -> dict:
         if request.direction == BUY_DIRECTION:
             quote = await market.quote_tao_for_alpha(request.netuid, request.size_rao, request.block_number)
             return RuntimeQuote(quote.alpha_rao, quote.tao_fee_rao, quote.tao_slippage_rao)
+        # alpha_to_tao: size_rao is alpha rao in. The stored output is TAO rao out.
         quote = await market.quote_alpha_for_tao(request.netuid, request.size_rao, request.block_number)
         return RuntimeQuote(quote.tao_rao, quote.alpha_fee_rao, quote.tao_slippage_rao)
 

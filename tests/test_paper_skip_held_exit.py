@@ -156,9 +156,10 @@ def _assert_sell_fill(session, account_id: int, lifecycle: int, before) -> None:
         select(PaperEntry).where(PaperEntry.account_id == account_id, PaperEntry.kind == "sell", PaperEntry.lifecycle_id == lifecycle)
     )
     assert entry is not None
-    assert int(entry.alpha_rao) == SELL
+    sold = before.alpha_rao[lifecycle]
+    assert int(entry.alpha_rao) == sold
+    assert lifecycle not in after.alpha_rao
     assert int(entry.tao_rao) == TAO
-    assert after.alpha_rao.get(lifecycle) == before.alpha_rao[lifecycle] - SELL
     assert after.tao_rao == before.tao_rao + TAO
 
 

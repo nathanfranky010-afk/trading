@@ -134,12 +134,32 @@ def test_a_missing_market_observation_rejects_the_buy() -> None:
 
 def test_a_sell_needs_a_mark_a_position_and_the_same_quote_size() -> None:
     policy = _policy()
-    held = 5_000
-    assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=held, quote_size_rao=held)).verdict == "APPROVE"
-    assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=held, quote_size_rao=held, spot_rao=None)).reason == "missing_mark"
-    assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=None, quote_size_rao=held)).reason == "missing_position"
-    dust = evaluate(policy, _request(action="SELL", requested_rao=held + 1, held_alpha_rao=held, quote_size_rao=held))
-    assert dust.verdict == "APPROVE"
-    assert dust.permitted_rao == held
-    assert evaluate(policy, _request(action="SELL", requested_rao=held + 1, held_alpha_rao=0, quote_size_rao=held)).reason == "insufficient_alpha"
-    assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=held, quote_size_rao=held - 1)).reason == "quote_mismatch"
+    held = 150 * TAO
+    price = 5_000_000
+    full = evaluate(policy, _request(action="SELL", requested_rao=TAO, held_alpha_rao=held, quote_size_rao=held, spot_rao=price))
+    assert full.verdict == "APPROVE"
+    assert full.permitted_rao == held
+    assert evaluate(policy, _request(action="SELL", requested_rao=TAO, held_alpha_rao=held, quote_size_rao=held, spot_rao=None)).reason == "missing_mark"
+    assert evaluate(policy, _request(action="SELL", requested_rao=TAO, held_alpha_rao=None, quote_size_rao=held)).reason == "missing_position"
+    assert evaluate(policy, _request(action="SELL", requested_rao=TAO, held_alpha_rao=0, quote_size_rao=held)).reason == "insufficient_alpha"
+    assert evaluate(policy, _request(action="SELL", requested_rao=TAO, held_alpha_rao=held, quote_size_rao=held - 1, spot_rao=price)).reason == "quote_mismatch"
+    reduce_alpha = (TAO * TAO) // price
+    reduced = evaluate(
+        policy,
+        _request(
+            action="REDUCE",
+            requested_rao=TAO,
+            held_alpha_rao=500 * TAO,
+            quote_size_rao=reduce_alpha,
+            spot_rao=price,
+        ),
+    )
+    assert reduced.verdict == "APPROVE"
+    assert reduced.permitted_rao == reduce_alpha
+    assert reduced.permitted_rao < 500 * TAO
+    capped = evaluate(
+        policy,
+        _request(action="REDUCE", requested_rao=TAO, held_alpha_rao=reduce_alpha // 2, quote_size_rao=reduce_alpha // 2, spot_rao=price),
+    )
+    assert capped.permitted_rao == reduce_alpha // 2
+    assert evaluate(policy, _request(action="REDUCE", requested_rao=1, held_alpha_rao=held, quote_size_rao=1, spot_rao=2 * TAO)).reason == "insufficient_alpha"

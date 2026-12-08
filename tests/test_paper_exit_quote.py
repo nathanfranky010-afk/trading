@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 from sqlalchemy import select
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.analytics.liquidity import RuntimeQuote
 from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
 from app.database.models.btss import StrategySignal, StrategyVersion
-from app.database.models.btps import PaperAccount, PaperAttempt
+from app.database.models.btps import PaperAccount, PaperAttempt, PaperEntry, PaperReservation
 from app.database.partitions import ensure_block_span
 from app.paper.account import open_account, snapshot
 from app.paper.boundary import authorize
@@ -80,7 +81,7 @@ def test_a_quoted_held_sell_fills_alpha_for_tao(monkeypatch) -> None:
                 settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
                 plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
                 assert [(item.lifecycle_id, item.netuid, item.block_number, item.direction, item.size_rao) for item in plan] == [
-                    (held, netuid, block, "alpha_to_tao", SELL)
+                    (held, netuid, block, "alpha_to_tao", 5_000)
                 ]
 
                 def fetch(requests):
@@ -136,7 +137,7 @@ def test_an_exit_without_a_quote_waits_and_fills_on_the_next_pass(monkeypatch) -
                 settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
                 plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
                 assert [(item.lifecycle_id, item.block_number, item.direction, item.size_rao) for item in plan] == [
-                    (held, block, "alpha_to_tao", SELL)
+                    (held, block, "alpha_to_tao", 5_000)
                 ]
                 _store_plan(session, plan)
                 before = snapshot(session, account.account_id)
@@ -173,7 +174,7 @@ def test_only_the_newest_approved_exit_on_a_lifecycle_is_quoted() -> None:
         engine.dispose()
 
 
-def test_a_position_smaller_than_the_order_exits_at_the_held_alpha(monkeypatch) -> None:
+def test_a_sell_exits_every_held_alpha_rao(monkeypatch) -> None:
     tag = _tag()
     dust = 800
     engine = _engine()
@@ -199,6 +200,163 @@ def test_a_position_smaller_than_the_order_exits_at_the_held_alpha(monkeypatch) 
         engine.dispose()
 
 
+def test_a_sell_of_150_alpha_closes_the_position_and_frees_the_slot(monkeypatch) -> None:
+    tag = _tag()
+    sell_id = f"a-sell-{tag}"
+    buy_id = f"z-buy-{tag}"
+    held_alpha = 150 * TAO
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, worker = _held_sell(session, tag, sell_id, requested=TAO, alpha=held_alpha)
+                other = _lifecycle(session)
+                sell = session.get(StrategySignal, sell_id)
+                version = session.get(StrategyVersion, sell.version_id)
+                _signal(session, version, other, buy_id, "BUY", WHEN, block=block, price=5_000_000)
+                validate_signal(session, buy_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+                session.add(
+                    LiquidityEstimate(
+                        lifecycle_id=other,
+                        block_number=block,
+                        direction="tao_to_alpha",
+                        size_rao=TAO,
+                        model_version="paper-v1",
+                        output_rao=1_000,
+                        slippage_rao=0,
+                        stale=False,
+                    )
+                )
+                settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
+                plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
+                assert [(item.lifecycle_id, item.direction, item.size_rao) for item in plan] == [
+                    (held, "alpha_to_tao", held_alpha)
+                ]
+                _store_plan(session, plan)
+                before = snapshot(session, account.account_id)
+                _enable_one_slot(monkeypatch, worker, f"exit-close-{tag}")
+                passed = run_once(session, account.account_id, limit=10)
+                after = snapshot(session, account.account_id)
+                sold = session.scalar(
+                    select(PaperEntry).where(
+                        PaperEntry.account_id == account.account_id,
+                        PaperEntry.kind == "sell",
+                        PaperEntry.lifecycle_id == held,
+                    )
+                )
+                bought = session.scalar(
+                    select(PaperEntry).where(
+                        PaperEntry.account_id == account.account_id,
+                        PaperEntry.kind == "buy",
+                        PaperEntry.lifecycle_id == other,
+                    )
+                )
+                assert sold is not None and int(sold.alpha_rao) == held_alpha
+                assert int(sold.tao_rao) == TAO
+                assert held not in after.alpha_rao
+                assert _attempt(session, buy_id) == "approved"
+                assert bought is not None and int(bought.tao_rao) == TAO
+                assert after.tao_rao == before.tao_rao
+                assert passed.processed >= 2
+                assert passed.execution_enabled is False
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_a_reduce_sells_alpha_worth_the_requested_tao(monkeypatch) -> None:
+    tag = _tag()
+    reduce_id = f"reduce-{tag}"
+    price = 5_000_000
+    held_alpha = 500 * TAO
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, worker = _held_sell(
+                    session, tag, reduce_id, requested=TAO, alpha=held_alpha, action="REDUCE"
+                )
+                worth = (TAO * TAO) // price
+                settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
+                plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
+                assert [(item.lifecycle_id, item.direction, item.size_rao) for item in plan] == [
+                    (held, "alpha_to_tao", worth)
+                ]
+                _store_plan(session, plan)
+                before = snapshot(session, account.account_id)
+                _enable(monkeypatch, worker, f"exit-reduce-{tag}")
+                run_once(session, account.account_id, limit=10)
+                after = snapshot(session, account.account_id)
+                entry = session.scalar(
+                    select(PaperEntry).where(
+                        PaperEntry.account_id == account.account_id,
+                        PaperEntry.kind == "sell",
+                        PaperEntry.lifecycle_id == held,
+                    )
+                )
+                assert entry is not None
+                assert int(entry.alpha_rao) == worth
+                assert worth * price // TAO == TAO
+                assert after.alpha_rao[held] == before.alpha_rao[held] - worth
+                assert after.alpha_rao[held] > 0
+                assert after.tao_rao == before.tao_rao + TAO
+                assert _attempt(session, reduce_id) == "approved"
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_an_open_exit_reservation_does_not_reduce_available_tao() -> None:
+    tag = _tag()
+    sell_id = f"sell-reserve-{tag}"
+    buy_id = f"buy-reserve-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, _held, account, _worker = _held_sell(session, tag, sell_id, requested=TAO, alpha=150 * TAO)
+                sell = session.get(StrategySignal, sell_id)
+                version = session.get(StrategyVersion, sell.version_id)
+                _signal(session, version, _held, buy_id, "BUY", WHEN, block=block, price=5_000_000)
+                session.add(
+                    PaperReservation(
+                        account_id=account.account_id,
+                        signal_id=sell_id,
+                        decision_id=f"exit-reserve-{tag}",
+                        policy_version=f"exit-reserve-{tag}",
+                        permitted_rao=150 * TAO,
+                        expires_at=WHEN + timedelta(hours=1),
+                    )
+                )
+                session.add(
+                    PaperReservation(
+                        account_id=account.account_id,
+                        signal_id=buy_id,
+                        decision_id=f"buy-reserve-{tag}",
+                        policy_version=f"exit-reserve-{tag}",
+                        permitted_rao=TAO,
+                        expires_at=WHEN + timedelta(hours=1),
+                    )
+                )
+                session.flush()
+                view = snapshot(session, account.account_id)
+                assert view.reserved_rao == TAO
+                assert view.available_rao == view.tao_rao - TAO
+                assert view.execution_enabled is False
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
 def test_quote_plan_returns_the_held_exit_quote() -> None:
     tag = _tag()
     sell_id = f"sell-plan-{tag}"
@@ -213,7 +371,7 @@ def test_quote_plan_returns_the_held_exit_quote() -> None:
                 settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
                 plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
                 assert [(item.lifecycle_id, item.netuid, item.block_number, item.direction, item.size_rao) for item in plan] == [
-                    (held, netuid, block, "alpha_to_tao", SELL)
+                    (held, netuid, block, "alpha_to_tao", 5_000)
                 ]
             finally:
                 transaction.rollback()
@@ -350,7 +508,7 @@ def test_an_older_exit_does_not_block_the_pass(monkeypatch) -> None:
                         lifecycle_id=held,
                         block_number=int(newest.as_of_block),
                         direction="alpha_to_tao",
-                        size_rao=SELL,
+                        size_rao=5_000,
                         model_version="paper-v1",
                         output_rao=TAO,
                         slippage_rao=0,
@@ -395,7 +553,16 @@ def _attempt(session: Session, signal_id: str) -> str | None:
     return None if row is None else row.reason
 
 
-def _held_sell(session: Session, tag: str, sell_id: str, *, requested: int, alpha: int, extra_block: int | None = None):
+def _held_sell(
+    session: Session,
+    tag: str,
+    sell_id: str,
+    *,
+    requested: int,
+    alpha: int,
+    extra_block: int | None = None,
+    action: str = "SELL",
+):
     quote_max = session.scalar(select(LiquidityEstimate.block_number).order_by(LiquidityEstimate.block_number.desc()).limit(1))
     block = max(_free_block(session), int(quote_max or 0) + 500)
     ensure_block_span(session.connection(), block - 10, block + 1)
@@ -412,7 +579,7 @@ def _held_sell(session: Session, tag: str, sell_id: str, *, requested: int, alph
         older = f"sell-old-{tag}"
         _signal(session, version, held, older, "SELL", WHEN, block=block + extra_block, price=5_000_000)
         validate_signal(session, older, "Nathan", WHEN + timedelta(hours=2), WHEN)
-    _signal(session, version, held, sell_id, "SELL", WHEN, block=block, price=5_000_000)
+    _signal(session, version, held, sell_id, action, WHEN, block=block, price=5_000_000)
     validate_signal(session, sell_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
     _block(session, block)
     if extra_block is not None:
@@ -420,6 +587,23 @@ def _held_sell(session: Session, tag: str, sell_id: str, *, requested: int, alph
     _checkpoint(session, block)
     session.flush()
     return block, held, account, worker
+
+
+def _enable_one_slot(monkeypatch, worker, version: str) -> None:
+    monkeypatch.setattr(
+        "app.paper.worker.PaperRiskLimits",
+        lambda _positions, _scale, _version: PaperRiskLimits(1, False, version),
+    )
+    monkeypatch.setattr("app.paper.signal.signal_outside_universe", lambda *_args, **_kwargs: False)
+    worker.risk_budget = Decimal("0.01")
+    worker.stop_distance = Decimal("0.05")
+    worker.enforce_reserve = False
+    worker.require_expiry = True
+    worker.require_quote = True
+    worker.require_regime = False
+    worker.require_correlation = False
+    worker.require_volatility = False
+    worker.require_drawdown = False
 
 
 def _enable(monkeypatch, worker, version: str) -> None:

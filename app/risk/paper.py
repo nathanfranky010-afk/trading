@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.btbs_read import tao_reserve
 from app.database.models import Block, LiquidityEstimate, MarketRegime, WhaleEvent
 from app.database.models.btss import Strategy, StrategySignal, StrategyVersion
-from app.risk.decision import Decision, Policy, RiskRequest, exit_fill_size
+from app.risk.decision import Decision, Policy, RiskRequest, exit_alpha_rao
 from app.risk.store import record
 
 
@@ -74,9 +74,11 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook) -
     block = session.get(Block, signal.as_of_block)
     spot = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
     already_open, open_positions = _positions(book.holdings_rao, signal.lifecycle_id)
+    # book.requested_rao is the order size in TAO rao. An exit looks up the
+    # alpha_to_tao quote at the alpha rao it will send.
     quote_size = book.requested_rao
     if signal.action in {"SELL", "REDUCE"}:
-        quote_size = exit_fill_size(book.requested_rao, book.held_alpha_rao)
+        quote_size = exit_alpha_rao(signal.action, book.requested_rao, book.held_alpha_rao, spot)
     quote = _quote(session, signal, quote_size)
     regime = _regime(session, signal)
     coefficient, observations = _correlation(session, signal)

@@ -40,21 +40,27 @@ def test_pending_buys_are_quoted_at_the_order_size_only() -> None:
     assert [item.lifecycle_id for item in held] == [5]
 
 
-def test_a_held_exit_is_quoted_in_alpha_at_the_sell_size() -> None:
-    sell = _signal(action="SELL", lifecycle_id=6, netuid=39, as_of_block=22)
-    reduce = _signal(action="REDUCE", lifecycle_id=6, netuid=39, as_of_block=22)
-    other = _signal(action="SELL", lifecycle_id=7, netuid=44, as_of_block=23)
+def test_a_sell_is_quoted_at_the_held_alpha_and_a_reduce_at_the_tao_worth() -> None:
+    price = 5_000_000
+    held_sell = 150 * SIZE
+    held_reduce = 500 * SIZE
+    sell = _signal(action="SELL", lifecycle_id=6, netuid=39, as_of_block=22, reference_price_rao=price)
+    reduce = _signal(action="REDUCE", lifecycle_id=7, netuid=44, as_of_block=23, reference_price_rao=price)
     buy = _signal()
-    plan = needed_exit_quotes([sell, reduce, other, buy], SIZE, {6: SIZE, 7: SIZE}, set())
+    plan = needed_exit_quotes([sell, reduce, buy], SIZE, {6: held_sell, 7: held_reduce}, set())
+    reduce_alpha = (SIZE * SIZE) // price
     assert [(item.lifecycle_id, item.block_number, item.direction, item.size_rao, item.netuid) for item in plan] == [
-        (6, 22, "alpha_to_tao", SIZE, 39),
-        (7, 23, "alpha_to_tao", SIZE, 44),
+        (6, 22, "alpha_to_tao", held_sell, 39),
+        (7, 23, "alpha_to_tao", reduce_alpha, 44),
     ]
-    stored = needed_exit_quotes([sell], SIZE, {6: SIZE}, {(6, 22, "alpha_to_tao", SIZE)})
+    stored = needed_exit_quotes([sell], SIZE * 4, {6: held_sell}, {(6, 22, "alpha_to_tao", held_sell)})
     assert stored == []
-    capped = needed_exit_quotes([sell], SIZE * 4, {6: SIZE}, set())
-    assert [item.size_rao for item in capped] == [SIZE]
     assert needed_exit_quotes([sell], SIZE, {6: 0}, set()) == []
+    bare = _signal(action="REDUCE", lifecycle_id=8, netuid=51, as_of_block=24)
+    assert needed_exit_quotes([bare], SIZE, {8: held_reduce}, set()) == []
+    small = _signal(action="REDUCE", lifecycle_id=9, netuid=52, as_of_block=25, reference_price_rao=price)
+    capped = needed_exit_quotes([small], SIZE, {9: reduce_alpha // 2}, set())
+    assert [item.size_rao for item in capped] == [reduce_alpha // 2]
 
 
 def test_a_buy_without_a_quote_waits_and_a_stored_quote_does_not() -> None:

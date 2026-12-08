@@ -13,6 +13,7 @@ from app.backtesting.accounting.ledger import Ledger
 from app.core.errors import ConfigError
 from app.database.models import WalletAddress
 from app.database.models.btps import PaperAccount, PaperEntry, PaperLeg, PaperReservation, PaperWorker
+from app.database.models.btss import StrategySignal
 from app.paper.boundary import rejected_identifier
 
 STATEMENT = "Simulated paper account. Not a blockchain transaction."
@@ -96,11 +97,14 @@ def snapshot(session: Session, account_id: int, spots_rao: dict[int, int | None]
     account = _account(session, account_id)
     book = _replay(session, account_id)
     equity = None if spots_rao is None else book.equity_tao_rao(spots_rao)
+    # A BUY reservation is TAO rao. A SELL or REDUCE stores alpha rao and does not reduce cash.
+    exit_signals = select(StrategySignal.signal_id).where(StrategySignal.action.in_(("SELL", "REDUCE")))
     reserved = int(
         session.scalar(
             select(func.coalesce(func.sum(PaperReservation.permitted_rao), 0)).where(
                 PaperReservation.account_id == account_id,
                 PaperReservation.released_at.is_(None),
+                PaperReservation.signal_id.notin_(exit_signals),
             )
         )
         or 0
