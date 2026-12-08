@@ -7,7 +7,8 @@ export default defineConfig({
   build: {
     outDir: "build",
     emptyOutDir: true,
-    cssCodeSplit: false,
+    // The kit route is a separate chunk. Its stylesheet stays out of the desk entry.
+    cssCodeSplit: true,
     assetsInlineLimit: 0,
   },
 });

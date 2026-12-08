@@ -2,9 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-// JS and CSS under build/assets. index.html is not counted.
-// 2026-12-08, Node zlib.gzipSync: 83,485 raw bytes and 31,206 gzip bytes.
-// Vite reports the JS file as 78.82 kB raw / 29.58 kB gzip.
+// JS and CSS under build/assets, including the lazy kit chunk. index.html is not counted.
+// 2026-12-08, Node zlib.gzipSync: 117,146 raw bytes and 42,688 gzip bytes.
 // Raise these two numbers when a larger bundle is deliberate.
 const RAW_BUDGET_BYTES = 120_000;
 const GZIP_BUDGET_BYTES = 45_000;

@@ -1,17 +1,6 @@
+@import "./ui/tokens.css";
+
 :root {
-  color-scheme: dark;
-  --bg: #0c1117;
-  --surface: #141b24;
-  --surface-2: #1b2430;
-  --line: #2a3544;
-  --text: #e7eef6;
-  --muted: #93a0b0;
-  --teal: #2dd4bf;
-  --teal-dim: rgba(45, 212, 191, 0.14);
-  --danger: #fb7185;
-  --danger-dim: rgba(251, 113, 133, 0.12);
-  --warn: #fbbf24;
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
   font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
 }
 
@@ -32,8 +21,8 @@ body {
   margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #7c2d12;
-  color: #fff7ed;
+  background: var(--color-banner);
+  color: var(--color-banner-text);
   font-weight: 650;
 }
 
@@ -43,7 +32,7 @@ body {
   z-index: 2;
   margin: 0 0 16px;
   padding: 12px 0 10px;
-  background: rgba(12, 17, 23, 0.94);
+  background: var(--color-canvas-sticky);
   border-bottom: 1px solid var(--line);
 }
 
@@ -116,7 +105,7 @@ h1 {
 
 .nav a[aria-current="page"] {
   background: var(--teal);
-  color: #06221e;
+  color: var(--color-on-accent);
   border-color: var(--teal);
   font-weight: 700;
 }
@@ -183,7 +172,7 @@ input, select, button {
 }
 
 button { cursor: pointer; }
-button:disabled { cursor: not-allowed; color: #64748b; }
+button:disabled { cursor: not-allowed; color: var(--color-disabled); }
 button[aria-pressed="true"] {
   background: var(--teal-dim);
   border-color: var(--teal);
@@ -198,7 +187,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .check { flex-direction: row; align-items: center; color: var(--text); }
 
 .problem, .empty, .status { padding: 12px; margin: 0 0 10px; }
-.problem { color: #fecdd3; background: var(--danger-dim); border-color: #9f1239; }
+.problem { color: var(--color-problem-text); background: var(--danger-dim); border-color: var(--color-problem-border); }
 .empty, .status { color: var(--muted); }
 
 .split {
@@ -223,7 +212,7 @@ th, td {
 th { color: var(--muted); font-size: 12px; font-weight: 600; }
 tr.selected { background: var(--teal-dim); }
 tbody tr { cursor: pointer; }
-tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+tbody tr:hover { background: var(--color-row-hover); }
 
 .row-cards { display: none; }
 .row-card {
@@ -247,7 +236,7 @@ tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
 canvas {
   width: 100%;
   height: 180px;
-  background: #101820;
+  background: var(--color-surface-inset);
   border-radius: 8px;
   border: 1px solid var(--line);
 }
