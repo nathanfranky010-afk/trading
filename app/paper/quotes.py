@@ -104,11 +104,10 @@ def stored_quote_keys(session: Session, signals) -> set[tuple[int, int, str, int
 
 
 def held_exits_to_quote(session: Session, account_id: int, watermark: int | None, max_lag_blocks: int) -> list[StrategySignal]:
-    """SELL and REDUCE rows on lifecycles this account still holds, inside the lag window.
+    """The newest SELL or REDUCE on each held lifecycle whose opener is still approved.
 
-    Validated exits are included. An unvalidated exit is included only when the
-    opening buy is still approved, so it can be validated on this pass. At most
-    the open positions are quoted.
+    Older exits on the same lifecycle are not quoted. A validated exit whose
+    opening buy is no longer approved is not quoted. The window is the lag cap.
     """
     if watermark is None or max_lag_blocks < 0:
         return []
@@ -131,29 +130,38 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
         .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
     ).all()
     approved = approved_exit_lifecycle_ids(session, account_id)
-    return [
-        row
-        for row in rows
-        if row.validation_status == "VALIDATED" or int(row.lifecycle_id) in approved
-    ]
+    newest: dict[int, StrategySignal] = {}
+    for row in rows:
+        if int(row.lifecycle_id) not in approved:
+            continue
+        newest[int(row.lifecycle_id)] = row
+    return sorted(newest.values(), key=lambda row: (int(row.as_of_block), row.signal_id))
 
 
-def needed_exit_quotes(signals, size_rao: int, stored: set[tuple[int, int, str, int]]) -> list[QuoteRequest]:
+def needed_exit_quotes(
+    signals,
+    requested_rao: int,
+    held_alpha: dict[int, int],
+    stored: set[tuple[int, int, str, int]],
+) -> list[QuoteRequest]:
     """One alpha_to_tao quote per held exit, at the size the fill will look up.
 
     The fill reads ``liquidity_estimates`` for the signal lifecycle, the signal
     block, direction ``alpha_to_tao``, and ``size_rao`` equal to the permitted
-    amount. A sell is permitted at the worker's requested amount when that
-    amount is alpha still held. The same number is requested here.
+    alpha. That size is the requested amount capped at the alpha still held.
+    A size larger than the position is not requested.
     """
-    if size_rao <= 0:
+    from app.risk.decision import exit_fill_size
+
+    if requested_rao <= 0:
         return []
     planned: list[QuoteRequest] = []
     seen: set[tuple[int, int, str, int]] = set()
     for signal in signals:
-        if signal.action not in EXIT_QUOTE_ACTIONS:
+        size = exit_fill_size(int(requested_rao), int(held_alpha.get(int(signal.lifecycle_id), 0)))
+        if size is None or signal.action not in EXIT_QUOTE_ACTIONS:
             continue
-        key = (int(signal.lifecycle_id), int(signal.as_of_block), SELL_DIRECTION, int(size_rao))
+        key = (int(signal.lifecycle_id), int(signal.as_of_block), SELL_DIRECTION, int(size))
         if key in stored or key in seen:
             continue
         seen.add(key)
@@ -163,7 +171,7 @@ def needed_exit_quotes(signals, size_rao: int, stored: set[tuple[int, int, str, 
                 netuid=int(signal.netuid),
                 block_number=int(signal.as_of_block),
                 direction=SELL_DIRECTION,
-                size_rao=int(size_rao),
+                size_rao=int(size),
             )
         )
     return planned
@@ -199,6 +207,13 @@ def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, s
     if action != "BUY" or size_rao <= 0:
         return False
     return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
+
+
+def exit_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, stored: set[tuple[int, int, str, int]]) -> bool:
+    """A held exit with no alpha quote at the fill size waits. No final no_quote is written."""
+    if action not in EXIT_QUOTE_ACTIONS or size_rao <= 0:
+        return False
+    return (int(lifecycle_id), int(block), SELL_DIRECTION, int(size_rao)) not in stored
 
 
 QUOTE_HOLD_PASSES = 4

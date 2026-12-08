@@ -15,14 +15,14 @@ from sqlalchemy.orm import Session
 
 from app.analytics.liquidity import RuntimeQuote
 from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
-from app.database.models.btps import PaperAccount
+from app.database.models.btps import PaperAccount, PaperAttempt
 from app.database.partitions import ensure_block_span
 from app.paper.account import open_account, snapshot
 from app.paper.boundary import authorize
 from app.paper.policy import PaperRiskLimits
 from app.paper.quotes import fetch_then_store
 from app.paper.worker import arm, run_once
-from app.strategy.validation import approve_strategy, validate_signal
+from app.strategy.validation import approve_strategy, revoke_strategy, validate_signal
 from app.workers.backtest import _store
 from app.workers.paper import _quote_plan
 from tests.test_paper_exit_gates import (
@@ -112,6 +112,142 @@ def test_a_quoted_held_sell_fills_alpha_for_tao(monkeypatch) -> None:
                 transaction.rollback()
     finally:
         engine.dispose()
+
+
+def test_an_exit_without_a_quote_waits_and_fills_on_the_next_pass(monkeypatch) -> None:
+    tag = _tag()
+    sell_id = f"sell-wait-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, worker = _held_sell(session, tag, sell_id, requested=SELL, alpha=5_000)
+                _enable(monkeypatch, worker, f"exit-wait-{tag}")
+                waiting = run_once(session, account.account_id, limit=10)
+                assert waiting.processed == 0
+                assert worker.last_block == block - 1
+                assert session.scalar(select(PaperAttempt).where(PaperAttempt.signal_id == sell_id)) is None
+                settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
+                plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
+                assert [(item.lifecycle_id, item.block_number, item.direction, item.size_rao) for item in plan] == [
+                    (held, block, "alpha_to_tao", SELL)
+                ]
+                _store_plan(session, plan)
+                before = snapshot(session, account.account_id)
+                run_once(session, account.account_id, limit=10)
+                _assert_sell_fill(session, account.account_id, held, before)
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_only_the_newest_approved_exit_on_a_lifecycle_is_quoted() -> None:
+    tag = _tag()
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, _worker = _held_sell(session, tag, f"sell-new-{tag}", requested=SELL, alpha=5_000, extra_block=-5)
+                revoked_life = _lifecycle(session)
+                revoked = _version(session, f"exit-revoked-{tag}")
+                approve_strategy(session, revoked.id, "Nathan", "opened then revoked", WHEN)
+                _open(session, account.account_id, revoked, revoked_life, f"open-revoked-{tag}", alpha=5_000)
+                _signal(session, revoked, revoked_life, f"sell-revoked-{tag}", "SELL", WHEN, block=block, price=5_000_000)
+                validate_signal(session, f"sell-revoked-{tag}", "Nathan", WHEN + timedelta(hours=2), WHEN)
+                revoke_strategy(session, revoked.id, "Nathan", "revoked", WHEN + timedelta(minutes=1))
+                settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
+                plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
+                assert [(item.lifecycle_id, item.block_number) for item in plan] == [(held, block)]
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_a_position_smaller_than_the_order_exits_at_the_held_alpha(monkeypatch) -> None:
+    tag = _tag()
+    dust = 800
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, worker = _held_sell(session, tag, f"sell-dust-{tag}", requested=5_000, alpha=dust)
+                settings = SimpleNamespace(paper=SimpleNamespace(follow=SimpleNamespace(max_lag_blocks=150)))
+                plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
+                assert [item.size_rao for item in plan] == [dust]
+                _store_plan(session, plan)
+                before = snapshot(session, account.account_id)
+                _enable(monkeypatch, worker, f"exit-dust-{tag}")
+                run_once(session, account.account_id, limit=10)
+                after = snapshot(session, account.account_id)
+                assert held not in after.alpha_rao
+                assert after.tao_rao == before.tao_rao + TAO
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def _held_sell(session: Session, tag: str, sell_id: str, *, requested: int, alpha: int, extra_block: int | None = None):
+    quote_max = session.scalar(select(LiquidityEstimate.block_number).order_by(LiquidityEstimate.block_number.desc()).limit(1))
+    block = max(_free_block(session), int(quote_max or 0) + 500)
+    ensure_block_span(session.connection(), block - 10, block + 1)
+    held = _lifecycle(session)
+    version = _version(session, f"exit-case-{tag}")
+    approve_strategy(session, version.id, "Nathan", "opens the held subnet", WHEN)
+    account = open_account(session, f"exit-case-{tag}", 100 * TAO, WHEN)
+    authorize(session, "REALTIME_PAPER", account.account_id, f"exit-case-{tag}")
+    worker = arm(session, account.account_id, requested, None, None, WHEN)
+    worker.last_block = block - 1
+    worker.last_signal_id = ""
+    _open(session, account.account_id, version, held, f"open-case-{tag}", alpha=alpha)
+    if extra_block is not None:
+        older = f"sell-old-{tag}"
+        _signal(session, version, held, older, "SELL", WHEN, block=block + extra_block, price=5_000_000)
+        validate_signal(session, older, "Nathan", WHEN + timedelta(hours=2), WHEN)
+    _signal(session, version, held, sell_id, "SELL", WHEN, block=block, price=5_000_000)
+    validate_signal(session, sell_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+    _block(session, block)
+    if extra_block is not None:
+        _block(session, block + extra_block)
+    _checkpoint(session, block)
+    session.flush()
+    return block, held, account, worker
+
+
+def _enable(monkeypatch, worker, version: str) -> None:
+    monkeypatch.setattr(
+        "app.paper.worker.PaperRiskLimits",
+        lambda positions, scale, _version: PaperRiskLimits(positions, scale, version),
+    )
+    for name in (
+        "enforce_reserve",
+        "require_expiry",
+        "require_quote",
+        "require_regime",
+        "require_correlation",
+        "require_volatility",
+        "require_drawdown",
+    ):
+        setattr(worker, name, True)
+
+
+def _store_plan(session: Session, plan) -> None:
+    def fetch(requests):
+        return {request: RuntimeQuote(TAO, 0, 0) for request in requests}
+
+    def store(results) -> int:
+        _store(session, results, WHEN)
+        return sum(1 for quote in results.values() if quote is not None)
+
+    fetch_then_store(plan, fetch, store)
 
 
 def _block(session: Session, number: int) -> None:

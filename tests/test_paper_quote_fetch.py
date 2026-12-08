@@ -45,13 +45,16 @@ def test_a_held_exit_is_quoted_in_alpha_at_the_sell_size() -> None:
     reduce = _signal(action="REDUCE", lifecycle_id=6, netuid=39, as_of_block=22)
     other = _signal(action="SELL", lifecycle_id=7, netuid=44, as_of_block=23)
     buy = _signal()
-    plan = needed_exit_quotes([sell, reduce, other, buy], SIZE, set())
+    plan = needed_exit_quotes([sell, reduce, other, buy], SIZE, {6: SIZE, 7: SIZE}, set())
     assert [(item.lifecycle_id, item.block_number, item.direction, item.size_rao, item.netuid) for item in plan] == [
         (6, 22, "alpha_to_tao", SIZE, 39),
         (7, 23, "alpha_to_tao", SIZE, 44),
     ]
-    stored = needed_exit_quotes([sell], SIZE, {(6, 22, "alpha_to_tao", SIZE)})
+    stored = needed_exit_quotes([sell], SIZE, {6: SIZE}, {(6, 22, "alpha_to_tao", SIZE)})
     assert stored == []
+    capped = needed_exit_quotes([sell], SIZE * 4, {6: SIZE}, set())
+    assert [item.size_rao for item in capped] == [SIZE]
+    assert needed_exit_quotes([sell], SIZE, {6: 0}, set()) == []
 
 
 def test_a_buy_without_a_quote_waits_and_a_stored_quote_does_not() -> None:

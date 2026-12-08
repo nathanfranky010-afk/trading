@@ -115,6 +115,23 @@ def recheck_unvalidated(
             )
         ):
             continue
+        if signal.action in EXIT_ACTIONS and watermark is not None and within_recheck_window(
+            int(signal.as_of_block), int(watermark), max_lag_blocks
+        ):
+            from app.paper.account import snapshot
+            from app.paper.quotes import exit_needs_quote
+            from app.risk.decision import exit_fill_size
+
+            held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
+            size = exit_fill_size(int(requested_rao), held)
+            if exit_needs_quote(
+                signal.action,
+                int(signal.lifecycle_id),
+                int(signal.as_of_block),
+                0 if size is None else size,
+                stored,
+            ):
+                continue
         proposal = propose(
             session,
             policy,
