@@ -1,0 +1,129 @@
+"""Retry a paper attempt that was recorded before the signal was validated.
+
+Skip-ahead can pass a BUY that is still unvalidated. Once that signal is
+validated and its strategy version is approved, one later pass runs it through
+the same gates. Other rejection reasons stay as they are. The cursor does not
+move. execution_enabled stays false.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database.models.btps import PaperAlert, PaperAttempt
+from app.database.models.btss import StrategySignal
+from app.paper.quotes import buy_needs_quote, signal_would_be_quoted, stored_quote_keys
+from app.paper.signal import propose
+from app.strategy.validation import approved_version_ids
+
+RECHECK_LIMIT = 10
+log = logging.getLogger("btis.workers")
+
+
+def within_recheck_window(block: int, watermark: int, max_lag_blocks: int) -> bool:
+    """True when the signal block is not past the watermark and not older than the lag cap."""
+    lag = int(watermark) - int(block)
+    return 0 <= lag <= int(max_lag_blocks)
+
+
+def unvalidated_retries(session: Session, account_id: int, watermark: int | None, max_lag_blocks: int, limit: int):
+    """Unvalidated attempts whose signal is now validated and approved, inside the lag window."""
+    if watermark is None or limit <= 0 or max_lag_blocks < 0:
+        return []
+    floor = int(watermark) - int(max_lag_blocks)
+    return list(
+        session.scalars(
+            select(StrategySignal)
+            .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
+            .where(
+                PaperAttempt.account_id == account_id,
+                PaperAttempt.reason == "unvalidated",
+                StrategySignal.validation_status == "VALIDATED",
+                StrategySignal.execution_enabled.is_(False),
+                StrategySignal.version_id.in_(approved_version_ids()),
+                StrategySignal.as_of_block >= floor,
+                StrategySignal.as_of_block <= int(watermark),
+            )
+            .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+            .limit(int(limit))
+        ).all()
+    )
+
+
+def recheck_unvalidated(
+    session: Session,
+    account_id: int,
+    policy,
+    requested_rao: int,
+    *,
+    watermark: int | None,
+    max_lag_blocks: int,
+    limit: int = RECHECK_LIMIT,
+    returns_for,
+) -> int:
+    """Fill or reject the bounded retry set. A quotable buy with no quote stays unvalidated.
+
+    The previous reason is kept on a `recheck` alert. The attempt row becomes the new outcome.
+    A second call does not select that signal, and a stored fill is not posted again.
+    """
+    signals = unvalidated_retries(session, account_id, watermark, max_lag_blocks, limit)
+    if not signals:
+        return 0
+    stored = stored_quote_keys(session, signals)
+    cache: dict[tuple[int, int], tuple | None] = {}
+    updated = 0
+    for signal in signals:
+        if (
+            signal.action == "BUY"
+            and signal_would_be_quoted(session, signal)
+            and buy_needs_quote(
+                signal.action,
+                int(signal.lifecycle_id),
+                int(signal.as_of_block),
+                int(requested_rao),
+                stored,
+            )
+        ):
+            continue
+        proposal = propose(
+            session,
+            policy,
+            account_id,
+            signal.signal_id,
+            signal.as_of,
+            int(requested_rao),
+            None,
+            returns_provider=returns_for(session, signal, cache),
+            ignore_cursor_stale=True,
+        )
+        if proposal.reason == "unvalidated":
+            continue
+        attempt = session.scalar(
+            select(PaperAttempt).where(
+                PaperAttempt.account_id == account_id,
+                PaperAttempt.signal_id == signal.signal_id,
+            )
+        )
+        if attempt is None or attempt.reason != "unvalidated":
+            continue
+        prior = attempt.reason
+        attempt.reason = proposal.reason
+        attempt.decision_id = None if proposal.decision is None else proposal.decision.decision_id
+        session.add(
+            PaperAlert(
+                account_id=account_id,
+                code="recheck",
+                message=(
+                    f"signal_id={signal.signal_id} block={int(signal.as_of_block)} "
+                    f"prior_reason={prior} reason={proposal.reason}"
+                ),
+            )
+        )
+        updated += 1
+    if updated:
+        session.flush()
+        log.info("paper recheck updated=%s execution_enabled=false", updated)
+    return updated

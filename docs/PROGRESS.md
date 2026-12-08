@@ -1,5 +1,12 @@
 # Progress
 
+## Paper retries an unvalidated attempt after the signal is validated — 2026-12-08
+
+Status: each realtime pass re-runs up to 10 attempts whose reason is still `unvalidated`, once the signal is `VALIDATED` and the strategy version's latest review is `APPROVED`, and the signal block is within `paper.follow.max_lag_blocks` of the strategies watermark. The new outcome replaces the attempt reason. A `recheck` alert keeps the prior reason. Other reasons are left alone. A signal older than the window is left alone. The cursor and skip-ahead are unchanged. A second pass does not fill the same signal again. `execution_enabled` stays false. No migration.
+
+- A quotable buy that still has no quote at its own block stays `unvalidated` so the next pass can fetch that quote.
+- Restart only the paper worker for this behavior. A config schema change is different: every process that loads `config/base.yaml` has to restart together, or an old process crashes on the new section.
+
 ## Paper marks every open subnet — 2026-12-08
 
 Status: equity uses the stored pool spot at the signal block for each subnet the account already holds. The signal subnet still uses its reference price. A missing spot leaves equity unknown. `execution_enabled` stays false. No migration. The pool snapshot primary key is `(block_number, lifecycle_id)`.

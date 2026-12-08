@@ -132,6 +132,21 @@ def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, s
     return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
 
 
+def signal_would_be_quoted(session, signal) -> bool:
+    """Paper requests a chain quote only for a validated, approved BUY inside the universe."""
+    if getattr(signal, "action", None) != "BUY":
+        return False
+    if getattr(signal, "validation_status", None) != "VALIDATED":
+        return False
+    from app.paper.universe import signal_outside_universe
+    from app.strategy.validation import strategy_allows
+
+    version_id = getattr(signal, "version_id", None)
+    if version_id is None or strategy_allows(session, int(version_id)) is not None:
+        return False
+    return not signal_outside_universe(session, int(signal.lifecycle_id), int(signal.as_of_block))
+
+
 def fetch_then_store(plan, fetch, store) -> tuple[int, int]:
     """Fetch only after the plan session is closed. Returns stored quotes and failed requests."""
     if not plan:
