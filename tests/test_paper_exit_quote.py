@@ -15,12 +15,13 @@ from sqlalchemy.orm import Session
 
 from app.analytics.liquidity import RuntimeQuote
 from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
+from app.database.models.btss import StrategySignal, StrategyVersion
 from app.database.models.btps import PaperAccount, PaperAttempt
 from app.database.partitions import ensure_block_span
 from app.paper.account import open_account, snapshot
 from app.paper.boundary import authorize
 from app.paper.policy import PaperRiskLimits
-from app.paper.quotes import fetch_then_store
+from app.paper.quotes import QUOTE_HOLD_PASSES, fetch_then_store, reset_quote_holds
 from app.paper.worker import arm, run_once
 from app.strategy.validation import approve_strategy, revoke_strategy, validate_signal
 from app.workers.backtest import _store
@@ -115,6 +116,7 @@ def test_a_quoted_held_sell_fills_alpha_for_tao(monkeypatch) -> None:
 
 
 def test_an_exit_without_a_quote_waits_and_fills_on_the_next_pass(monkeypatch) -> None:
+    reset_quote_holds()
     tag = _tag()
     sell_id = f"sell-wait-{tag}"
     engine = _engine()
@@ -193,6 +195,110 @@ def test_a_position_smaller_than_the_order_exits_at_the_held_alpha(monkeypatch) 
                 transaction.rollback()
     finally:
         engine.dispose()
+
+
+def test_an_unquoteable_exit_does_not_stall_the_following_buy(monkeypatch) -> None:
+    reset_quote_holds()
+    tag = _tag()
+    sell_id = f"a-sell-{tag}"
+    buy_id = f"z-buy-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, worker = _held_sell(session, tag, sell_id, requested=SELL, alpha=5_000)
+                _buy_beside(session, sell_id, held, buy_id, block)
+                _enable(monkeypatch, worker, f"exit-stall-{tag}")
+                passed = run_once(session, account.account_id, limit=10)
+                assert _attempt(session, sell_id) is None
+                assert _attempt(session, buy_id) is not None
+                assert passed.processed >= 1
+                assert passed.execution_enabled is False
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_the_exit_quote_hold_releases_as_no_quote(monkeypatch) -> None:
+    reset_quote_holds()
+    tag = _tag()
+    sell_id = f"sell-cap-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, _held, account, worker = _held_sell(session, tag, sell_id, requested=SELL, alpha=5_000)
+                _enable(monkeypatch, worker, f"exit-cap-{tag}")
+                for _ in range(QUOTE_HOLD_PASSES):
+                    run_once(session, account.account_id, limit=10)
+                    assert _attempt(session, sell_id) is None
+                    assert worker.last_block == block - 1
+                run_once(session, account.account_id, limit=10)
+                assert _attempt(session, sell_id) == "no_quote"
+                assert worker.execution_enabled is False
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_an_older_exit_does_not_block_the_pass(monkeypatch) -> None:
+    reset_quote_holds()
+    tag = _tag()
+    sell_id = f"m-sell-{tag}"
+    buy_id = f"z-buy-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, held, account, worker = _held_sell(
+                    session, tag, sell_id, requested=SELL, alpha=5_000, extra_block=-5
+                )
+                worker.last_block = block - 6
+                worker.last_signal_id = ""
+                newest = session.get(StrategySignal, sell_id)
+                _buy_beside(session, sell_id, held, buy_id, int(newest.as_of_block))
+                _enable(monkeypatch, worker, f"exit-older-{tag}")
+                passed = run_once(session, account.account_id, limit=10)
+                assert _attempt(session, f"sell-old-{tag}") == "no_quote"
+                assert _attempt(session, buy_id) is not None
+                assert passed.processed >= 1
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def _buy_beside(session: Session, sell_id: str, lifecycle: int, buy_id: str, block: int) -> None:
+    sell = session.get(StrategySignal, sell_id)
+    version = session.get(StrategyVersion, sell.version_id)
+    _signal(session, version, lifecycle, buy_id, "BUY", WHEN, block=block, price=5_000_000)
+    validate_signal(session, buy_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+    session.add(
+        LiquidityEstimate(
+            lifecycle_id=lifecycle,
+            block_number=block,
+            direction="tao_to_alpha",
+            size_rao=SELL,
+            model_version="paper-v1",
+            output_rao=1_000,
+            slippage_rao=0,
+            stale=False,
+        )
+    )
+    session.flush()
+
+
+def _attempt(session: Session, signal_id: str) -> str | None:
+    row = session.scalar(select(PaperAttempt).where(PaperAttempt.signal_id == signal_id))
+    return None if row is None else row.reason
 
 
 def _held_sell(session: Session, tag: str, sell_id: str, *, requested: int, alpha: int, extra_block: int | None = None):
