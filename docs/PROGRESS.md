@@ -1,5 +1,12 @@
 # Progress
 
+## Live collection opens new subnets — 2026-12-08
+
+Status: the live collector runs `apply_discovery` at start, after a stored `NetworkAdded` or `NetworkRemoved` event, and at most once every 50 blocks when a pool has no open lifecycle. A repeated run does not open a second lifecycle for the same registration. A pool with no lifecycle logs a warning at most once per netuid every 50 blocks. Analytics and strategies load open lifecycles on every pass, so they do not need a restart. No migration. No config change. `execution_enabled` stays false.
+
+- Restart `btis-desktop-live.service` so startup discovery runs.
+- Pool history for netuids 129–135 is not filled by that restart. After the lifecycles exist, `python -m app.workers.backfill range --from 9584698 --to 9676606` re-reads about 91,909 blocks. The default 1 second between blocks is about 25.5 hours of waiting, plus archive reads. Do not run it against the database named `btis`.
+
 ## Strategies share one bar's inputs — 2026-12-08
 
 Status: a strategy bar builds rotation candidates once and builds each subnet's closes, volumes, candles, and regime list once. Those tuples are frozen and shared. Momentum and mean reversion still take their own window with `replace()`. History is still loaded per bar, so an earlier bar does not see a later pool or candle. `load_config` runs once per pass. No migration. No config change. `execution_enabled` stays false.

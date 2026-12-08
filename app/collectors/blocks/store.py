@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -20,6 +21,21 @@ from app.database.models import (
 )
 
 STREAM = "live_blocks"
+_DROP_WARN_BLOCKS = 50
+_drop_warned: dict[int, int] = {}
+
+
+def note_dropped_pool(netuid: int, block_number: int) -> None:
+    """Warn when a pool is skipped. The same netuid is quiet for fifty blocks."""
+    previous = _drop_warned.get(netuid)
+    if previous is not None and block_number - previous < _DROP_WARN_BLOCKS:
+        return
+    _drop_warned[netuid] = block_number
+    logging.getLogger("btis.collectors").warning(
+        "pool dropped; netuid %s has no open lifecycle at block %s",
+        netuid,
+        block_number,
+    )
 
 
 def stage_block(
@@ -187,6 +203,7 @@ def attach_pools(session: Session, bundle: BlockBundle) -> int:
             )
         ).one_or_none()
         if lifecycle is None:
+            note_dropped_pool(pool.netuid, bundle.number)
             continue
         if session.get(SubnetPoolSnapshot, (bundle.number, lifecycle.id)) is not None:
             continue
@@ -203,6 +220,7 @@ def _stage_pool(session: Session, bundle: BlockBundle, pool: PoolView) -> None:
         )
     ).one_or_none()
     if lifecycle is None:
+        note_dropped_pool(pool.netuid, bundle.number)
         return
     info = pool.dynamic_info
     session.add(

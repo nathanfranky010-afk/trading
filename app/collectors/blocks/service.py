@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 
 from datetime import datetime, timezone
@@ -59,10 +60,25 @@ async def serve(
     def beat(head: int) -> None:
         heartbeat.maybe_write(engine, head)
 
+    from app.collectors.subnets.follow import DiscoverySchedule, discover_at_start, discover_if_due
+
+    schedule = DiscoverySchedule()
+
+    async def after_commit(bundles) -> None:
+        await discover_if_due(reader, engine, bundles, schedule)
+
     try:
+        try:
+            await discover_at_start(reader, engine, schedule)
+        except Exception as exc:
+            logging.getLogger("btis.collectors").warning("subnet discovery skipped: %s", type(exc).__name__)
         pace = live_pace(settings.collection)
         if catch_up_first:
-            await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat, **pace), reader)
+            await _guarded(
+                engine,
+                lambda: catch_up(reader, engine, market, progress=beat, after_commit=after_commit, **pace),
+                reader,
+            )
         block_time = await reader.block_time()
         subscription = _headers(reader)
         while deadline is None or time.monotonic() < deadline:
@@ -78,7 +94,11 @@ async def serve(
             if header is None:
                 continue
             if _missing(engine, header.number) > MAX_GAP:
-                await _guarded(engine, lambda: catch_up(reader, engine, market, progress=beat, **pace), reader)
+                await _guarded(
+                    engine,
+                    lambda: catch_up(reader, engine, market, progress=beat, after_commit=after_commit, **pace),
+                    reader,
+                )
                 continue
             bundle, bundles = await _guarded(engine, lambda: _bundles(reader, engine, header, market), reader)
             with Session(engine) as session:
@@ -90,6 +110,8 @@ async def serve(
                 session.commit()
             committed += 1
             heartbeat.maybe_write(engine, header.number)
+            filled = [bundles[number] for number in sorted(bundles) if number < bundle.number] if bundles else []
+            await after_commit([*filled, bundle])
             if on_committed is not None:
                 await on_committed(reader, engine, bundle)
             if stop_after is not None and committed >= stop_after:
