@@ -4,33 +4,59 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   desk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       # The job always starts. Paths are not a workflow filter, because a
       # required check that never starts stays pending. Steps below run only
       # when this push or pull request changes desk/ or this workflow.
+      # A feature-branch push, including the first push of a new branch, is
+      # compared to the merge-base with the default branch. A later commit
+      # that does not touch desk/ still runs the checks when the branch
+      # differs there. On the default branch itself, merge-base would be
+      # HEAD, so that push is compared to the previous commit.
       - name: Detect desk changes
         id: changes
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
+          head="HEAD"
           if [ "$EVENT_NAME" = "pull_request" ]; then
             base="$PR_BASE_SHA"
-            head="HEAD"
           elif [ "$EVENT_NAME" = "push" ]; then
-            base="$BEFORE"
             head="$SHA"
+            if [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+              base="$BEFORE"
+            else
+              remote="origin/${DEFAULT_BRANCH}"
+              if ! git rev-parse --verify --quiet "${remote}^{commit}" >/dev/null; then
+                if ! git fetch --no-tags origin "${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"; then
+                  echo "changed=true" >> "$GITHUB_OUTPUT"
+                  echo "Could not fetch ${remote}. Running the desk checks."
+                  exit 0
+                fi
+              fi
+              if ! base="$(git merge-base "$remote" "$head")"; then
+                echo "changed=true" >> "$GITHUB_OUTPUT"
+                echo "No merge-base with ${remote}. Running the desk checks."
+                exit 0
+              fi
+            fi
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Running the desk checks for event ${EVENT_NAME}."
@@ -46,6 +72,7 @@ jobs:
             echo "Base commit is not in this checkout. Running the desk checks."
             exit 0
           fi
+          echo "Desk path diff ${base} ${head}"
           files="$(git diff --name-only --no-renames "$base" "$head")"
           printf '%s\n' "$files"
           changed=false
@@ -61,7 +88,7 @@ jobs:
 
       - name: Setup Node
         if: steps.changes.outputs.changed == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -87,8 +114,8 @@ jobs:
   imports:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Install pinned SQLAlchemy 2.0.58 and the import dependencies
