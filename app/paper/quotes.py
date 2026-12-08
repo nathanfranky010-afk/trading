@@ -1,16 +1,21 @@
-"""Store runtime quotes for new paper signals. The chain read is the backtest worker's quote fetcher.
+"""Store runtime quotes for new paper signals. The chain read is read-only.
 
 Nothing here approves a strategy, validates a signal, or arms an account.
+The database session that built the plan is closed before the chain calls run.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.backtesting.execution.runtime_quote import DIRECTIONS, QuoteRequest
+from app.collectors.blocks.catchup import provider_limited
+from app.core.errors import ConfigError, ParseError, RuntimeUnsupported
 from app.database.models.base import RAO_PER_TAO
 from app.database.models.btas import LiquidityEstimate
 from app.database.models.btss import StrategySignal
@@ -18,6 +23,8 @@ from app.paper.universe import quote_block_window, quote_candidates
 from app.workers.backtest import _store
 
 TRADED = {**DIRECTIONS, "REDUCE": "alpha_to_tao"}
+BUY_DIRECTION = "tao_to_alpha"
+log = logging.getLogger("btis.workers")
 
 
 def signals_needing_quotes(
@@ -27,6 +34,7 @@ def signals_needing_quotes(
     watermark: int | None,
     max_blocks: int,
     in_universe,
+    actions: tuple[str, ...] | None = None,
 ) -> list[StrategySignal]:
     """Traded signals on each bar from the paper cursor through the strategies watermark.
 
@@ -36,10 +44,11 @@ def signals_needing_quotes(
     if watermark is None:
         return []
     start, end = quote_block_window(cursor_block, int(watermark), max_blocks)
+    chosen = tuple(TRADED) if actions is None else actions
     rows = session.scalars(
         select(StrategySignal)
         .where(
-            StrategySignal.action.in_(tuple(TRADED)),
+            StrategySignal.action.in_(chosen),
             StrategySignal.as_of_block > start,
             StrategySignal.as_of_block <= end,
         )
@@ -89,6 +98,132 @@ def stored_quote_keys(session: Session, signals) -> set[tuple[int, int, str, int
         )
     ).all()
     return {(int(row.lifecycle_id), int(row.block_number), row.direction, int(row.size_rao)) for row in rows}
+
+
+def needed_buy_quotes(signals, size_rao: int, stored: set[tuple[int, int, str, int]]) -> list[QuoteRequest]:
+    """One buy quote per pending BUY, at the paper order size. Other sizes are not requested."""
+    if size_rao <= 0:
+        return []
+    planned: list[QuoteRequest] = []
+    seen: set[tuple[int, int, str, int]] = set()
+    for signal in signals:
+        if signal.action != "BUY":
+            continue
+        key = (int(signal.lifecycle_id), int(signal.as_of_block), BUY_DIRECTION, int(size_rao))
+        if key in stored or key in seen:
+            continue
+        seen.add(key)
+        planned.append(
+            QuoteRequest(
+                lifecycle_id=int(signal.lifecycle_id),
+                netuid=int(signal.netuid),
+                block_number=int(signal.as_of_block),
+                direction=BUY_DIRECTION,
+                size_rao=int(size_rao),
+            )
+        )
+    return planned
+
+
+def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, stored: set[tuple[int, int, str, int]]) -> bool:
+    """A BUY with no stored quote at its order size waits. The pass does not record a rejection."""
+    if action != "BUY" or size_rao <= 0:
+        return False
+    return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
+
+
+def fetch_then_store(plan, fetch, store) -> tuple[int, int]:
+    """Fetch only after the plan session is closed. Returns stored quotes and failed requests."""
+    if not plan:
+        return (0, 0)
+    results = fetch(plan)
+    stored = int(store(results))
+    failed = sum(1 for quote in results.values() if quote is None)
+    return stored, failed
+
+
+def _retryable(exc: BaseException) -> bool:
+    if isinstance(exc, (RuntimeUnsupported, ParseError, ValueError, ConfigError)):
+        return False
+    return True
+
+
+async def gather_quotes(requests, quote_one, *, concurrency: int, attempts: int, backoff: float, backoff_cap: float, sleep) -> dict:
+    """Read quotes together. A rate-limit or connection error waits and tries again."""
+    gate = asyncio.Semaphore(max(1, concurrency))
+    results: dict = {}
+
+    async def run(request) -> None:
+        delay = backoff
+        for attempt in range(1, attempts + 1):
+            async with gate:
+                try:
+                    results[request] = await quote_one(request)
+                    return
+                except RuntimeUnsupported:
+                    results[request] = None
+                    return
+                except Exception as exc:
+                    if attempt == attempts or not _retryable(exc):
+                        results[request] = None
+                        return
+                    limited = provider_limited(exc)
+                    log.warning(
+                        "quote retry %s/%s block=%s netuid=%s %s",
+                        attempt,
+                        attempts,
+                        request.block_number,
+                        request.netuid,
+                        "rate_limit" if limited else type(exc).__name__,
+                    )
+            await sleep(delay)
+            delay = min(backoff_cap, delay * 2)
+
+    await asyncio.gather(*(run(request) for request in requests))
+    return results
+
+
+def paper_chain_fetcher(settings):
+    """Read-only runtime quotes for paper. Concurrency and retries come from paper.quotes."""
+
+    cfg = settings.paper.quotes
+
+    def fetch(requests: list[QuoteRequest]) -> dict:
+        if not requests:
+            return {}
+        return asyncio.run(_paper_fetch(settings, requests, cfg))
+
+    return fetch
+
+
+async def _paper_fetch(settings, requests: list[QuoteRequest], cfg) -> dict:
+    from app.analytics.liquidity import RuntimeQuote
+    from app.blockchain.market import MarketStateReader
+    from app.blockchain.sdk import SdkChainReader
+
+    reader = SdkChainReader(settings.chain)
+    await reader.connect()
+    market = MarketStateReader(reader)
+
+    async def one(request: QuoteRequest):
+        if request.direction == BUY_DIRECTION:
+            quote = await market.quote_tao_for_alpha(request.netuid, request.size_rao, request.block_number)
+            return RuntimeQuote(quote.alpha_rao, quote.tao_fee_rao, quote.tao_slippage_rao)
+        quote = await market.quote_alpha_for_tao(request.netuid, request.size_rao, request.block_number)
+        return RuntimeQuote(quote.tao_rao, quote.alpha_fee_rao, quote.tao_slippage_rao)
+
+    try:
+        return await gather_quotes(
+            requests,
+            one,
+            concurrency=cfg.concurrency,
+            attempts=cfg.attempts,
+            backoff=cfg.backoff_seconds,
+            backoff_cap=cfg.backoff_cap_seconds,
+            sleep=asyncio.sleep,
+        )
+    finally:
+        await reader.close()
 
 
 def record_quotes(session: Session, signals, sizes_tao, fetch, *, stored: set[tuple[int, int, str, int]] | None = None, now: datetime) -> int:

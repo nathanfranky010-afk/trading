@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -12,11 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
 from app.database.models import Block
-from app.database.models.btps import PaperAlert, PaperAttempt, PaperWorker
+from app.database.models.btps import PaperAccount, PaperAlert, PaperAttempt, PaperWorker
 from app.database.models.btss import StrategyCheckpoint, StrategySignal
 from app.config.loader import load_config
 from app.paper.features import spot_returns
 from app.paper.policy import PaperRiskLimits, stored_policy
+from app.paper.quotes import buy_needs_quote, stored_quote_keys
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
 
@@ -126,13 +128,30 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     )
     processed = 0
     returns_cache: dict[tuple[int, int], tuple | None] = {}
-    for signal in _pending(session, row, checkpoint.watermark_block, limit):
+    account = session.get(PaperAccount, account_id)
+    realtime = account is not None and account.mode == "REALTIME_PAPER"
+    pending = list(_pending(session, row, checkpoint.watermark_block, limit))
+    stored_quotes = stored_quote_keys(session, pending) if realtime else set()
+    for signal in pending:
         block = session.get(Block, signal.as_of_block)
         if block is None:
             return _pause(session, row, "missing_block")
         attempt = session.scalar(
             select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
         )
+        if realtime and attempt is None and buy_needs_quote(
+            signal.action,
+            int(signal.lifecycle_id),
+            int(signal.as_of_block),
+            int(row.requested_rao),
+            stored_quotes,
+        ):
+            logging.getLogger("btis.workers").info(
+                "paper quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
+                signal.as_of_block,
+                signal.lifecycle_id,
+            )
+            break
         if attempt is None:
             try:
                 proposal = propose(

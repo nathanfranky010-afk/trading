@@ -9,6 +9,7 @@ The default command does not open a database. `--run` processes one pass. `--fol
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, select
@@ -84,11 +85,22 @@ def main(argv: list[str] | None = None) -> int:
                 pause(session, account.id, moment)
             elif args.resume:
                 resume(session, account.id, moment)
-            else:
-                _prepare_session(session, account, settings, args.limit)
-                result = run_once(session, account.id, limit=args.limit)
-                log.info("status=%s processed=%s reason=%s", result.status, result.processed, result.reason)
-            session.commit()
+            elif args.run:
+                session.commit()
+                started = time.perf_counter()
+                _prepare(engine, account_id, settings, args.limit)
+                with Session(engine) as running:
+                    result = run_once(running, account.id, limit=args.limit)
+                    running.commit()
+                log.info(
+                    "paper pass status=%s processed=%s reason=%s seconds=%.3f execution_enabled=false",
+                    result.status,
+                    result.processed,
+                    result.reason,
+                    time.perf_counter() - started,
+                )
+            if not args.run:
+                session.commit()
     except KeyboardInterrupt:
         log.info("stopped")
         return 0
@@ -138,48 +150,64 @@ def locate(name: str) -> tuple[str, int]:
 
 
 def _prepare(engine, account_id: int, settings, limit: int) -> None:
+    """Plan quotes, close that session, then read the chain. A failed bar is stored as nothing and retried."""
+    del limit
+    log = logging.getLogger("btis.workers")
     with Session(engine) as session:
         account = session.get(PaperAccount, account_id)
         if account is None:
             return
-        _prepare_session(session, account, settings, limit)
+        plan = _quote_plan(session, account, settings)
         session.commit()
-
-
-def _prepare_session(session: Session, account: PaperAccount, settings, limit: int) -> None:
-    if account.mode != "REALTIME_PAPER":
+    if not plan:
         return
+    from app.paper.quotes import fetch_then_store, paper_chain_fetcher
+    from app.workers.backtest import _store
+
+    def store(results) -> int:
+        with Session(engine) as writing:
+            _store(writing, results, datetime.now(timezone.utc))
+            writing.commit()
+        return sum(1 for quote in results.values() if quote is not None)
+
+    started = time.perf_counter()
+    try:
+        stored, failed = fetch_then_store(plan, paper_chain_fetcher(settings), store)
+    except Exception as exc:
+        log.warning("quote fetch failed: %s", type(exc).__name__)
+        return
+    log.info(
+        "paper quotes planned=%s stored=%s failed=%s concurrency=%s seconds=%.3f execution_enabled=false",
+        len(plan),
+        stored,
+        failed,
+        settings.paper.quotes.concurrency,
+        time.perf_counter() - started,
+    )
+
+
+def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
+    if account.mode != "REALTIME_PAPER":
+        return []
     from app.database.models.btss import StrategyCheckpoint
-    from app.paper.quotes import record_quotes, signals_needing_quotes
+    from app.paper.quotes import needed_buy_quotes, signals_needing_quotes, stored_quote_keys
     from app.paper.universe import signal_outside_universe
     from app.strategy.registry import CONSUMER
-    from app.workers.backtest import chain_fetcher
 
-    log = logging.getLogger("btis.workers")
     worker = session.get(PaperWorker, account.id)
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
     cursor = None if worker is None or worker.last_block is None else int(worker.last_block)
     watermark = None if checkpoint is None else checkpoint.watermark_block
-    try:
-        stored = record_quotes(
-            session,
-            signals_needing_quotes(
-                session,
-                cursor_block=cursor,
-                watermark=None if watermark is None else int(watermark),
-                max_blocks=settings.paper.follow.max_lag_blocks,
-                in_universe=lambda lifecycle_id, block: not signal_outside_universe(session, lifecycle_id, block),
-            ),
-            settings.quotes.sizes_tao,
-            chain_fetcher(settings),
-            now=datetime.now(timezone.utc),
-        )
-    except Exception as exc:
-        session.rollback()
-        log.warning("quote fetch failed: %s", type(exc).__name__)
-        return
-    if stored:
-        log.info("stored %s quotes", stored)
+    size = 0 if worker is None else int(worker.requested_rao)
+    signals = signals_needing_quotes(
+        session,
+        cursor_block=cursor,
+        watermark=None if watermark is None else int(watermark),
+        max_blocks=settings.paper.follow.max_lag_blocks,
+        in_universe=lambda lifecycle_id, block: not signal_outside_universe(session, lifecycle_id, block),
+        actions=("BUY",),
+    )
+    return needed_buy_quotes(signals, size, stored_quote_keys(session, signals))
 
 
 def _running_pass(engine, account_id: int, settings, limit: int) -> None:
@@ -219,9 +247,16 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
                     skipped.skipped,
                     skipped.reason,
                 )
+        started = time.perf_counter()
         result = run_once(session, account.id, limit=limit)
         session.commit()
-    log.info("status=%s processed=%s reason=%s", result.status, result.processed, result.reason)
+    log.info(
+        "paper pass status=%s processed=%s reason=%s seconds=%.3f execution_enabled=false",
+        result.status,
+        result.processed,
+        result.reason,
+        time.perf_counter() - started,
+    )
 
 
 def _status(engine, account_id: int) -> str:
