@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Row, SortKey } from "../cohort.ts";
-  import { priceText, type PriceUnit } from "../money.ts";
+  import type { Row, SortKey } from "../../cohort.ts";
+  import { priceText, type PriceUnit } from "../../money.ts";
 
   let {
     rows,

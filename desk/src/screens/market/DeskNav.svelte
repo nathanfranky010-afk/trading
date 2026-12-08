@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { NAV } from "../nav.ts";
+  import { NAV } from "../../nav.ts";
 
   let {
     link,

@@ -1,1 +1,1 @@
-Planned home for unit tests that move out of `src/`. `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, `src/ui/*.test.ts`, `tests/unit/route.test.ts`, and `tests/unit/bundle-manifest.test.ts`.
+Home for unit tests that are not next to a module. `npm test` also runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, `src/api/client.test.ts`, `src/state/*.test.ts`, `src/ui/*.test.ts`, `tests/unit/route.test.ts`, and `tests/unit/bundle-manifest.test.ts`.

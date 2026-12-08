@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { cursorSlot, plot, type Candle } from "../chart.ts";
-  import { priceText, type PriceUnit } from "../money.ts";
+  import { cursorSlot, plot, type Candle } from "../../chart.ts";
+  import { priceText, type PriceUnit } from "../../money.ts";
 
   let {
     candles,

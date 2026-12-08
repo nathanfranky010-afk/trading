@@ -16,4 +16,4 @@ From `desk/`: `npm run api:types`, `npm test`, `npm run typecheck`, `npm run sve
 
 `svelte/prefer-svelte-reactivity` and `svelte/require-each-key` are on. Existing hits have a targeted `eslint-disable-next-line` and a reason. Leave those call sites on `URLSearchParams`, and leave those `{#each}` blocks unkeyed, unless changing that behavior is the point of the pull request.
 
-`.prettierignore` skips `src/App.svelte`, `DeskFilters.svelte`, `EvidencePanel.svelte`, `PriceChart.svelte`, `SubnetTable.svelte`, `src/chart.ts`, `src/cohort.test.ts`, and `src/desk.css`. Prettier would rewrite text in those templates, reflow the stylesheet, or rewrap the two scripts.
+`.prettierignore` skips `src/screens/market/MarketScreen.svelte`, `DeskFilters.svelte`, `EvidencePanel.svelte`, `ChartPanel.svelte`, `ScreenerTable.svelte`, `src/chart.ts`, `src/cohort.test.ts`, and `src/desk.css`. Prettier would rewrite text in those templates, reflow the stylesheet, or rewrap the two scripts.

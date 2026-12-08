@@ -34,3 +34,19 @@ export type SignalFactors = OkJson<"/v1/signals/{signal_id}/factors">;
 
 /** GET /v1/rankings/opportunities/{lifecycle_id} */
 export type Ranking = OkJson<"/v1/rankings/opportunities/{lifecycle_id}">;
+
+export type ScreenCounts = MarketScreen["counts"];
+export type ScreenRow = MarketScreen["rows"][number];
+
+/** Screen row plus the name joined from GET /v1/desk/names. The screen payload has no name. */
+export type NamedScreenRow = {
+  [K in keyof ScreenRow]: ScreenRow[K];
+} & { name: string | null };
+
+export type NamedScreenPage = {
+  [K in keyof MarketScreen]: K extends "rows" ? NamedScreenRow[] : MarketScreen[K];
+};
+
+export type SignalRow = Signals["rows"][number];
+export type SignalFactorRow = SignalFactors["rows"][number];
+export type ScoreComponentRow = Ranking["components"][number];

@@ -1,21 +1,11 @@
 /** Client filters for one already-loaded snapshot. They do not invent a missing reserve. */
 
+import type { NamedScreenRow } from "./api/types.ts";
+
 export const PAGE_SIZE = 25;
 export const RAO_PER_TAO = 1_000_000_000n;
 
-export interface Row {
-  lifecycle_id: number;
-  netuid: number;
-  state: string;
-  rank: number | null;
-  score: string | null;
-  excluded_reason: string | null;
-  reserve_rao: string | null;
-  spot_rao: string | null;
-  missing: string[];
-  signal: string | null;
-  name: string | null;
-}
+export type Row = NamedScreenRow;
 
 export type SortKey = "rank" | "reserve" | "netuid";
 export type StatusFilter = "all" | "ranked" | "excluded" | "unscored";
