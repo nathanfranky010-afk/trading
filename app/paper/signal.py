@@ -10,7 +10,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.models import LiquidityEstimate, SubnetLifecycle
+from app.database.models import LiquidityEstimate, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.models.btps import PaperAccount, PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
 from app.paper.account import post_buy, post_sell, snapshot
@@ -141,9 +141,19 @@ def _book(
     returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None,
 ) -> PaperBook:
     held = current.alpha_rao.get(signal.lifecycle_id)
-    spots = {lifecycle_id: None for lifecycle_id in current.alpha_rao}
-    if signal.reference_price_rao is not None:
-        spots[signal.lifecycle_id] = int(signal.reference_price_rao)
+    positive = {int(lifecycle_id): int(amount) for lifecycle_id, amount in current.alpha_rao.items() if amount}
+    signal_price = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+    missing = [
+        lifecycle_id
+        for lifecycle_id in positive
+        if lifecycle_id != int(signal.lifecycle_id) or signal_price is None
+    ]
+    spots = mark_held_spots(
+        positive,
+        int(signal.lifecycle_id),
+        signal_price,
+        held_spot_prices(session, missing, int(signal.as_of_block)),
+    )
     equity = snapshot(session, current.account_id, spots).equity_tao_rao
     return PaperBook(
         evaluated_at=evaluated_at,
@@ -156,6 +166,35 @@ def _book(
         holdings_rao=_pinned_holdings(session, current.account_id, signal.as_of_block),
         returns_provider=returns_provider,
     )
+
+
+def mark_held_spots(
+    held: dict[int, int],
+    signal_lifecycle: int,
+    signal_price: int | None,
+    pool_spots: dict[int, int | None],
+) -> dict[int, int | None]:
+    """Price every open subnet. The signal subnet uses its reference price. The rest use the pool spot at that block."""
+    spots: dict[int, int | None] = {int(lifecycle_id): None for lifecycle_id, amount in held.items() if amount}
+    if signal_price is not None and int(signal_lifecycle) in spots:
+        spots[int(signal_lifecycle)] = int(signal_price)
+    for lifecycle_id, price in pool_spots.items():
+        if lifecycle_id in spots and spots[lifecycle_id] is None and price is not None:
+            spots[int(lifecycle_id)] = int(price)
+    return spots
+
+
+def held_spot_prices(session: Session, lifecycle_ids: list[int], block: int) -> dict[int, int]:
+    """Stored spot at the signal block. A missing row stays missing. A later block is not used."""
+    if not lifecycle_ids:
+        return {}
+    rows = session.execute(
+        select(SubnetPoolSnapshot.lifecycle_id, SubnetPoolSnapshot.spot_price_rao).where(
+            SubnetPoolSnapshot.block_number == int(block),
+            SubnetPoolSnapshot.lifecycle_id.in_(lifecycle_ids),
+        )
+    ).all()
+    return {int(row[0]): int(row[1]) for row in rows if row[1] is not None}
 
 
 def _pinned_holdings(session: Session, account_id: int, block: int) -> dict[int, int]:

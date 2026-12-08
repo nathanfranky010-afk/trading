@@ -1,5 +1,9 @@
 # Progress
 
+## Paper marks every open subnet — 2026-12-08
+
+Status: equity uses the stored pool spot at the signal block for each subnet the account already holds. The signal subnet still uses its reference price. A missing spot leaves equity unknown. `execution_enabled` stays false. No migration. The pool snapshot primary key is `(block_number, lifecycle_id)`.
+
 ## Paper quotes pending buys together — 2026-12-08
 
 Status: realtime paper asks the chain only for pending BUY signals, at the account order size, and reads those quotes together. `paper.quotes.concurrency` defaults to 8 (`BTIS_PAPER_QUOTE_CONCURRENCY`). A rate-limit or connection error waits and tries again, up to 3 times. The plan session is closed before the chain calls. A BUY with no stored quote is not rejected as `no_quote`; the cursor stays and the next pass fetches that bar again. `execution_enabled` stays false. No migration. Skip-ahead and auto-validation order are unchanged.
