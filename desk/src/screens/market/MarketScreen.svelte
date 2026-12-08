@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
 
   import {
     ApiError,
@@ -37,8 +37,6 @@
   import { screenScoreVersion, shownScoreVersion } from "../../state/score.ts";
   import { selectFromSearch, selection } from "../../state/selection.svelte.ts";
   import { QUOTE_UNAVAILABLE, coverageLine, quoteFromBody, stepCursor, tallyCounts } from "../../state/snapshot.ts";
-  import Button from "../../ui/Button.svelte";
-  import Freshness from "../../ui/Freshness.svelte";
   import DeskFilters from "./DeskFilters.svelte";
   import DeskNav from "./DeskNav.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
@@ -89,6 +87,10 @@
   let taoUsdNote = $state("TAO/USD has not been read.");
   let sessionExpired = $state(false);
   let hasSnapshot = false;
+
+  type SessionBannerProps = { blockTime: string | null; onsignIn: () => void };
+  // Loaded only after a background 401. $state.raw keeps the constructor from being proxied.
+  let SessionBanner = $state.raw<Component<SessionBannerProps> | null>(null);
 
   const filtered = $derived(
     rows
@@ -155,6 +157,10 @@
     sessionExpired = true;
     refreshControl.auto = false;
     problem = "";
+    if (SessionBanner) return;
+    void import("./SessionBanner.svelte").then((loaded) => {
+      SessionBanner = loaded.default;
+    });
   }
 
   function signInAgain() {
@@ -427,12 +433,8 @@
 </script>
 
 <div class="desk" aria-busy={loading}>
-  {#if sessionExpired}
-    <div class="session">
-      <Freshness state="stale" asOf={pin.blockTime} />
-      <p role="alert">Session expired. Sign in to resume.</p>
-      <Button variant="primary" onclick={signInAgain}>Sign in</Button>
-    </div>
+  {#if sessionExpired && SessionBanner}
+    <SessionBanner blockTime={pin.blockTime} onsignIn={signInAgain} />
   {/if}
   {#if demo}
     <p class="banner" role="status">{DEMO_LABEL}</p>
