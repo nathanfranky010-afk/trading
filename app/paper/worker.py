@@ -21,12 +21,16 @@ from app.paper.policy import PaperRiskLimits, stored_policy
 from app.paper.quotes import (
     buy_needs_quote,
     clear_quote_hold,
+    exit_needs_quote,
+    held_exits_to_quote,
     note_quote_hold,
     quote_hold_decision,
     quote_hold_progress,
     signal_would_be_quoted,
     stored_quote_keys,
 )
+from app.paper.recheck import within_recheck_window
+from app.risk.decision import exit_fill_size
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
 
@@ -141,6 +145,21 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     realtime = account is not None and account.mode == "REALTIME_PAPER"
     pending = list(_pending(session, row, checkpoint.watermark_block, limit))
     stored_quotes = stored_quote_keys(session, pending) if realtime else set()
+    from app.paper.account import snapshot
+    from app.paper.policy_validate import approved_exit_lifecycle_ids
+
+    held_alpha = {int(lifecycle_id): int(amount) for lifecycle_id, amount in snapshot(session, account_id).alpha_rao.items()}
+    approved_exits = approved_exit_lifecycle_ids(session, account_id) if realtime else set()
+    quote_exit_ids = (
+        {
+            row.signal_id
+            for row in held_exits_to_quote(
+                session, account_id, int(checkpoint.watermark_block), settings.paper.follow.max_lag_blocks
+            )
+        }
+        if realtime
+        else set()
+    )
     for signal in pending:
         block = session.get(Block, signal.as_of_block)
         if block is None:
@@ -148,6 +167,40 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         attempt = session.scalar(
             select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
         )
+        exit_size = exit_fill_size(int(row.requested_rao), held_alpha.get(int(signal.lifecycle_id), 0))
+        exit_missing = (
+            signal.signal_id in quote_exit_ids
+            and int(signal.lifecycle_id) in approved_exits
+            and within_recheck_window(
+                int(signal.as_of_block), int(checkpoint.watermark_block), settings.paper.follow.max_lag_blocks
+            )
+            and exit_needs_quote(
+                signal.action,
+                int(signal.lifecycle_id),
+                int(signal.as_of_block),
+                0 if exit_size is None else exit_size,
+                stored_quotes,
+            )
+        )
+        if realtime and attempt is None and exit_missing:
+            passes, waited = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
+            decision = quote_hold_decision(quotable=True, passes_waited=passes, blocks_waited=waited)
+            if decision == "wait":
+                note_quote_hold(account_id, signal.signal_id, int(checkpoint.watermark_block))
+                logging.getLogger("btis.workers").info(
+                    "paper exit quote pending block=%s lifecycle=%s; the bar will be retried execution_enabled=false",
+                    signal.as_of_block,
+                    signal.lifecycle_id,
+                )
+                break
+            clear_quote_hold(account_id, signal.signal_id)
+            logging.getLogger("btis.workers").info(
+                "paper exit quote hold released block=%s lifecycle=%s passes=%s blocks=%s execution_enabled=false",
+                signal.as_of_block,
+                signal.lifecycle_id,
+                passes,
+                waited,
+            )
         if realtime and attempt is None and buy_needs_quote(
             signal.action,
             int(signal.lifecycle_id),

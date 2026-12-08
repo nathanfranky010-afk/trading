@@ -138,5 +138,8 @@ def test_a_sell_needs_a_mark_a_position_and_the_same_quote_size() -> None:
     assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=held, quote_size_rao=held)).verdict == "APPROVE"
     assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=held, quote_size_rao=held, spot_rao=None)).reason == "missing_mark"
     assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=None, quote_size_rao=held)).reason == "missing_position"
-    assert evaluate(policy, _request(action="SELL", requested_rao=held + 1, held_alpha_rao=held, quote_size_rao=held + 1)).reason == "insufficient_alpha"
+    dust = evaluate(policy, _request(action="SELL", requested_rao=held + 1, held_alpha_rao=held, quote_size_rao=held))
+    assert dust.verdict == "APPROVE"
+    assert dust.permitted_rao == held
+    assert evaluate(policy, _request(action="SELL", requested_rao=held + 1, held_alpha_rao=0, quote_size_rao=held)).reason == "insufficient_alpha"
     assert evaluate(policy, _request(action="SELL", requested_rao=held, held_alpha_rao=held, quote_size_rao=held - 1)).reason == "quote_mismatch"

@@ -24,6 +24,8 @@ from app.workers.backtest import _store
 
 TRADED = {**DIRECTIONS, "REDUCE": "alpha_to_tao"}
 BUY_DIRECTION = "tao_to_alpha"
+SELL_DIRECTION = "alpha_to_tao"
+EXIT_QUOTE_ACTIONS = ("SELL", "REDUCE")
 log = logging.getLogger("btis.workers")
 
 
@@ -101,6 +103,80 @@ def stored_quote_keys(session: Session, signals) -> set[tuple[int, int, str, int
     return {(int(row.lifecycle_id), int(row.block_number), row.direction, int(row.size_rao)) for row in rows}
 
 
+def held_exits_to_quote(session: Session, account_id: int, watermark: int | None, max_lag_blocks: int) -> list[StrategySignal]:
+    """The newest SELL or REDUCE on each held lifecycle whose opener is still approved.
+
+    Older exits on the same lifecycle are not quoted. A validated exit whose
+    opening buy is no longer approved is not quoted. The window is the lag cap.
+    """
+    if watermark is None or max_lag_blocks < 0:
+        return []
+    from app.paper.policy_validate import EXIT_ACTIONS, approved_exit_lifecycle_ids, held_lifecycle_ids
+
+    held = held_lifecycle_ids(session, account_id)
+    if not held:
+        return []
+    floor = int(watermark) - int(max_lag_blocks)
+    rows = session.scalars(
+        select(StrategySignal)
+        .where(
+            StrategySignal.action.in_(EXIT_ACTIONS),
+            StrategySignal.lifecycle_id.in_(held),
+            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+            StrategySignal.execution_enabled.is_(False),
+            StrategySignal.as_of_block >= floor,
+            StrategySignal.as_of_block <= int(watermark),
+        )
+        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+    ).all()
+    approved = approved_exit_lifecycle_ids(session, account_id)
+    newest: dict[int, StrategySignal] = {}
+    for row in rows:
+        if int(row.lifecycle_id) not in approved:
+            continue
+        newest[int(row.lifecycle_id)] = row
+    return sorted(newest.values(), key=lambda row: (int(row.as_of_block), row.signal_id))
+
+
+def needed_exit_quotes(
+    signals,
+    requested_rao: int,
+    held_alpha: dict[int, int],
+    stored: set[tuple[int, int, str, int]],
+) -> list[QuoteRequest]:
+    """One alpha_to_tao quote per held exit, at the size the fill will look up.
+
+    The fill reads ``liquidity_estimates`` for the signal lifecycle, the signal
+    block, direction ``alpha_to_tao``, and ``size_rao`` equal to the permitted
+    alpha. That size is the requested amount capped at the alpha still held.
+    A size larger than the position is not requested.
+    """
+    from app.risk.decision import exit_fill_size
+
+    if requested_rao <= 0:
+        return []
+    planned: list[QuoteRequest] = []
+    seen: set[tuple[int, int, str, int]] = set()
+    for signal in signals:
+        size = exit_fill_size(int(requested_rao), int(held_alpha.get(int(signal.lifecycle_id), 0)))
+        if size is None or signal.action not in EXIT_QUOTE_ACTIONS:
+            continue
+        key = (int(signal.lifecycle_id), int(signal.as_of_block), SELL_DIRECTION, int(size))
+        if key in stored or key in seen:
+            continue
+        seen.add(key)
+        planned.append(
+            QuoteRequest(
+                lifecycle_id=int(signal.lifecycle_id),
+                netuid=int(signal.netuid),
+                block_number=int(signal.as_of_block),
+                direction=SELL_DIRECTION,
+                size_rao=int(size),
+            )
+        )
+    return planned
+
+
 def needed_buy_quotes(signals, size_rao: int, stored: set[tuple[int, int, str, int]]) -> list[QuoteRequest]:
     """One buy quote per pending BUY, at the paper order size. Other sizes are not requested."""
     if size_rao <= 0:
@@ -131,6 +207,13 @@ def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, s
     if action != "BUY" or size_rao <= 0:
         return False
     return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
+
+
+def exit_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, stored: set[tuple[int, int, str, int]]) -> bool:
+    """A held exit with no alpha quote at the fill size waits. No final no_quote is written."""
+    if action not in EXIT_QUOTE_ACTIONS or size_rao <= 0:
+        return False
+    return (int(lifecycle_id), int(block), SELL_DIRECTION, int(size_rao)) not in stored
 
 
 QUOTE_HOLD_PASSES = 4

@@ -190,7 +190,7 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     if account.mode != "REALTIME_PAPER":
         return []
     from app.database.models.btss import StrategyCheckpoint
-    from app.paper.quotes import needed_buy_quotes, signals_needing_quotes, stored_quote_keys
+    from app.paper.quotes import held_exits_to_quote, needed_buy_quotes, needed_exit_quotes, signals_needing_quotes, stored_quote_keys
     from app.paper.follow import untried_approved_buys
     from app.paper.recheck import RECHECK_LIMIT, unvalidated_retries
     from app.paper.universe import signal_outside_universe
@@ -214,7 +214,14 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     retries = unvalidated_retries(session, account.id, height, lag, RECHECK_LIMIT)
     missed = [] if height is None else untried_approved_buys(session, account.id, height, lag)
     planned = [*signals, *retries, *missed]
-    return needed_buy_quotes(planned, size, stored_quote_keys(session, planned))
+    exits = [] if height is None else held_exits_to_quote(session, account.id, height, lag)
+    from app.paper.account import snapshot
+
+    held_alpha = {int(lifecycle_id): int(amount) for lifecycle_id, amount in snapshot(session, account.id).alpha_rao.items()}
+    return [
+        *needed_buy_quotes(planned, size, stored_quote_keys(session, planned)),
+        *needed_exit_quotes(exits, size, held_alpha, stored_quote_keys(session, exits)),
+    ]
 
 
 def _running_pass(engine, account_id: int, settings, limit: int) -> None:

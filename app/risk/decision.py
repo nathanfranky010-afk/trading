@@ -108,10 +108,19 @@ class Decision:
     execution_enabled: bool
 
 
+def exit_fill_size(requested_rao: int | None, held_alpha_rao: int | None) -> int | None:
+    """Alpha a sell can actually send. A request larger than the position exits the position."""
+    if requested_rao is None or held_alpha_rao is None or requested_rao <= 0 or held_alpha_rao <= 0:
+        return None
+    return min(int(requested_rao), int(held_alpha_rao))
+
+
 def evaluate(policy: Policy, request: RiskRequest) -> Decision:
     """Return APPROVE, REDUCE, or REJECT. `execution_enabled` on the result is false."""
     reason = _reason(policy, request)
     permitted = None if reason is not None else request.requested_rao
+    if reason is None and request.action in {"SELL", "REDUCE"}:
+        permitted = exit_fill_size(request.requested_rao, request.held_alpha_rao)
     verdict: Verdict = "REJECT" if reason is not None else "APPROVE"
     if reason is None and request.action == "BUY":
         budget = _budget_rao(request.equity_rao, policy)
@@ -159,10 +168,10 @@ def _exit_reason(policy: Policy, request: RiskRequest) -> str | None:
         return "missing_mark"
     if request.held_alpha_rao is None:
         return "missing_position"
-    assert request.requested_rao is not None
-    if request.requested_rao > request.held_alpha_rao:
+    size = exit_fill_size(request.requested_rao, request.held_alpha_rao)
+    if size is None:
         return "insufficient_alpha"
-    return _quote_reason(policy, request, request.requested_rao)
+    return _quote_reason(policy, request, size)
 
 
 def _buy_reason(policy: Policy, request: RiskRequest) -> str | None:
