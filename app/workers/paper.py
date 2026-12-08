@@ -149,14 +149,27 @@ def _prepare(engine, account_id: int, settings, limit: int) -> None:
 def _prepare_session(session: Session, account: PaperAccount, settings, limit: int) -> None:
     if account.mode != "REALTIME_PAPER":
         return
+    from app.database.models.btss import StrategyCheckpoint
     from app.paper.quotes import record_quotes, signals_needing_quotes
+    from app.paper.universe import signal_outside_universe
+    from app.strategy.registry import CONSUMER
     from app.workers.backtest import chain_fetcher
 
     log = logging.getLogger("btis.workers")
+    worker = session.get(PaperWorker, account.id)
+    checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+    cursor = None if worker is None or worker.last_block is None else int(worker.last_block)
+    watermark = None if checkpoint is None else checkpoint.watermark_block
     try:
         stored = record_quotes(
             session,
-            signals_needing_quotes(session, limit),
+            signals_needing_quotes(
+                session,
+                cursor_block=cursor,
+                watermark=None if watermark is None else int(watermark),
+                max_blocks=settings.paper.follow.max_lag_blocks,
+                in_universe=lambda lifecycle_id, block: not signal_outside_universe(session, lifecycle_id, block),
+            ),
             settings.quotes.sizes_tao,
             chain_fetcher(settings),
             now=datetime.now(timezone.utc),
