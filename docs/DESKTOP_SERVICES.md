@@ -14,7 +14,7 @@ sudo deployment/desktop/install-services.sh
 
 The script refuses to continue unless every database name in `/home/nathan/.config/btis/btis.env` ends in `_test`. It does not print that file. The file must be mode `0600` and `KEY=VALUE` lines (a leading `export` is refused).
 
-It copies the units into `/etc/systemd/system`, reloads systemd, stops the old `setsid` workers, comments launcher lines out of nathan's crontab (the previous crontab is kept under `/home/nathan/.local/state/btis/crontab.backup.<timestamp>`), and starts `btis-desktop.target`.
+It copies the units into `/etc/systemd/system`, reloads systemd, stops the old `setsid` workers, and comments only the `@reboot` lines for `live-collector.sh`, `analytics.sh`, `strategies.sh`, `paper.sh`, and `research.sh`. The `@monthly` `partitions.sh` line is left alone. The previous crontab is kept under `/home/nathan/.local/state/btis/crontab.backup.<timestamp>`. Then it starts `btis-desktop.target`.
 
 Running it again updates the units and restarts the target.
 
@@ -45,6 +45,34 @@ tail -f /home/nathan/.local/state/btis/paper.log
 When the config schema changes, restart every desktop worker together. An old process crashes on a new `config/base.yaml` section.
 
 ```bash
+sudo systemctl restart btis-desktop.target
+```
+
+## A database behind the repository head
+
+These services check the schema before they work. The old shell launchers did not. A database that is behind the migrations fails at startup with `ConfigError`: the database is at revision X and the repository head is Y. Exit 78 does not retry. After five failed starts in ten minutes, systemd also blocks the unit until the failure count is cleared.
+
+Move only that test database forward, using the `btis_migrate` role. Take `BTIS_MIGRATE_DATABASE_URL` and swap the database name for the one in the error, such as `btis_test` or `btis_research_test`. Alembic reads `BTIS_DATABASE_URL`. Never point it at the database named `btis`, and do not use the writer URL.
+
+```bash
+cd /home/nathan/Documents/Trading
+BTIS_DATABASE_URL=postgresql://btis_migrate@127.0.0.1:5432/btis_research_test \
+  .venv/bin/python -m alembic upgrade head
+```
+
+Repeat with `btis_test` in place of `btis_research_test`. A merge that adds migrations needs both of those databases migrated before the services start again.
+
+Then clear the start limit and start the unit:
+
+```bash
+sudo systemctl reset-failed btis-desktop-research.service
+sudo systemctl restart btis-desktop-research.service
+```
+
+Use the unit named in the failure. To bring the whole set back after both databases are migrated:
+
+```bash
+sudo systemctl reset-failed
 sudo systemctl restart btis-desktop.target
 ```
 

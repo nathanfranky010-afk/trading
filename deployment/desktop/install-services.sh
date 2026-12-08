@@ -140,25 +140,7 @@ comment_reboot_cron() {
   chown "$owner:$owner" "$backup"
   chmod 600 "$backup"
   edited=$(mktemp)
-  count=$(python3 - "$current" "$edited" <<'PY'
-import sys
-source, dest = sys.argv[1], sys.argv[2]
-changed = 0
-out = []
-for line in open(source):
-    body = line.lstrip()
-    if body.startswith("#"):
-        out.append(line)
-        continue
-    if ".config/btis/" in line or "app.workers." in line or "app.api.research" in line:
-        out.append("# btis-desktop: disabled so systemd is the only copy\n# " + line)
-        changed += 1
-    else:
-        out.append(line)
-open(dest, "w").writelines(out)
-print(changed)
-PY
-)
+  count=$(python3 "$unit_dir/comment_reboot.py" "$current" "$edited")
   if [[ "$count" != "0" ]]; then
     crontab -u "$owner" "$edited"
     echo "btis-desktop: commented $count crontab lines; backup $backup"

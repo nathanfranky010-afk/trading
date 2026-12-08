@@ -131,6 +131,39 @@ def test_install_refuses_a_database_that_is_not_a_test_database(tmp_path: Path) 
     assert "KEY=VALUE" in shell.stderr
 
 
+def test_reboot_launchers_are_commented_and_partitions_stays() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("comment_reboot", DESKTOP / "comment_reboot.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monthly = "@monthly BTIS_MIGRATE_DATABASE_URL=postgresql://btis_migrate@127.0.0.1:5432/btis_test $HOME/.config/btis/partitions.sh\n"
+    reboot = [
+        "@reboot $HOME/.config/btis/live-collector.sh\n",
+        "@reboot $HOME/.config/btis/analytics.sh\n",
+        "@reboot $HOME/.config/btis/strategies.sh\n",
+        "@reboot $HOME/.config/btis/paper.sh\n",
+        "@reboot $HOME/.config/btis/research.sh\n",
+    ]
+    workers = [
+        "@reboot /usr/bin/python -m app.workers.live --collect\n",
+        "@reboot /usr/bin/python -m app.workers.analytics --follow\n",
+        "@reboot /usr/bin/python -m app.workers.strategies --follow\n",
+        "@reboot /usr/bin/python -m app.workers.paper --follow --account paper\n",
+        "@reboot /usr/bin/python -m uvicorn app.api.research:app --host 127.0.0.1 --port 8766\n",
+    ]
+    other = "@reboot echo leave-this\n"
+    rewritten, changed = module.comment_launchers([monthly, *reboot, *workers, other])
+    assert rewritten[0] == monthly
+    assert changed == len(reboot) + len(workers)
+    for line in rewritten[1:-1]:
+        assert line.startswith("# btis-desktop:")
+        assert "\n# @reboot " in line
+    assert rewritten[-1] == other
+    assert "partitions.sh" not in "".join(rewritten[1:])
+
+
 def test_install_script_does_not_print_the_environment_file() -> None:
     text = (DESKTOP / "install-services.sh").read_text()
     assert "cat \"$env_file\"" not in text

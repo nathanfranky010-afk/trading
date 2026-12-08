@@ -1,5 +1,9 @@
 # Progress
 
+## Desktop install leaves the monthly partition cron — 2026-12-08
+
+Status: the desktop installer comments only the five `@reboot` worker launchers. `@monthly` `partitions.sh` stays. The desktop services doc explains a database that is behind the migration head: migrate `btis_test` and `btis_research_test` with the `btis_migrate` role, then `systemctl reset-failed` before restart. The database named `btis` is not a target. No application change. `execution_enabled` stays false.
+
 ## Desktop workers are system services — 2026-12-08
 
 Status: `deployment/desktop/` holds systemd system units for the live collector, analytics, strategies, paper, and the research pages on Nathan's PC. They run as `nathan`, survive logout, and do not use the user service manager. Production units in `deployment/systemd/` are unchanged. No application change. `execution_enabled` stays false.
