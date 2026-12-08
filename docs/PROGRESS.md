@@ -6,6 +6,7 @@ Status: `app.strategy.validation` no longer imports `distinct_on`, which SQLAlch
 
 - CI installs that pin and imports `app.workers.paper`, `app.api.research`, and `app.strategy.validation`. The desk job never did.
 - Restart the paper worker and the research app after this lands. Strategies, collector, and analytics do not import this symbol.
+- Paper follow `max_lag_blocks` is 150. A strategy batch is about 75 blocks, so the cursor walks that batch instead of jumping over it. A quote is still the one stored on the signal's own block, and `stale_mark` still allows only 5 blocks between that spot and the signal.
 
 ## Auto-validation skips unapproved versions — 2026-12-08
 

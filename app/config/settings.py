@@ -788,7 +788,7 @@ class PaperFollowSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    max_lag_blocks: int = 50
+    max_lag_blocks: int = 150
     skip_ahead: bool = True
 
     @field_validator("max_lag_blocks")
