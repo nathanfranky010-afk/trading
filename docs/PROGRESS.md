@@ -1,5 +1,12 @@
 # Progress
 
+## Desktop workers are system services — 2026-12-08
+
+Status: `deployment/desktop/` holds systemd system units for the live collector, analytics, strategies, paper, and the research pages on Nathan's PC. They run as `nathan`, survive logout, and do not use the user service manager. Production units in `deployment/systemd/` are unchanged. No application change. `execution_enabled` stays false.
+
+- Install with `sudo deployment/desktop/install-services.sh`. The script refuses a database name that does not end in `_test`.
+- Restart the whole target together when the config schema changes: `sudo systemctl restart btis-desktop.target`.
+
 ## Skip-ahead stops before an untried validated buy — 2026-12-08
 
 Status: a follow jump lands on the bar before the oldest untried BUY in the lag window whose signal is `VALIDATED` and whose latest strategy review is `APPROVED`. The normal pass then runs that buy. A cursor that already passed such a buy moves back to that bar. Unvalidated BUYs left behind inside the window get one `unvalidated` attempt, in a single insert, so a later validation is retried. Signals older than the window, and actions other than BUY, are not marked. `execution_enabled` stays false. No migration. No config change.

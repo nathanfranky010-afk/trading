@@ -42,3 +42,8 @@ jobs:
           BTIS_AUTH_SECRET: import-smoke-test-secret-not-a-credential
           PYTHONPATH: .
         run: pytest tests/test_import_smoke.py
+      - name: Check desktop service units and scripts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y shellcheck
+          pytest tests/test_desktop_services.py
