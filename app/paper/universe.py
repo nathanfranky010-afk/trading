@@ -43,6 +43,20 @@ def quote_block_window(cursor_block: int | None, watermark: int, max_blocks: int
     return start, int(watermark)
 
 
+def quote_query_start(cursor_block: int | None, watermark: int, max_blocks: int) -> int:
+    """Start used to select quote rows. The lag-floor bar is included.
+
+    `quote_block_window` is exclusive, so a buy exactly `max_blocks` behind the
+    watermark would be left out. Callers that are about to process that bar
+    need its quote.
+    """
+    start, _end = quote_block_window(cursor_block, watermark, max_blocks)
+    floor = int(watermark) - max(int(max_blocks), 1)
+    if start == floor:
+        return floor - 1
+    return start
+
+
 def in_quote_window(block: int, start: int, end: int) -> bool:
     return start < int(block) <= end
 
