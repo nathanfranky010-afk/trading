@@ -2,6 +2,8 @@
 
 Target: one Ubuntu 22.04 host, system units in `/etc/systemd/system`, local PostgreSQL 14, and a dedicated `btis` account that is not a sudoer and not a PostgreSQL superuser. The unit files live in `deployment/systemd/` and are not installed. Installation steps are in `DEPLOYMENT_RUNBOOK.md`, and what was verified is in `DEPLOYMENT_READINESS.md`.
 
+The desktop PC uses a separate set in `deployment/desktop/`. Those units run as `nathan` and are installed with `sudo deployment/desktop/install-services.sh`. See `DESKTOP_SERVICES.md`. They do not replace the production units.
+
 ## Processes
 
 | Unit | Command | Kind | Restart |

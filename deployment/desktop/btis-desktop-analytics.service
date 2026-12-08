@@ -1,0 +1,40 @@
+[Unit]
+Description=BTIS desktop analytics follower
+Documentation=file:///home/nathan/Documents/Trading/docs/DESKTOP_SERVICES.md
+PartOf=btis-desktop.target
+After=network-online.target postgresql.service btis-desktop-live.service
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=nathan
+Group=nathan
+WorkingDirectory=/home/nathan/Documents/Trading
+EnvironmentFile=/home/nathan/.config/btis/btis.env
+Environment=BTIS_ENV_FILE=/home/nathan/.config/btis/btis.env
+Environment=BTIS_SERVICE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/nathan/Documents/Trading
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.workers.analytics --follow
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=12G
+MemorySwapMax=2G
+Restart=on-failure
+RestartSec=15
+RestartPreventExitStatus=65 78 79
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=append:/home/nathan/.local/state/btis/analytics.log
+StandardError=inherit
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/nathan/.local/state/btis
+PrivateTmp=yes
+
+[Install]
+WantedBy=btis-desktop.target

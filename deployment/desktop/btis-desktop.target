@@ -1,0 +1,7 @@
+[Unit]
+Description=BTIS desktop workers
+Documentation=file:///home/nathan/Documents/Trading/docs/DESKTOP_SERVICES.md
+Wants=btis-desktop-live.service btis-desktop-analytics.service btis-desktop-strategies.service btis-desktop-paper.service btis-desktop-research.service
+
+[Install]
+WantedBy=multi-user.target
