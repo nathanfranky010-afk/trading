@@ -57,7 +57,7 @@ def propose(
     if signal is not None and not ignore_cursor_stale and realtime_signal_is_stale(session, account_id, signal):
         return Proposal("stale_signal", None, 0, None, False)
     current = snapshot(session, account_id)
-    blocked = _blocked(session, signal)
+    blocked = _blocked(session, signal, account_id)
     if blocked is not None or signal is None:
         return _persist(
             session,
@@ -68,7 +68,9 @@ def propose(
             Proposal(blocked or "missing_signal", None, 0, None, False),
             authorization,
         )
-    if signal_outside_universe(session, signal.lifecycle_id, signal.as_of_block):
+    if signal.action not in {"SELL", "REDUCE"} and signal_outside_universe(
+        session, signal.lifecycle_id, signal.as_of_block
+    ):
         return _persist(
             session,
             account_id,
@@ -105,7 +107,7 @@ def propose(
     return _persist(session, account_id, signal, requested_rao, evaluated_at, proposal, authorization)
 
 
-def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
+def _blocked(session: Session, signal: StrategySignal | None, account_id: int | None = None) -> str | None:
     if signal is None:
         return "missing_signal"
     if signal.validation_status == "REVOKED":
@@ -116,10 +118,12 @@ def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
         return "expired"
     if signal.validation_status != "VALIDATED":
         return "unvalidated"
+    if signal.action in {"SELL", "REDUCE"} and account_id is not None and not _still_held(session, account_id, signal):
+        return "position_closed"
     version = session.get(StrategyVersion, signal.version_id)
     if version is None:
         return "missing_strategy"
-    if strategy_allows(session, version.id) is not None:
+    if strategy_allows(session, version.id) is not None and not _opened_by_approved(session, account_id, signal):
         return "unapproved_strategy"
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
     if checkpoint is None or checkpoint.watermark_block is None:
@@ -130,6 +134,21 @@ def _blocked(session: Session, signal: StrategySignal | None) -> str | None:
     if lifecycle is None or lifecycle.netuid != signal.netuid:
         return "subnet_mismatch"
     return None
+
+
+def _still_held(session: Session, account_id: int, signal: StrategySignal) -> bool:
+    from app.paper.policy_validate import held_lifecycle_ids
+
+    return int(signal.lifecycle_id) in held_lifecycle_ids(session, account_id)
+
+
+def _opened_by_approved(session: Session, account_id: int | None, signal: StrategySignal) -> bool:
+    """An exit of a held lifecycle whose opening buy version is still APPROVED."""
+    if account_id is None or signal.action not in {"SELL", "REDUCE"}:
+        return False
+    from app.paper.policy_validate import exit_opened_by_approved
+
+    return exit_opened_by_approved(session, account_id, int(signal.lifecycle_id))
 
 
 def _book(

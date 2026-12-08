@@ -139,7 +139,7 @@ def test_relative_legs_and_rsi_do_not_invent_values() -> None:
     assert technical_factor(Decimal("101")) is None
     assert technical_factor(None) is None
     settings = load_config(project_root() / "config" / "base.yaml", require_database=False, environ={}, env_file=MISSING)
-    assert settings.paper.risk.max_open_positions == 3
+    assert settings.paper.risk.max_open_positions == 8
     assert settings.paper.risk.allow_scale_in is False
     assert settings.strategy_publisher.derive_pairs is False
     assert settings.strategy_publisher.relative_pairs == []

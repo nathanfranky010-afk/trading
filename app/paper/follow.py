@@ -140,8 +140,20 @@ def consider_follow_skip(session: Session, worker: PaperWorker, *, max_lag_block
             watermark,
             max_lag_blocks,
         )
-        if noted:
-            log.info("paper skip_ahead noted=%s unvalidated buys execution_enabled=false", noted)
+        exits = note_skipped_held_exits(
+            session,
+            worker.account_id,
+            worker.last_block,
+            worker.last_signal_id,
+            watermark,
+            max_lag_blocks,
+        )
+        if noted or exits:
+            log.info(
+                "paper skip_ahead noted buys=%s exits=%s execution_enabled=false",
+                noted,
+                exits,
+            )
     return applied
 
 
@@ -272,6 +284,55 @@ def note_skipped_unvalidated_buys(
     result = session.execute(statement)
     session.flush()
     return int(result.rowcount or 0)
+
+
+def note_skipped_held_exits(
+    session: Session,
+    account_id: int,
+    cursor_block: int | None,
+    cursor_signal: str | None,
+    watermark: int,
+    max_lag_blocks: int,
+) -> int:
+    """One attempt for each held SELL or REDUCE the cursor passed inside the lag window.
+
+    The recheck pass validates the newest of those and leaves the rest superseded.
+    Signals older than the window are not written.
+    """
+    if cursor_block is None or max_lag_blocks < 0:
+        return 0
+    from app.paper.policy_validate import EXIT_ACTIONS, held_lifecycle_ids
+
+    held = held_lifecycle_ids(session, account_id)
+    if not held:
+        return 0
+    floor = int(watermark) - int(max_lag_blocks)
+    attempted = exists().where(
+        PaperAttempt.account_id == account_id,
+        PaperAttempt.signal_id == StrategySignal.signal_id,
+    )
+    filters = [
+        StrategySignal.action.in_(EXIT_ACTIONS),
+        StrategySignal.lifecycle_id.in_(held),
+        StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+        StrategySignal.execution_enabled.is_(False),
+        StrategySignal.as_of_block >= floor,
+        StrategySignal.as_of_block <= int(watermark),
+        ~attempted,
+        _passed_by(int(cursor_block), cursor_signal or ""),
+    ]
+    statement = insert(PaperAttempt).from_select(
+        ["account_id", "signal_id", "block_number", "reason"],
+        select(
+            literal(int(account_id)),
+            StrategySignal.signal_id,
+            StrategySignal.as_of_block,
+            literal("unvalidated"),
+        ).where(*filters),
+    )
+    inserted = session.scalars(statement.returning(PaperAttempt.signal_id)).all()
+    session.flush()
+    return len(inserted)
 
 
 def _passed_by(landing_block: int, landing_signal: str):

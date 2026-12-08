@@ -1,5 +1,11 @@
 # Progress
 
+## Paper can exit a held subnet — 2026-12-08
+
+Status: auto-validation marks the newest in-window SELL or REDUCE for a lifecycle the account still holds. The strategy version is the buy that opened the current position, after the last time that balance was zero. Older exits in that window are expired as superseded. A skip-ahead jump writes an attempt for a held exit it passes. A closed position reports `position_closed`. Exits are not rejected as `position_limit` or `outside_universe`. `paper.risk.max_open_positions` is 8. The config shape is unchanged. The paper pass does not fetch `NO_SIGNAL`, `BLOCKED`, or `HOLD`. No migration. `execution_enabled` stays false.
+
+- Restart only the paper worker. A `BTIS_PAPER_MAX_OPEN_POSITIONS` value in the environment still overrides the file.
+
 ## Desk routes keep their JSON and publish an OpenAPI snapshot — 2026-12-08
 
 Status: the nine desk reads have Pydantic response models. The JSON keeps the same fields, types, nulls, and key order. `/v1/market/pin` adds `score_version` (`btas-score-pctrank-v1`) after the existing pin fields. Signals and factors are typed objects. `python -m app.api.dump_openapi` writes `desk/src/api/openapi.json`, and CI fails when that file is stale. `/v1/candles` still returns newest first with a limit of 300. `start`, `end`, and `order=asc` are optional. No migration. No config change. `execution_enabled` stays false.

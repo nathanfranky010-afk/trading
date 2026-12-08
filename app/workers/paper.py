@@ -224,10 +224,20 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
         if account is None:
             return
         if account.mode == "REALTIME_PAPER":
+            from app.database.models.btss import StrategyCheckpoint
             from app.paper.policy_validate import apply_new_signal_policy
+            from app.strategy.registry import CONSUMER
 
+            checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+            height = None if checkpoint is None or checkpoint.watermark_block is None else int(checkpoint.watermark_block)
             try:
-                validated = apply_new_signal_policy(session, account.id, datetime.now(timezone.utc))
+                validated = apply_new_signal_policy(
+                    session,
+                    account.id,
+                    datetime.now(timezone.utc),
+                    watermark=height,
+                    max_lag_blocks=settings.paper.follow.max_lag_blocks,
+                )
             except Exception as exc:
                 session.rollback()
                 log.warning("new-signal policy skipped: %s", type(exc).__name__)
