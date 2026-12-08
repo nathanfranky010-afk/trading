@@ -19,7 +19,7 @@ import {
 // Each lazy chunk has its own budget. The total is every JS and CSS file in build/assets.
 // The Vite manifest is read from .bundle/manifest.json (outside the served build) when
 // the build has already moved it, otherwise from build/.vite/manifest.json, which is then removed.
-// 2026-12-08, Node zlib.gzipSync: initial 87,031 raw / 32,533 gzip. Total 118,591 raw / 43,327 gzip.
+// 2026-12-08, Node zlib.gzipSync, after the screen split: initial 88,859 raw / 33,033 gzip. Total 120,072 raw / 43,669 gzip.
 const outDir = "build";
 const servedManifest = join(outDir, ".vite", "manifest.json");
 const storedManifest = join(".bundle", "manifest.json");
