@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.analytics.liquidity import RuntimeQuote
 from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
 from app.database.models.btss import StrategySignal, StrategyVersion
-from app.database.models.btps import PaperAccount, PaperAttempt, PaperEntry
+from app.database.models.btps import PaperAccount, PaperAttempt, PaperEntry, PaperReservation
 from app.database.partitions import ensure_block_span
 from app.paper.account import open_account, snapshot
 from app.paper.boundary import authorize
@@ -306,6 +306,51 @@ def test_a_reduce_sells_alpha_worth_the_requested_tao(monkeypatch) -> None:
                 assert after.alpha_rao[held] > 0
                 assert after.tao_rao == before.tao_rao + TAO
                 assert _attempt(session, reduce_id) == "approved"
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_an_open_exit_reservation_does_not_reduce_available_tao() -> None:
+    tag = _tag()
+    sell_id = f"sell-reserve-{tag}"
+    buy_id = f"buy-reserve-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, _held, account, _worker = _held_sell(session, tag, sell_id, requested=TAO, alpha=150 * TAO)
+                sell = session.get(StrategySignal, sell_id)
+                version = session.get(StrategyVersion, sell.version_id)
+                _signal(session, version, _held, buy_id, "BUY", WHEN, block=block, price=5_000_000)
+                session.add(
+                    PaperReservation(
+                        account_id=account.account_id,
+                        signal_id=sell_id,
+                        decision_id=f"exit-reserve-{tag}",
+                        policy_version=f"exit-reserve-{tag}",
+                        permitted_rao=150 * TAO,
+                        expires_at=WHEN + timedelta(hours=1),
+                    )
+                )
+                session.add(
+                    PaperReservation(
+                        account_id=account.account_id,
+                        signal_id=buy_id,
+                        decision_id=f"buy-reserve-{tag}",
+                        policy_version=f"exit-reserve-{tag}",
+                        permitted_rao=TAO,
+                        expires_at=WHEN + timedelta(hours=1),
+                    )
+                )
+                session.flush()
+                view = snapshot(session, account.account_id)
+                assert view.reserved_rao == TAO
+                assert view.available_rao == view.tao_rao - TAO
+                assert view.execution_enabled is False
             finally:
                 transaction.rollback()
     finally:

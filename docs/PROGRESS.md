@@ -2,7 +2,7 @@
 
 ## A SELL closes the position and a REDUCE sells the requested TAO — 2026-12-08
 
-Status: the paper order size is TAO rao. A SELL sends every held alpha rao, so the alpha balance reaches zero and the lifecycle leaves the book. A REDUCE converts that TAO rao into alpha rao at the signal's reference price (TAO rao per 1 alpha) and caps it at the held alpha. The sell quote takes alpha in, so the quote plan, the quote hold, recheck, the risk lookup, and the fill all use that alpha rao. No migration. No config change. `execution_enabled` stays false.
+Status: the paper order size is TAO rao. A SELL sends every held alpha rao, so the alpha balance reaches zero and the lifecycle leaves the book. A REDUCE converts that TAO rao into alpha rao at the signal's reference price (TAO rao per 1 alpha) and caps it at the held alpha. The sell quote takes alpha in, so the quote plan, the quote hold, recheck, the risk lookup, and the fill all use that alpha rao. An open SELL or REDUCE reservation keeps its alpha rao and is left out of the TAO cash reserve. No migration. No config change. `execution_enabled` stays false.
 
 - Restart only `btis-desktop-paper.service`.
 

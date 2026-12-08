@@ -220,7 +220,6 @@ def test_one_lifecycle_fills_only_its_newest_in_window_exit() -> None:
                 assert filled.reason == "approved"
                 assert skipped.reason == "expired"
                 assert _filled_exit_ids(session, account.account_id) == [sell_new]
-                post_sell(session, account.account_id, f"flatten-one-{tag}", lifecycle, 4_000, TAO)
                 closed = _signal(session, version, lifecycle, sell_closed, "SELL", WHEN + timedelta(minutes=8), block=mark, price=5_000_000)
                 closed.validation_status = "VALIDATED"
                 closed.expires_at = moment + timedelta(hours=1)
