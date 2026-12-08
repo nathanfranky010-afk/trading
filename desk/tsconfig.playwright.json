@@ -12,5 +12,11 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["playwright.config.ts", "tests/e2e/**/*.ts", "tests/fixtures/**/*.ts", "tests/unit/route.test.ts"]
+  "include": [
+    "playwright.config.ts",
+    "tests/e2e/**/*.ts",
+    "tests/fixtures/**/*.ts",
+    "tests/unit/route.test.ts",
+    "tests/unit/bundle-manifest.test.ts"
+  ]
 }
