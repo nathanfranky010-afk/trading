@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, ROUND_DOWN
@@ -76,6 +77,7 @@ class RiskRequest:
     correlation: Decimal | None = None
     correlation_observations: int | None = None
     returns: tuple[Decimal, ...] | None = None
+    returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None
     whale_count: int | None = None
     execution_enabled: bool = False
     open_positions: int | None = None
@@ -271,11 +273,21 @@ def _market_reason(policy: Policy, request: RiskRequest) -> str | None:
         if request.correlation_observations < MIN_CORRELATION_OBSERVATIONS or abs(request.correlation) > 1:
             return "missing_correlation"
     if policy.require_volatility:
-        if request.returns is None or any(value is None for value in request.returns):
+        returns = _resolved_returns(request)
+        if returns is None or any(value is None for value in returns):
             return "missing_volatility"
-        if _volatility(request.returns) is None:
+        if _volatility(returns) is None:
             return "missing_volatility"
     return None
+
+
+def _resolved_returns(request: RiskRequest) -> tuple[Decimal, ...] | None:
+    """Use the supplied series. Load one only after quote, regime, and correlation have passed."""
+    if request.returns is not None:
+        return request.returns
+    if request.returns_provider is None:
+        return None
+    return request.returns_provider()
 
 
 def _runtime_known(spec_version: int | None) -> bool:

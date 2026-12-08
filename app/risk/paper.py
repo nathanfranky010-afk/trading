@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -28,6 +29,7 @@ class PaperBook:
     peak_equity_rao: int | None
     returns: tuple[Decimal, ...] | None
     holdings_rao: dict[int, int] | None = None
+    returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None
 
 
 def paper(session: Session, policy: Policy, signal_id: str, book: PaperBook, *, adjust_cash: bool = True) -> Decision:
@@ -102,6 +104,7 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook) -
         correlation=coefficient,
         correlation_observations=observations,
         returns=book.returns,
+        returns_provider=None if book.returns is not None else book.returns_provider,
         whale_count=_whales(session, signal),
         execution_enabled=False,
         open_positions=open_positions,

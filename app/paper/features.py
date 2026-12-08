@@ -48,7 +48,7 @@ def spot_features(
     ).all()
     spot = _latest_spot(rows)
     reserve = _reserve_at(rows, as_of_block)
-    returns = _returns(rows)
+    returns = returns_from_spots(_spot_pairs(rows))
     return SpotFeatures(spot, reserve, returns, _volatility(returns), observed_drawdown(equity_rao, peak_equity_rao))
 
 
@@ -101,10 +101,28 @@ def _reserve_at(rows: list[SubnetPoolSnapshot], block_number: int) -> int | None
     return None
 
 
-def _returns(rows: list[SubnetPoolSnapshot]) -> tuple[Decimal, ...] | None:
-    observed = [(int(row.block_number), int(row.spot_price_rao)) for row in rows if row.spot_price_rao is not None]
+def spot_returns(session: Session, lifecycle_id: int, as_of_block: int) -> tuple[Decimal, ...] | None:
+    """Adjacent returns at or before `as_of_block`. Only the block and the spot are read."""
+    rows = session.execute(
+        select(SubnetPoolSnapshot.block_number, SubnetPoolSnapshot.spot_price_rao)
+        .where(
+            SubnetPoolSnapshot.lifecycle_id == lifecycle_id,
+            SubnetPoolSnapshot.block_number <= as_of_block,
+            SubnetPoolSnapshot.spot_price_rao.is_not(None),
+        )
+        .order_by(SubnetPoolSnapshot.block_number)
+    ).all()
+    return returns_from_spots([(int(block), int(price)) for block, price in rows])
+
+
+def returns_from_spots(pairs: list[tuple[int, int]]) -> tuple[Decimal, ...] | None:
+    """Sample of `(P_t - P_{t-1}) / P_{t-1}` for stored blocks that are one apart.
+
+    A gap, a missing spot, or fewer than two changes stays missing. This is the
+    same series `spot_features` uses.
+    """
     values: list[Decimal] = []
-    for (previous_block, previous), (block, current) in zip(observed, observed[1:]):
+    for (previous_block, previous), (block, current) in zip(pairs, pairs[1:]):
         if block != previous_block + 1:
             continue
         change = percent_change(Decimal(current), Decimal(previous))
@@ -114,3 +132,7 @@ def _returns(rows: list[SubnetPoolSnapshot]) -> tuple[Decimal, ...] | None:
     if len(values) < 2:
         return None
     return tuple(values)
+
+
+def _spot_pairs(rows: list[SubnetPoolSnapshot]) -> list[tuple[int, int]]:
+    return [(int(row.block_number), int(row.spot_price_rao)) for row in rows if row.spot_price_rao is not None]

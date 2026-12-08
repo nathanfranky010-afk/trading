@@ -1,5 +1,11 @@
 # Progress
 
+## Paper loads volatility only for a buy that reached it — 2026-12-08
+
+Status: realtime returns are read after validation, approval, the universe check, the quote, and correlation, and only for a buy. The query is `block_number` and `spot_price_rao`. The return series is unchanged. `execution_enabled` stays false. No migration.
+
+- One pass caches that series per subnet and block. Restart only the paper worker.
+
 ## Paper can fill an in-universe signal — 2026-12-08
 
 Status: realtime paper passes stored spot returns into the risk check, quotes every traded bar from the cursor through the strategies watermark (at most `paper.follow.max_lag_blocks`), and rejects a subnet that is not in the latest 24h pearson universe with `outside_universe`. `execution_enabled` stays false. No migration.
