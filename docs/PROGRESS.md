@@ -1,5 +1,12 @@
 # Progress
 
+## Auto-validation skips unapproved versions — 2026-12-08
+
+Status: `apply_new_signal_policy` selects only BUY signals whose strategy version's latest review is APPROVED, before the batch limit. `execution_enabled` stays false. No migration.
+
+- A revoked version's older unvalidated buys no longer fill the batch of 10. They stay `UNVALIDATED`, so approving that version again makes them eligible. No stored status means "held back" without closing the signal.
+- Restart only the paper worker.
+
 ## Range-bound uncertain can reach mean reversion — 2026-12-06
 
 Status: publisher inputs are `btss-publish-v5`. `execution_enabled` stays false. Migration `0357_regime_map_note` adds `btss.strategy_signals.regime_map_note` and refuses `btis`.
