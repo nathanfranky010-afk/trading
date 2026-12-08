@@ -9,7 +9,8 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["playwright.config.ts", "tests/e2e/**/*.ts", "tests/unit/route.test.ts"]
+  "include": ["playwright.config.ts", "tests/e2e/**/*.ts", "tests/fixtures/**/*.ts", "tests/unit/route.test.ts"]
 }

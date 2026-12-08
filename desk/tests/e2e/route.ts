@@ -1,4 +1,4 @@
-/** Answer `/v1/*` from hand-made JSON. Any other same-origin request that is not a static build asset fails the test. */
+/** Answer `/v1/*` from hand-made JSON. A non-GET to a static asset, or any other same-origin request that is not a static build asset, fails the test. */
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 
 import type { Page, Route } from "@playwright/test";
 
+import { PREVIEW_ORIGIN } from "./preview.ts";
+
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 
-/** Matches `baseURL` in `playwright.config.ts`. */
-const APP_ORIGIN = "http://127.0.0.1:4173";
-
-const STATIC_EXTENSION = /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|mjs|otf|png|svg|ttf|webp|woff2?)$/i;
+const STATIC_EXTENSION =
+  /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|json|map|mjs|otf|png|svg|ttf|wasm|webmanifest|webp|woff2?)$/i;
 
 function isIndexDocument(pathname: string): boolean {
   // Vite preview serves the built index at `/desk/` as well as `index.html`.
@@ -22,10 +22,13 @@ export function isStaticBuildAsset(pathname: string): boolean {
   return isIndexDocument(pathname) || STATIC_EXTENSION.test(pathname);
 }
 
-/** A string fails the test and names the URL. Null lets a static asset, another origin, or `/v1/` through. */
+/** A string fails the test and names the URL. Null lets a GET static asset, another origin, or `/v1/` through. */
 export function unexpectedSameOrigin(method: string, url: URL): string | null {
-  if (url.origin !== APP_ORIGIN) return null;
-  if (isStaticBuildAsset(url.pathname)) return null;
+  if (url.origin !== PREVIEW_ORIGIN) return null;
+  if (isStaticBuildAsset(url.pathname)) {
+    if (method !== "GET") return `Unexpected same-origin request ${method} ${url.href}`;
+    return null;
+  }
   if (url.pathname.startsWith("/v1/")) return null;
   return `Unexpected same-origin request ${method} ${url.href}`;
 }
@@ -113,7 +116,7 @@ export async function installApi(page: Page): Promise<ApiTraffic> {
     const url = new URL(request.url());
     const blocked = unexpectedSameOrigin(request.method(), url);
     if (blocked) throw new Error(blocked);
-    if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/v1/")) {
+    if (url.origin !== PREVIEW_ORIGIN || !url.pathname.startsWith("/v1/")) {
       await route.continue();
       return;
     }

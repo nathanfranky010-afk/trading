@@ -20,6 +20,7 @@ Vite serves `http://127.0.0.1:5173/desk/`. `?demo=1` uses the synthetic snapshot
 ## Check and build
 
 ```bash
+npm run api:types
 npm test
 npm run typecheck
 npm run svelte-check
@@ -29,7 +30,7 @@ npm run build
 npm run bundle:check
 ```
 
-`npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, and `tests/unit/route.test.ts`. `npm run typecheck` checks `src/` and the Playwright files (`playwright.config.ts`, `tests/e2e/`, and the route unit test). `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.mjs`.
+`npm run api:types` writes `src/api/generated/schema.d.ts` from `src/api/openapi.json`. Commit that file. `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, and `tests/unit/route.test.ts`. `npm run typecheck` checks `src/` and the Playwright files (`playwright.config.ts`, `tests/e2e/`, `tests/fixtures/contract.ts`, and the route unit test). `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.mjs`.
 
 ## End to end
 
