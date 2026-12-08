@@ -1,13 +1,15 @@
 <script lang="ts">
-  import type { SortKey, StatusFilter } from "../cohort.ts";
-  import type { PriceUnit } from "../money.ts";
+  import type { SortKey, StatusFilter } from "../../cohort.ts";
+  import type { PriceUnit } from "../../money.ts";
+  import { REFRESH_MS } from "../../state/refresh-loop.ts";
 
   let {
     query = $bindable(),
     status = $bindable(),
     reserveText = $bindable(),
     sort = $bindable(),
-    auto = $bindable(),
+    auto,
+    onauto,
     searchBox = $bindable<HTMLInputElement | null>(null),
     loading,
     demo,
@@ -26,6 +28,7 @@
     reserveText: string;
     sort: SortKey;
     auto: boolean;
+    onauto: (auto: boolean) => void;
     searchBox: HTMLInputElement | null;
     loading: boolean;
     demo: boolean;
@@ -72,6 +75,6 @@
   </div>
   <button type="button" onclick={onclear} disabled={atDefaults}>Clear</button>
   <button type="button" onclick={onrefresh}>{loading ? "Loading" : "Refresh"}</button>
-  <label class="check"><input type="checkbox" bind:checked={auto} /> Auto-refresh every 12 seconds</label>
+  <label class="check"><input type="checkbox" checked={auto} onchange={(event) => onauto(event.currentTarget.checked)} /> Auto-refresh every {REFRESH_MS / 1000} seconds</label>
   <button type="button" onclick={ondemo}>{demo ? "Use warehouse" : "Demo data"}</button>
 </form>

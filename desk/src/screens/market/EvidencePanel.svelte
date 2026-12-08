@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { Candle } from "../chart.ts";
-  import type { Row } from "../cohort.ts";
-  import type { PriceUnit } from "../money.ts";
-  import PriceChart from "./PriceChart.svelte";
+  import type { ScoreComponentRow, SignalFactorRow, SignalRow } from "../../api/types.ts";
+  import type { Candle } from "../../chart.ts";
+  import type { Row } from "../../cohort.ts";
+  import type { PriceUnit } from "../../money.ts";
+  import ChartPanel from "./ChartPanel.svelte";
 
   let {
     chosen,
@@ -38,9 +39,9 @@
     unit: PriceUnit;
     priceUsd: string | null;
     demo: boolean;
-    signalRow: Record<string, unknown> | null;
-    factors: Record<string, unknown>[];
-    components: Record<string, unknown>[];
+    signalRow: SignalRow | null;
+    factors: SignalFactorRow[];
+    components: ScoreComponentRow[];
     detailNote: string;
     weights: readonly (readonly [string, string])[];
     onrange: (range: string) => void;
@@ -48,7 +49,7 @@
     oncursor: (step: number) => void;
   } = $props();
 
-  function shown(value: unknown): string {
+  function shown(value: string | number | boolean | null | undefined): string {
     if (value === null || value === undefined || value === "") return "withheld";
     return String(value);
   }
@@ -62,7 +63,7 @@
     <p>Lifecycle {chosen.lifecycle_id}. State {chosen.state}. Signal {chosen.signal ?? "not stored"}.</p>
     {#if chosen.state === "excluded"}<p>Excluded: {chosen.excluded_reason ?? "reason not stored"}. Missing: {chosen.missing.join(", ") || "none listed"}.</p>{/if}
     {#if chosen.missing.length && chosen.state !== "excluded"}<p>Missing: {chosen.missing.join(", ")}.</p>{/if}
-    <PriceChart
+    <ChartPanel
       {candles}
       bind:representation
       bind:basis

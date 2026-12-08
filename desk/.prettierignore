@@ -9,11 +9,11 @@ blob-report
 src/api/openapi.json
 
 # Left as written. Prettier rewrites template text, reflows desk.css, or rewraps the two scripts.
-src/App.svelte
+src/screens/market/MarketScreen.svelte
 src/chart.ts
 src/cohort.test.ts
-src/components/DeskFilters.svelte
-src/components/EvidencePanel.svelte
-src/components/PriceChart.svelte
-src/components/SubnetTable.svelte
+src/screens/market/DeskFilters.svelte
+src/screens/market/EvidencePanel.svelte
+src/screens/market/ChartPanel.svelte
+src/screens/market/ScreenerTable.svelte
 src/desk.css

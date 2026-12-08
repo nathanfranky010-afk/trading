@@ -30,7 +30,7 @@ npm run build
 npm run bundle:check
 ```
 
-`npm run api:types` writes `src/api/generated/schema.d.ts` from `src/api/openapi.json`. Commit that file. `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, the unit tests in `src/ui/`, `tests/unit/route.test.ts`, and `tests/unit/bundle-manifest.test.ts`. `npm run typecheck` checks `src/`, `scripts/`, and the Playwright files (`playwright.config.ts`, `tests/e2e/`, `tests/fixtures/contract.ts`, and the unit tests under `tests/unit/`). `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.ts`. 120,000 raw and 45,000 gzip cover the JS and CSS the desk loads up front. Each lazy chunk has its own budget of 40,000 raw and 14,000 gzip.
+`npm run api:types` writes `src/api/generated/schema.d.ts` from `src/api/openapi.json`. Commit that file. `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, `src/chart.test.ts`, `src/api/query.test.ts`, `src/api/client.test.ts`, the state tests in `src/state/`, the unit tests in `src/ui/`, `tests/unit/route.test.ts`, and `tests/unit/bundle-manifest.test.ts`. `npm run typecheck` checks `src/`, `scripts/`, and the Playwright files (`playwright.config.ts`, `tests/e2e/`, `tests/fixtures/contract.ts`, and the unit tests under `tests/unit/`). `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.ts`. 120,000 raw and 45,000 gzip cover the JS and CSS the desk loads up front. Each lazy chunk has its own budget of 40,000 raw and 14,000 gzip.
 
 ## End to end
 
@@ -43,4 +43,4 @@ npm run e2e
 
 `/desk/#/kit` opens the component kit. The hash is read in `src/main.ts`. The market desk stays on `/desk/` and `/desk/#/`.
 
-`src/api/`, `src/state/`, `src/screens/`, and `src/lib/` are reserved for later pull requests. Current screen modules stay put. `tests/unit/` is the planned home for moved unit tests. See `CONTRIBUTING.md`.
+`src/api/client.ts` is the signed-in fetch layer. `src/state/` holds the selected lifecycle, the chart range, the pin, and the 12 second refresh. `src/screens/market/` is the market desk. `src/lib/` is still empty. `tests/unit/` holds the Playwright route and bundle-manifest tests. See `CONTRIBUTING.md`.
