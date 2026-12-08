@@ -1,0 +1,19 @@
+{
+  "rows": [
+    {
+      "stream": "analytics_candles",
+      "last_block": 8123456,
+      "last_hash": "0xde5c000000000000000000000000000000000000000000000000000000000001",
+      "spec_version": 491,
+      "updated_at": "2026-12-08T12:00:02+00:00"
+    },
+    {
+      "stream": "analytics_liquidity",
+      "last_block": 8123456,
+      "last_hash": null,
+      "spec_version": null,
+      "updated_at": "2026-12-08T12:00:02+00:00"
+    }
+  ],
+  "next_cursor": null
+}

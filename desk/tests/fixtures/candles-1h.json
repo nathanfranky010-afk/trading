@@ -1,0 +1,67 @@
+{
+  "basis": "spot_state",
+  "interval": "1h",
+  "items": [
+    {
+      "basis": "spot_state",
+      "interval": "1h",
+      "bucket_start": "2026-12-08T11:00:00+00:00",
+      "lifecycle_id": 7,
+      "open_price_rao": "6350000",
+      "high_price_rao": "6480000",
+      "low_price_rao": "6310000",
+      "close_price_rao": "6400000"
+    },
+    {
+      "basis": "spot_state",
+      "interval": "1h",
+      "bucket_start": "2026-12-08T10:00:00+00:00",
+      "lifecycle_id": 7,
+      "open_price_rao": "6200000",
+      "high_price_rao": "6330000",
+      "low_price_rao": "6160000",
+      "close_price_rao": "6250000"
+    },
+    {
+      "basis": "spot_state",
+      "interval": "1h",
+      "bucket_start": "2026-12-08T09:00:00+00:00",
+      "lifecycle_id": 7,
+      "open_price_rao": "6050000",
+      "high_price_rao": "6180000",
+      "low_price_rao": "6010000",
+      "close_price_rao": "6100000"
+    },
+    {
+      "basis": "spot_state",
+      "interval": "1h",
+      "bucket_start": "2026-12-08T08:00:00+00:00",
+      "lifecycle_id": 7,
+      "open_price_rao": "5950000",
+      "high_price_rao": "6080000",
+      "low_price_rao": "5910000",
+      "close_price_rao": "6000000"
+    },
+    {
+      "basis": "spot_state",
+      "interval": "1h",
+      "bucket_start": "2026-12-08T07:00:00+00:00",
+      "lifecycle_id": 7,
+      "open_price_rao": "5850000",
+      "high_price_rao": "5980000",
+      "low_price_rao": "5810000",
+      "close_price_rao": "5900000"
+    },
+    {
+      "basis": "spot_state",
+      "interval": "1h",
+      "bucket_start": "2026-12-08T06:00:00+00:00",
+      "lifecycle_id": 7,
+      "open_price_rao": "5750000",
+      "high_price_rao": "5880000",
+      "low_price_rao": "5710000",
+      "close_price_rao": "5800000"
+    }
+  ],
+  "note": null
+}

@@ -12,7 +12,7 @@ Pull requests that are only for the desk edit `desk/**`. Do not edit `app/`, `mi
 
 ## Checks
 
-From `desk/`: `npm test`, `npx tsc --noEmit`, `npm run svelte-check`, `npm run lint`, `npm run format:check`, `npm run build`, and `npm run bundle:check`.
+From `desk/`: `npm test`, `npx tsc --noEmit`, `npm run svelte-check`, `npm run lint`, `npm run format:check`, `npm run build`, `npm run bundle:check`, and `npm run e2e`. The end-to-end run needs Chromium (`npx playwright install chromium`) and is described in `README.md`.
 
 `svelte/prefer-svelte-reactivity` and `svelte/require-each-key` are on. Existing hits have a targeted `eslint-disable-next-line` and a reason. Leave those call sites on `URLSearchParams`, and leave those `{#each}` blocks unkeyed, unless changing that behavior is the point of the pull request.
 

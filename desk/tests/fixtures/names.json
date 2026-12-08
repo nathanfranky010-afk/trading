@@ -1,0 +1,7 @@
+{
+  "rows": [
+    { "lifecycle_id": 7, "netuid": 7, "name": "Northwind" },
+    { "lifecycle_id": 18, "netuid": 18, "name": "Harbor" },
+    { "lifecycle_id": 41, "netuid": 41, "name": null }
+  ]
+}

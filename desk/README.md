@@ -31,4 +31,13 @@ npm run bundle:check
 
 `npm test` runs `src/cohort.test.ts`, `src/money.test.ts`, and `src/chart.test.ts`. `npm run format` writes Prettier output. `npm run build` writes gitignored `desk/build`. The research app (`app.api.research:app`, port 8766) serves that directory at `GET /desk`. See `docs/API_REFERENCE.md`. The size budgets are in `scripts/check-bundle.mjs`.
 
-`src/api/`, `src/state/`, `src/ui/`, `src/screens/`, and `src/lib/` are reserved for later pull requests. Current modules stay put. `tests/unit/`, `tests/e2e/`, and `tests/fixtures/` are the planned test homes. See `CONTRIBUTING.md`.
+## End to end
+
+```bash
+npx playwright install chromium
+npm run e2e
+```
+
+`npm run e2e` runs the Chromium smoke test in `tests/e2e/`. Outside CI it builds the desk, then Vite previews `desk/build` at `http://127.0.0.1:4173/desk/`. The test answers `/v1/*` from the JSON in `tests/fixtures/`. It does not start the API, a database, or a chain connection. CI builds in the previous step and sets `CI`, so there the same script only previews the build that just finished. Install Chromium once per machine. If the browser will not start, `npx playwright install --with-deps chromium` adds the system libraries.
+
+`src/api/`, `src/state/`, `src/ui/`, `src/screens/`, and `src/lib/` are reserved for later pull requests. Current modules stay put. `tests/unit/` is the planned home for moved unit tests. See `CONTRIBUTING.md`.
