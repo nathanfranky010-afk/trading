@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ConfigError
 from app.database.models.btps import PaperWorker
 from app.database.models.btss import StrategySignal
-from app.strategy.validation import strategy_allows, validate_signal
+from app.strategy.validation import approved_version_ids, validate_signal
 
 
 def set_auto_validation(
@@ -44,7 +44,11 @@ def set_auto_validation(
 def apply_new_signal_policy(session: Session, account_id: int, now: datetime) -> int:
     """Validate up to the stored limit of BUY signals that arrived after the person confirmed.
 
-    A signal whose strategy version is not approved is skipped. Nothing here sets execution_enabled.
+    The limit counts only versions whose latest review is APPROVED. A revoked or
+    never-approved version is not in that set, so its older signals cannot fill
+    the batch. Those signals stay UNVALIDATED: no stored status means "held back"
+    without closing them, and a later approval can validate them. Nothing here
+    sets execution_enabled.
     """
     worker = session.get(PaperWorker, account_id)
     if worker is None or not worker.auto_validate:
@@ -59,14 +63,13 @@ def apply_new_signal_policy(session: Session, account_id: int, now: datetime) ->
             StrategySignal.validation_status == "UNVALIDATED",
             StrategySignal.as_of > worker.auto_validate_since,
             StrategySignal.execution_enabled.is_(False),
+            StrategySignal.version_id.in_(approved_version_ids()),
         )
         .order_by(StrategySignal.as_of, StrategySignal.signal_id)
         .limit(int(worker.auto_validate_limit))
     ).all()
     stored = 0
     for signal in rows:
-        if strategy_allows(session, signal.version_id) is not None:
-            continue
         validate_signal(session, signal.signal_id, "setup-policy", expiry, now)
         stored += 1
     return stored

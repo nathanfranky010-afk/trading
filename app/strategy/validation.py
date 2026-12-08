@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
@@ -63,13 +64,32 @@ def revoke_strategy(
     return row
 
 
+def latest_reviews():
+    """One row per version. The greatest review id is the latest, matching `latest_review`."""
+    return (
+        select(
+            StrategyReview.id.label("review_id"),
+            StrategyReview.version_id.label("version_id"),
+            StrategyReview.status.label("status"),
+        )
+        .ext(distinct_on(StrategyReview.version_id))
+        .order_by(StrategyReview.version_id, StrategyReview.id.desc())
+        .subquery("latest_strategy_reviews")
+    )
+
+
+def approved_version_ids():
+    """Versions whose latest review is APPROVED. No review and REVOKED stay out."""
+    latest = latest_reviews()
+    return select(latest.c.version_id).where(latest.c.status == "APPROVED")
+
+
 def latest_review(session: Session, version_id: int) -> StrategyReview | None:
-    return session.scalars(
-        select(StrategyReview)
-        .where(StrategyReview.version_id == version_id)
-        .order_by(StrategyReview.id.desc())
-        .limit(1)
-    ).first()
+    latest = latest_reviews()
+    review_id = session.scalar(select(latest.c.review_id).where(latest.c.version_id == version_id))
+    if review_id is None:
+        return None
+    return session.get(StrategyReview, review_id)
 
 
 def strategy_allows(session: Session, version_id: int) -> str | None:
