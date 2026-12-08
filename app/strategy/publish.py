@@ -93,6 +93,13 @@ INPUT_VERSION = "btss-publish-v5"
 FLOW_WINDOWS = ("15m", "1h")
 
 
+def _publisher_settings():
+    """Publisher settings for one pass. Callers load this once, not once per block."""
+    from app.config.loader import load_config
+
+    return load_config(require_database=False).strategy_publisher
+
+
 def research_registry() -> Registry:
     """Register rules whose empty config validates. A rejected config is left out."""
     registry = Registry()
@@ -199,6 +206,7 @@ def publish(
     completed: int | None = None
     # The earliest observed reserve stays the opening reserve on later blocks.
     opening_cache = OpeningReserveCache()
+    publisher = _publisher_settings()
     for number in decisions:
         if stop is not None and stop():
             raise StrategyInterrupted()
@@ -209,7 +217,13 @@ def publish(
             completed = block.block_number
             continue
         stored_here, rejected_here = _evaluate_block(
-            session, registry, lifecycles, block, moment, opening_cache=opening_cache
+            session,
+            registry,
+            lifecycles,
+            block,
+            moment,
+            opening_cache=opening_cache,
+            publisher=publisher,
         )
         stored += stored_here
         rejected += rejected_here
@@ -366,12 +380,12 @@ def _evaluate_block(
     pinned_version_id: int | None = None,
     max_price_impact: Decimal | None = None,
     opening_cache: OpeningReserveCache | None = None,
+    publisher=None,
 ) -> tuple[int, int]:
     lifecycle_ids = [lifecycle.id for lifecycle in lifecycles]
     history = _load_history(session, lifecycle_ids, block, opening_cache)
-    from app.config.loader import load_config
-
-    publisher = load_config(require_database=False).strategy_publisher
+    if publisher is None:
+        publisher = _publisher_settings()
     portfolio = load_portfolio(session, block.block_number, publisher.holdings_account or None)
     whales = load_whales(session, lifecycle_ids, block.block_number)
     market_trades = load_market_trades(
@@ -381,6 +395,19 @@ def _evaluate_block(
     technical = technical_by_lifecycle(session, lifecycle_ids, block.block_number)
     rotation = remember_rotation(session, lifecycle_ids, block.block_number, publisher.reference_size_tao)
     pairs = _pairs(session, publisher, block.block_number)
+    frames = {
+        lifecycle.id: _subnet_frame(
+            lifecycle.id,
+            history,
+            block,
+            regime_map=publisher.regime_map,
+            regime_map_enabled=publisher.regime_map_enabled,
+            regime_uncertain_max_abs_t=publisher.regime_uncertain_max_abs_t,
+            market_trades=market_trades,
+        )
+        for lifecycle in lifecycles
+    }
+    rotation_rows = _rotation_universe(lifecycles, history, block, rotation, frames)
     stored = 0
     rejected = 0
     log = logging.getLogger("btis.workers")
@@ -422,6 +449,8 @@ def _evaluate_block(
                 regime_map=publisher.regime_map,
                 regime_map_enabled=publisher.regime_map_enabled,
                 regime_uncertain_max_abs_t=publisher.regime_uncertain_max_abs_t,
+                frame=frames[lifecycle.id],
+                rotation_candidates=rotation_rows,
             )
             if strategy.name in {"momentum", "mean_reversion"}:
                 lookback = int(getattr(strategy, "lookback", 0) or 0)
@@ -435,7 +464,7 @@ def _evaluate_block(
             if max_price_impact is not None:
                 context = replace(context, max_price_impact=max_price_impact)
             if strategy.name == "relative_value":
-                legs = _relative_legs(history, lifecycle.id, pairs, block, publisher)
+                legs = _relative_legs(history, lifecycle.id, pairs, block, publisher, frames)
                 if legs is not None:
                     context = replace(
                         context,
@@ -516,6 +545,22 @@ def _decision_block(session: Session, limit: int) -> Block | None:
     return session.scalars(select(Block).where(Block.block_number <= limit).order_by(Block.block_number.desc())).first()
 
 
+@dataclass(frozen=True)
+class _SubnetFrame:
+    """Derived series for one subnet at one bar. Tuples are shared and not mutated."""
+
+    starts: tuple[datetime, ...]
+    closes_rao: tuple[int | None, ...]
+    volumes_rao: tuple[int | None, ...]
+    candles: tuple[CandleBar, ...]
+    net_flow_rao: int | None
+    regime: str | None
+    regime_history: tuple[RegimeObservation, ...]
+    regime_map_note: str | None
+    flow_windows: tuple
+    opening_reserve_rao: int | None
+
+
 @dataclass
 class _History:
     pools: dict[int, SubnetPoolSnapshot]
@@ -592,28 +637,20 @@ def _load_history(
     )
 
 
-def _decision_context(
-    lifecycle,
-    block,
-    pool,
-    config_hash: str,
+def _subnet_frame(
+    lifecycle_id: int,
     history: _History,
+    block: Block,
     *,
-    input_version: str = INPUT_VERSION,
-    portfolio: PortfolioSnapshot | None = None,
-    whale_rows: tuple = (),
-    market_trades: tuple = (),
-    fusion_rows: tuple = (),
-    rotation: dict | None = None,
-    universe: tuple = (),
-    regime_map: dict | None = None,
-    regime_map_enabled: bool = False,
-    regime_uncertain_max_abs_t: Decimal = Decimal("2"),
-) -> StrategyContext:
-    base = pool_context(lifecycle, block, pool, config_hash)
-    starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
-    spot = history.candles.get(lifecycle.id, {})
-    five = history.flows.get((lifecycle.id, BAR_INTERVAL), {})
+    regime_map: dict | None,
+    regime_map_enabled: bool,
+    regime_uncertain_max_abs_t: Decimal,
+    market_trades: tuple,
+) -> _SubnetFrame:
+    """Closes, volumes, candles, and regime labels for one subnet. Built once per bar."""
+    starts = closed_starts(tuple(history.candles.get(lifecycle_id, {})), block.block_time)
+    spot = history.candles.get(lifecycle_id, {})
+    five = history.flows.get((lifecycle_id, BAR_INTERVAL), {})
     closes: list[int | None] = []
     volumes: list[int | None] = []
     candles: list[CandleBar] = []
@@ -636,7 +673,7 @@ def _decision_context(
     last_flow = five.get(starts[-1]) if starts else None
     mapped_notes: list[str | None] = []
     observations_list: list[RegimeObservation] = []
-    for item in history.regimes.get(lifecycle.id, ()):
+    for item in history.regimes.get(lifecycle_id, ()):
         mapped, note = map_regime_observation(
             item.label,
             reason=item.evidence_reason,
@@ -659,34 +696,90 @@ def _decision_context(
             )
         )
     observations = tuple(observations_list)
-    label = None if not observations else observations[-1].label
-    regime_note = None if not mapped_notes else mapped_notes[-1]
-    opening = history.opening_reserve.get(lifecycle.id)
-    net = None if last_flow is None else _rao(last_flow.user_net_tao_rao)
+    opening = history.opening_reserve.get(lifecycle_id)
+    return _SubnetFrame(
+        starts,
+        tuple(closes),
+        tuple(volumes),
+        tuple(candles),
+        None if last_flow is None else _rao(last_flow.user_net_tao_rao),
+        None if not observations else observations[-1].label,
+        observations,
+        None if not mapped_notes else mapped_notes[-1],
+        _windows(history.flows, lifecycle_id, block.block_time, opening, market_trades, block.block_number),
+        opening,
+    )
+
+
+def _rotation_universe(lifecycles, history: _History, block: Block, rotation: dict | None, frames: dict[int, _SubnetFrame]):
+    """One rotation row per subnet. The closed-bar grid is the frame already built for that subnet."""
+    return tuple(
+        _rotation_row(
+            item,
+            history,
+            block,
+            None if rotation is None else rotation.get(item.id),
+            frames[item.id].starts,
+        )
+        for item in lifecycles
+    )
+
+
+def _decision_context(
+    lifecycle,
+    block,
+    pool,
+    config_hash: str,
+    history: _History,
+    *,
+    input_version: str = INPUT_VERSION,
+    portfolio: PortfolioSnapshot | None = None,
+    whale_rows: tuple = (),
+    market_trades: tuple = (),
+    fusion_rows: tuple = (),
+    rotation: dict | None = None,
+    universe: tuple = (),
+    regime_map: dict | None = None,
+    regime_map_enabled: bool = False,
+    regime_uncertain_max_abs_t: Decimal = Decimal("2"),
+    frame: _SubnetFrame | None = None,
+    rotation_candidates: tuple | None = None,
+) -> StrategyContext:
+    base = pool_context(lifecycle, block, pool, config_hash)
+    if frame is None:
+        frame = _subnet_frame(
+            lifecycle.id,
+            history,
+            block,
+            regime_map=regime_map,
+            regime_map_enabled=regime_map_enabled,
+            regime_uncertain_max_abs_t=regime_uncertain_max_abs_t,
+            market_trades=market_trades,
+        )
+    if rotation_candidates is None:
+        rotation_candidates = tuple(
+            _rotation_row(item, history, block, None if rotation is None else rotation.get(item.id))
+            for item in universe
+        )
     return replace(
         base,
         portfolio=portfolio or base.portfolio,
         quotes=history.quotes.get(lifecycle.id, ()),
-        history_bars=len(starts),
-        closes_rao=tuple(closes),
-        volumes_rao=tuple(volumes),
-        net_flow_rao=net,
-        candles=tuple(candles),
-        opening_reserve_rao=opening,
-        flow_windows=_windows(
-            history.flows, lifecycle.id, block.block_time, opening, market_trades, block.block_number
-        ),
-        regime=label,
-        regime_history=observations,
-        regime_map_note=regime_note,
+        history_bars=len(frame.starts),
+        closes_rao=frame.closes_rao,
+        volumes_rao=frame.volumes_rao,
+        net_flow_rao=frame.net_flow_rao,
+        candles=frame.candles,
+        opening_reserve_rao=frame.opening_reserve_rao,
+        flow_windows=frame.flow_windows,
+        regime=frame.regime,
+        regime_history=frame.regime_history,
+        regime_map_note=frame.regime_map_note,
         evaluation_interval=BAR_INTERVAL,
         input_version=input_version,
         whale_trades=whale_rows,
         fusion_factors=fusion_rows,
-        rotation_candidates=tuple(
-            _rotation_row(item, history, block, None if rotation is None else rotation.get(item.id))
-            for item in universe
-        ),
+        rotation_candidates=rotation_candidates,
     )
 
 
@@ -711,12 +804,12 @@ def _pairs(session: Session, publisher, block: int) -> tuple[tuple[int, int], ..
     return configured + tuple(pair for pair in extra if pair not in seen and (pair[1], pair[0]) not in seen)
 
 
-def _relative_legs(history: _History, lifecycle_id: int, pairs: tuple[tuple[int, int], ...], block: Block, publisher):
+def _relative_legs(history: _History, lifecycle_id: int, pairs: tuple[tuple[int, int], ...], block: Block, publisher, frames: dict[int, _SubnetFrame] | None = None):
     match = next((pair for pair in pairs if pair[0] == lifecycle_id), None)
     if match is None:
         return None
-    left = _close_map(history, match[0], block)
-    right = _close_map(history, match[1], block)
+    left = _close_map(history, match[0], block, None if frames is None else frames.get(match[0]))
+    right = _close_map(history, match[1], block, None if frames is None else frames.get(match[1]))
     series_a, series_b = shared_closes(left, right, as_of=block.block_time)
     train_a = split_prices(series_a, match[0], publisher.training_bars, publisher.eval_bars)
     train_b = split_prices(series_b, match[1], publisher.training_bars, publisher.eval_bars)
@@ -725,14 +818,17 @@ def _relative_legs(history: _History, lifecycle_id: int, pairs: tuple[tuple[int,
     return train_a[0], train_b[0], train_a[1], train_b[1]
 
 
-def _close_map(history: _History, lifecycle_id: int, block: Block) -> dict:
+def _close_map(history: _History, lifecycle_id: int, block: Block, frame: _SubnetFrame | None = None) -> dict:
+    if frame is not None:
+        return {start: close for start, close in zip(frame.starts, frame.closes_rao)}
     spot = history.candles.get(lifecycle_id, {})
     starts = closed_starts(tuple(spot), block.block_time)
     return {start: None if spot.get(start) is None else _rao(spot[start].close_price_rao) for start in starts}
 
 
-def _rotation_row(lifecycle, history: _History, block: Block, costs) -> RotationCandidate:
-    starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
+def _rotation_row(lifecycle, history: _History, block: Block, costs, starts: tuple | None = None) -> RotationCandidate:
+    if starts is None:
+        starts = closed_starts(tuple(history.candles.get(lifecycle.id, {})), block.block_time)
     five = history.flows.get((lifecycle.id, BAR_INTERVAL), {})
     last = five.get(starts[-1]) if starts else None
     net = None if last is None else _rao(last.user_net_tao_rao)
@@ -1039,6 +1135,7 @@ def evaluate_saved(
     stored = 0
     rejected = 0
     opening_cache = OpeningReserveCache()
+    publisher = _publisher_settings()
     for number in range(start, end + 1):
         block = session.get(Block, number)
         if block is None:
@@ -1055,6 +1152,7 @@ def evaluate_saved(
             pinned_version_id=version_id,
             max_price_impact=max_price_impact,
             opening_cache=opening_cache,
+            publisher=publisher,
         )
         stored += stored_here
         rejected += rejected_here
