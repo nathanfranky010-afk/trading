@@ -19,7 +19,15 @@ from sqlalchemy.orm import Session
 from app.database.models.btps import PaperAlert, PaperAttempt
 from app.database.models.btss import StrategySignal
 from app.paper.policy_validate import EXIT_ACTIONS, approved_exit_lifecycle_ids, validate_held_exits
-from app.paper.quotes import buy_needs_quote, signal_would_be_quoted, stored_quote_keys
+from app.paper.quotes import (
+    buy_needs_quote,
+    exit_needs_quote,
+    held_exits_to_quote,
+    quote_hold_decision,
+    quote_hold_progress,
+    signal_would_be_quoted,
+    stored_quote_keys,
+)
 from app.paper.signal import propose
 from app.strategy.validation import approved_version_ids
 
@@ -29,6 +37,43 @@ log = logging.getLogger("btis.workers")
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _exit_quote_on_hold(
+    session: Session,
+    account_id: int,
+    signal: StrategySignal,
+    requested_rao: int,
+    watermark: int | None,
+    max_lag_blocks: int,
+    stored: set[tuple[int, int, str, int]],
+) -> bool:
+    """True only while the quote plan's exit is inside an open quote hold.
+
+    A late exit with no hold yet is rechecked, as it was before the hold existed.
+    The hold uses the same account and signal key as the worker. Once the pass
+    or block cap is reached, recheck resolves the attempt.
+    """
+    if signal.action not in EXIT_ACTIONS or watermark is None:
+        return False
+    if not within_recheck_window(int(signal.as_of_block), int(watermark), max_lag_blocks):
+        return False
+    planned = held_exits_to_quote(session, account_id, int(watermark), max_lag_blocks)
+    if signal.signal_id not in {row.signal_id for row in planned}:
+        return False
+    from app.paper.account import snapshot
+    from app.risk.decision import exit_fill_size
+
+    held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
+    size = exit_fill_size(requested_rao, held)
+    if size is None or not exit_needs_quote(
+        signal.action, int(signal.lifecycle_id), int(signal.as_of_block), size, stored
+    ):
+        return False
+    passes, waited = quote_hold_progress(account_id, signal.signal_id, int(watermark))
+    if passes == 0 and waited == 0:
+        return False
+    return quote_hold_decision(quotable=True, passes_waited=passes, blocks_waited=waited) == "wait"
 
 
 def within_recheck_window(block: int, watermark: int, max_lag_blocks: int) -> bool:
@@ -115,23 +160,16 @@ def recheck_unvalidated(
             )
         ):
             continue
-        if signal.action in EXIT_ACTIONS and watermark is not None and within_recheck_window(
-            int(signal.as_of_block), int(watermark), max_lag_blocks
+        if _exit_quote_on_hold(
+            session,
+            account_id,
+            signal,
+            int(requested_rao),
+            watermark,
+            max_lag_blocks,
+            stored,
         ):
-            from app.paper.account import snapshot
-            from app.paper.quotes import exit_needs_quote
-            from app.risk.decision import exit_fill_size
-
-            held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
-            size = exit_fill_size(int(requested_rao), held)
-            if exit_needs_quote(
-                signal.action,
-                int(signal.lifecycle_id),
-                int(signal.as_of_block),
-                0 if size is None else size,
-                stored,
-            ):
-                continue
+            continue
         proposal = propose(
             session,
             policy,

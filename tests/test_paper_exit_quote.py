@@ -21,7 +21,8 @@ from app.database.partitions import ensure_block_span
 from app.paper.account import open_account, snapshot
 from app.paper.boundary import authorize
 from app.paper.policy import PaperRiskLimits
-from app.paper.quotes import QUOTE_HOLD_PASSES, fetch_then_store, reset_quote_holds
+from app.paper.quotes import QUOTE_HOLD_PASSES, fetch_then_store, note_quote_hold, quote_hold_progress, reset_quote_holds
+from app.paper.recheck import recheck_unvalidated
 from app.paper.worker import arm, run_once
 from app.strategy.validation import approve_strategy, revoke_strategy, validate_signal
 from app.workers.backtest import _store
@@ -36,6 +37,7 @@ from tests.test_paper_exit_gates import (
     _lifecycle,
     _open,
     _signal,
+    _policy,
     _tag,
     _version,
 )
@@ -213,6 +215,58 @@ def test_quote_plan_returns_the_held_exit_quote() -> None:
                 assert [(item.lifecycle_id, item.netuid, item.block_number, item.direction, item.size_rao) for item in plan] == [
                     (held, netuid, block, "alpha_to_tao", SELL)
                 ]
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_a_recheck_skipped_exit_resolves_after_the_quote_hold_cap(monkeypatch) -> None:
+    reset_quote_holds()
+    tag = _tag()
+    sell_id = f"sell-recheck-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                block, _held, account, worker = _held_sell(session, tag, sell_id, requested=SELL, alpha=5_000)
+                session.add(
+                    PaperAttempt(
+                        account_id=account.account_id,
+                        signal_id=sell_id,
+                        block_number=block,
+                        reason="unvalidated",
+                    )
+                )
+                session.flush()
+                policy = _policy(worker, tag, 8)
+                note_quote_hold(account.account_id, sell_id, block)
+                held_back = recheck_unvalidated(
+                    session,
+                    account.account_id,
+                    policy,
+                    SELL,
+                    watermark=block,
+                    max_lag_blocks=150,
+                    returns_for=lambda _session, _signal, _cache: (lambda: None),
+                )
+                assert held_back == 0
+                assert _attempt(session, sell_id) == "unvalidated"
+                while quote_hold_progress(account.account_id, sell_id, block)[0] < QUOTE_HOLD_PASSES:
+                    note_quote_hold(account.account_id, sell_id, block)
+                resolved = recheck_unvalidated(
+                    session,
+                    account.account_id,
+                    policy,
+                    SELL,
+                    watermark=block,
+                    max_lag_blocks=150,
+                    returns_for=lambda _session, _signal, _cache: (lambda: None),
+                )
+                assert resolved == 1
+                assert _attempt(session, sell_id) == "no_quote"
             finally:
                 transaction.rollback()
     finally:
