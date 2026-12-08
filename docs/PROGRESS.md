@@ -1,5 +1,12 @@
 # Progress
 
+## Strategies share one bar's inputs — 2026-12-08
+
+Status: a strategy bar builds rotation candidates once and builds each subnet's closes, volumes, candles, and regime list once. Those tuples are frozen and shared. Momentum and mean reversion still take their own window with `replace()`. History is still loaded per bar, so an earlier bar does not see a later pool or candle. `load_config` runs once per pass. No migration. No config change. `execution_enabled` stays false.
+
+- A local loop of 32 subnets, 200 candles, and 12 strategies dropped from 0.683 s to 0.037 s. The profiled bar was about 204 s, most of it the repeated rotation grid.
+- Restart only `btis-desktop-strategies.service`.
+
 ## Desktop install leaves the monthly partition cron — 2026-12-08
 
 Status: the desktop installer comments only the five `@reboot` worker launchers. `@monthly` `partitions.sh` stays. The desktop services doc explains a database that is behind the migration head: migrate `btis_test` and `btis_research_test` with the `btis_migrate` role, then `systemctl reset-failed` before restart. The database named `btis` is not a target. No application change. `execution_enabled` stays false.
