@@ -5,7 +5,6 @@ import {
   ApiError,
   candles,
   coverage,
-  isSigningIn,
   names,
   opportunityRanking,
   pin,
@@ -131,7 +130,6 @@ test("a 401 redirects to sign-in and still rejects", async () => {
     });
     assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F%3Flifecycle%3D7"]);
     assert.equal(fetched.calls[0]?.url, "/v1/market/pin");
-    assert.equal(isSigningIn(), true);
   } finally {
     fetched.restore();
     page.restore();
@@ -154,7 +152,6 @@ test("concurrent 401s redirect once and later reads omit the sign-in sentence", 
       return error instanceof ApiError && error.status === 401 && error.message === "";
     });
     assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F%3Flifecycle%3D7"]);
-    assert.equal(isSigningIn(), true);
     await assert.rejects(names(signal), (error: unknown) => {
       return error instanceof ApiError && error.status === 401 && error.message === "";
     });
@@ -176,12 +173,10 @@ test("a background 401 does not navigate or use up the sign-in redirect", async 
       return error instanceof ApiError && error.status === 401 && error.message === "";
     });
     assert.deepEqual(page.assigned, []);
-    assert.equal(isSigningIn(), false);
     await assert.rejects(taoUsd(signal), (error: unknown) => {
       return error instanceof ApiError && error.status === 401 && error.message === SIGN_IN_MESSAGE;
     });
     assert.deepEqual(page.assigned, ["/login?next=%2Fdesk%2F"]);
-    assert.equal(isSigningIn(), true);
   } finally {
     fetched.restore();
     page.restore();

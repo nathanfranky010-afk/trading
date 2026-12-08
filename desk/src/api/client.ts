@@ -34,17 +34,13 @@ export const SIGN_IN_MESSAGE = "Sign in to read the warehouse.";
 /** True after this page has started a sign-in redirect. */
 let signingIn = false;
 
-export function isSigningIn(): boolean {
-  return signingIn;
-}
-
 /** Unit tests start from a page that has not redirected. */
 export function resetSigningIn(): void {
   signingIn = false;
 }
 
 export interface ReadInit {
-  /** A background refresh passes false and keeps the page. The default opens /login. */
+  /** False keeps the page: a background refresh, or any read after the session has already expired. The default opens /login. */
   redirectOnUnauthorized?: boolean;
 }
 

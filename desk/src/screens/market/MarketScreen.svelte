@@ -176,8 +176,9 @@
 
   async function refresh(trigger: "mount" | "interval" | "user" = "user") {
     const { mine, signal } = refreshLoop.begin();
-    const background = trigger === "interval" && hasSnapshot;
-    const init: ReadInit = { redirectOnUnauthorized: !background };
+    // An expired session stays on the last rows. Range, basis, filters, and Refresh use the same rule as the 12 second pass.
+    const keepPage = sessionExpired || (trigger === "interval" && hasSnapshot);
+    const init: ReadInit = { redirectOnUnauthorized: !keepPage };
     loading = true;
     if (demo) {
       rows = demoRows();
@@ -242,7 +243,7 @@
       if (isAbort(error)) return;
       if (!refreshLoop.isCurrent(mine)) return;
       if (error instanceof ApiError && error.status === 401) {
-        if (background) markSessionExpired();
+        if (keepPage) markSessionExpired();
         return;
       }
       problem = error instanceof Error ? error.message : "The warehouse request failed.";
@@ -422,6 +423,9 @@
       taoUsd = null;
       taoUsdNote = "TAO/USD has not been read.";
       unit = "tao";
+      // Synthetic rows are not a warehouse snapshot, and demo does not carry an expired session.
+      hasSnapshot = false;
+      sessionExpired = false;
     }
     history.replaceState(null, "", `${location.pathname}?${params}`);
     void refresh();

@@ -30,6 +30,12 @@ async function remountPaused(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "SN7" })).toBeVisible();
 }
 
+/** Coverage and the quote are the last reads of a mount, so a later 401 is the refresh under test. */
+async function snapshotSettled(page: Page): Promise<void> {
+  await expect(page.getByText("analytics_candles 8123456, analytics_liquidity 8123456")).toBeVisible();
+  await expect(page.getByText("From warehouse.")).toBeVisible();
+}
+
 test("auto-refresh asks the warehouse again on the 12 second interval", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-08T12:00:00Z") });
   const traffic = await installApi(page);
@@ -79,11 +85,12 @@ test("a 401 on first load opens sign-in once", async ({ page }) => {
   expect(traffic.requests).toEqual(["/v1/market/pin"]);
 });
 
-test("a 401 on auto-refresh keeps the snapshot and shows the sign-in banner", async ({ page }) => {
+test("a 401 on auto-refresh keeps the snapshot and shows the sign-in banner", async ({ page }, testInfo) => {
   await page.clock.install({ time: new Date("2026-12-08T12:00:00Z") });
   const traffic = await installApi(page);
   await showDesk(page);
   await remountPaused(page);
+  await snapshotSettled(page);
   traffic.failUnauthorized();
   await page.getByRole("checkbox", { name: /Auto-refresh/ }).check();
   const baseline = traffic.requests.length;
@@ -104,8 +111,45 @@ test("a 401 on auto-refresh keeps the snapshot and shows the sign-in banner", as
   expect(traffic.requests.length).toBe(settled);
   await page.getByRole("button", { name: "Sign in" }).focus();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeFocused();
-  await page.screenshot({ path: "/opt/cursor/artifacts/session-expired-banner.png" });
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/login\?next=%2Fdesk%2F$/);
+  expect(traffic.logins).toEqual(["?next=%2Fdesk%2F"]);
+  await page.screenshot({ path: testInfo.outputPath("session-expired-banner.png") });
+});
+
+test("a range change after the session expires stays on the snapshot", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-08T12:00:00Z") });
+  const traffic = await installApi(page);
+  await showDesk(page);
+  await remountPaused(page);
+  await snapshotSettled(page);
+  traffic.failUnauthorized();
+  await page.getByRole("checkbox", { name: /Auto-refresh/ }).check();
+  await page.clock.fastForward(12_000);
+  const banner = page.getByRole("alert");
+  await expect(banner).toHaveText("Session expired. Sign in to resume.");
+  await page.getByRole("button", { name: "SN7" }).click();
+  await expect(page).toHaveURL(/lifecycle=7/);
+  expect(traffic.logins).toEqual([]);
+  const baseline = traffic.requests.length;
+  await page.getByRole("button", { name: "Range 4h" }).click();
+  await expect.poll(() => traffic.requests.length).toBeGreaterThan(baseline);
+  expect(traffic.requests.slice(baseline)).toContain("/v1/market/pin");
+  expect(traffic.logins).toEqual([]);
+  await expect(page).not.toHaveURL(/\/login/);
+  await expect(banner).toHaveText("Session expired. Sign in to resume.");
+  await expect(page.getByRole("button", { name: "SN7" })).toBeVisible();
+  await expect(page.getByText("analytics_candles 8123456, analytics_liquidity 8123456")).toBeVisible();
+  await expect(page.getByText("Sign in to read the warehouse.")).toHaveCount(0);
+});
+
+test("leaving demo mode treats the next warehouse read as a first load", async ({ page }) => {
+  const traffic = await installApi(page);
+  await showDesk(page);
+  await page.getByRole("button", { name: "Demo data" }).click();
+  await expect(page.getByText("Synthetic data. This is not the signed-in warehouse.")).toBeVisible();
+  traffic.failUnauthorized();
+  await page.getByRole("button", { name: "Use warehouse" }).click();
   await expect(page).toHaveURL(/\/login\?next=%2Fdesk%2F$/);
   expect(traffic.logins).toEqual(["?next=%2Fdesk%2F"]);
 });
