@@ -71,6 +71,8 @@ def test_hold_and_cooldown_read_env_overrides(monkeypatch, caplog) -> None:
     assert reentry_cooldown_blocks() == 0
     monkeypatch.setenv("BTIS_PAPER_MIN_HOLD_BLOCKS", "-4")
     monkeypatch.setenv("BTIS_PAPER_REENTRY_COOLDOWN_BLOCKS", "soon")
+    churn_log = logging.getLogger("btis.paper.churn")
+    monkeypatch.setattr(churn_log, "disabled", False)
     with caplog.at_level(logging.WARNING, logger="btis.paper.churn"):
         assert min_hold_blocks() == MIN_HOLD_BLOCKS
         assert reentry_cooldown_blocks() == REENTRY_COOLDOWN_BLOCKS

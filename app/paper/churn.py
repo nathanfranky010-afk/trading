@@ -68,10 +68,9 @@ def deferred_exit_quotable(signal_block: int, opened_block: int | None, watermar
 
     The window is anchored at ``max(signal block, opened + minimum hold)``,
     not at the signal block alone. A sell one block after the buy would
-    otherwise leave the lag floor at the same moment the hold ends. The quote
+    otherwise leave the lag floor at the same moment the hold ends.     The quote
     itself stays at the signal block: the fill looks up that block, and the
-    chain read is the same historical ``sim_swap_alpha_for_tao`` every other
-    exit already uses.
+    chain read is the same historical alpha-to-TAO quote other exits use.
     """
     if opened_block is None or max_lag_blocks < 0:
         return False
