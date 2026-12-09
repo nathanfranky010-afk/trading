@@ -260,7 +260,7 @@ def _supersede(session: Session, account_id: int, signal: StrategySignal, newer_
                 reason="superseded",
             )
         )
-    elif attempt.reason == "unvalidated":
+    elif attempt.reason in {"unvalidated", "min_hold"}:
         attempt.reason = "superseded"
     session.flush()
 
