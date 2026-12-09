@@ -109,6 +109,7 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
     Older exits on the same lifecycle are not quoted. A validated exit whose
     opening buy is no longer approved is not quoted. The window is the lag cap.
     The alpha rao to quote is chosen later, in ``needed_exit_quotes``.
+    An exit still inside the minimum hold is not quoted.
     """
     if watermark is None or max_lag_blocks < 0:
         return []
@@ -136,7 +137,10 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
         if int(row.lifecycle_id) not in approved:
             continue
         newest[int(row.lifecycle_id)] = row
-    return sorted(newest.values(), key=lambda row: (int(row.as_of_block), row.signal_id))
+    from app.paper.churn import exit_waiting
+
+    chosen = sorted(newest.values(), key=lambda row: (int(row.as_of_block), row.signal_id))
+    return [row for row in chosen if not exit_waiting(session, account_id, row, int(watermark))]
 
 
 def needed_exit_quotes(

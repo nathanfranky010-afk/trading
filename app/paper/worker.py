@@ -146,6 +146,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     pending = list(_pending(session, row, checkpoint.watermark_block, limit))
     stored_quotes = stored_quote_keys(session, pending) if realtime else set()
     from app.paper.account import snapshot
+    from app.paper.churn import exit_waiting
     from app.paper.policy_validate import approved_exit_lifecycle_ids
 
     held_alpha = {int(lifecycle_id): int(amount) for lifecycle_id, amount in snapshot(session, account_id).alpha_rao.items()}
@@ -188,7 +189,10 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
                 stored_quotes,
             )
         )
-        if realtime and attempt is None and exit_missing:
+        # A young position is not quoted and does not hold the cursor. The attempt
+        # stays min_hold until the watermark passes the open by MIN_HOLD_BLOCKS.
+        holding = realtime and exit_waiting(session, account_id, signal, int(checkpoint.watermark_block))
+        if realtime and attempt is None and exit_missing and not holding:
             passes, waited = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
             decision = quote_hold_decision(quotable=True, passes_waited=passes, blocks_waited=waited)
             if decision == "wait":

@@ -1,5 +1,11 @@
 # Progress
 
+## Paper waits out a round trip — 2026-12-09
+
+Status: a SELL or REDUCE of a position opened fewer than 150 blocks ago is `min_hold`. The attempt stays, the cursor moves on, and no exit quote is requested. Once the strategies watermark is 150 blocks past the open, recheck fills that exit if it is still the newest approved exit for the lifecycle. A BUY of a netuid that was fully sold fewer than 300 blocks ago is `reentry_cooldown`. A different netuid is unchanged. The open block and the exit block are read from the existing fill or the signal block on the journal order. Paper has no stop-loss exit: `stop_distance` sizes a buy, `drawdown_halt` refuses a buy, and `emergency_stop` does not sell. `exit_is_forced` is the bypass and it stays false. No migration. No config change. `execution_enabled` stays false.
+
+- Restart only `btis-desktop-paper.service`.
+
 ## A SELL closes the position and a REDUCE sells the requested TAO — 2026-12-08
 
 Status: the paper order size is TAO rao. A SELL sends every held alpha rao, so the alpha balance reaches zero and the lifecycle leaves the book. A REDUCE converts that TAO rao into alpha rao at the signal's reference price (TAO rao per 1 alpha) and caps it at the held alpha. The sell quote takes alpha in, so the quote plan, the quote hold, recheck, the risk lookup, and the fill all use that alpha rao. An open SELL or REDUCE reservation keeps its alpha rao and is left out of the TAO cash reserve. No migration. No config change. `execution_enabled` stays false.

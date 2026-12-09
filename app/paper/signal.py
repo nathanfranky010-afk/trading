@@ -133,6 +133,15 @@ def _blocked(session: Session, signal: StrategySignal | None, account_id: int | 
     lifecycle = session.get(SubnetLifecycle, signal.lifecycle_id)
     if lifecycle is None or lifecycle.netuid != signal.netuid:
         return "subnet_mismatch"
+    if account_id is None or checkpoint.watermark_block is None:
+        return None
+    from app.paper.churn import buy_on_cooldown, exit_waiting
+
+    now_block = int(checkpoint.watermark_block)
+    if signal.action in {"SELL", "REDUCE"} and exit_waiting(session, account_id, signal, now_block):
+        return "min_hold"
+    if signal.action == "BUY" and buy_on_cooldown(session, account_id, signal, now_block):
+        return "reentry_cooldown"
     return None
 
 
