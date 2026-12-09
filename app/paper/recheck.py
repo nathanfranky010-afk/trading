@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.database.models.btps import PaperAlert, PaperAttempt
 from app.database.models.btss import StrategySignal
 from app.paper.churn import exit_waiting
-from app.paper.policy_validate import EXIT_ACTIONS, approved_exit_lifecycle_ids, validate_held_exits
+from app.paper.policy_validate import EXIT_ACTIONS, _supersede, approved_exit_lifecycle_ids, validate_held_exits
 from app.paper.quotes import (
     buy_needs_quote,
     clear_quote_hold,
@@ -296,15 +296,16 @@ def _recheck_min_hold(session, account_id, policy, requested_rao, watermark, lim
 
 
 def _deferred_exits(session: Session, account_id: int, watermark: int, limit: int):
-    """min_hold attempts whose lifecycle is still held and whose opener is still approved.
+    """min_hold attempts that are still the newest approved exit on their lifecycle.
 
-    The lag floor does not apply. The signal was delayed on purpose, and the
-    hold can end at the edge of that window.
+    The lag floor does not apply. Supersede only scans that floor, so an older
+    deferred exit below it is expired here when a newer exit exists. Ordering
+    matches ``held_exits_to_quote``: later block, then signal id.
     """
     approved = approved_exit_lifecycle_ids(session, account_id)
-    if not approved:
+    if not approved or limit <= 0:
         return []
-    return list(
+    candidates = list(
         session.scalars(
             select(StrategySignal)
             .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
@@ -318,6 +319,43 @@ def _deferred_exits(session: Session, account_id: int, watermark: int, limit: in
                 StrategySignal.as_of_block <= int(watermark),
             )
             .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
-            .limit(int(limit))
         ).all()
     )
+    if not candidates:
+        return []
+    newest = _newest_approved_exit(session, approved, int(watermark))
+    kept = []
+    now = _now()
+    for signal in candidates:
+        chosen = newest.get(int(signal.lifecycle_id))
+        if chosen is not None and chosen.signal_id == signal.signal_id:
+            kept.append(signal)
+            continue
+        if chosen is not None:
+            _supersede(session, account_id, signal, chosen.signal_id, now)
+    return kept[: int(limit)]
+
+
+def _newest_approved_exit(session: Session, lifecycles: set[int], watermark: int) -> dict[int, StrategySignal]:
+    """Newest SELL or REDUCE per lifecycle at or before the watermark.
+
+    Same ordering as ``held_exits_to_quote``. The lag floor is not applied, so
+    a deferred exit below that floor is compared with a newer one inside it.
+    """
+    rows = session.scalars(
+        select(StrategySignal)
+        .where(
+            StrategySignal.action.in_(EXIT_ACTIONS),
+            StrategySignal.lifecycle_id.in_(lifecycles),
+            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+            StrategySignal.execution_enabled.is_(False),
+            StrategySignal.as_of_block <= int(watermark),
+        )
+        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+    ).all()
+    newest: dict[int, StrategySignal] = {}
+    for row in rows:
+        current = newest.get(int(row.lifecycle_id))
+        if current is None or (int(row.as_of_block), row.signal_id) >= (int(current.as_of_block), current.signal_id):
+            newest[int(row.lifecycle_id)] = row
+    return newest
