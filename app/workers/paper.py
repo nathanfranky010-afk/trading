@@ -214,6 +214,14 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     retries = unvalidated_retries(session, account.id, height, lag, RECHECK_LIMIT)
     missed = [] if height is None else untried_approved_buys(session, account.id, height, lag)
     planned = [*signals, *retries, *missed]
+    if height is not None:
+        from app.paper.churn import buy_on_cooldown
+
+        planned = [
+            row
+            for row in planned
+            if row.action != "BUY" or not buy_on_cooldown(session, account.id, row, height)
+        ]
     exits = [] if height is None else held_exits_to_quote(session, account.id, height, lag)
     from app.paper.account import snapshot
 

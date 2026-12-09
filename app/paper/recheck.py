@@ -154,7 +154,7 @@ def recheck_unvalidated(
     for signal in signals:
         if (
             signal.action == "BUY"
-            and signal_would_be_quoted(session, signal)
+            and signal_would_be_quoted(session, signal, account_id)
             and buy_needs_quote(
                 signal.action,
                 int(signal.lifecycle_id),

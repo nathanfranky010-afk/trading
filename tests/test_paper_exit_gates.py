@@ -113,7 +113,7 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                     session,
                     account.account_id,
                     WHEN + timedelta(hours=1),
-                    watermark=20,
+                    watermark=151,
                     max_lag_blocks=150,
                     limit=10,
                 )
@@ -124,7 +124,7 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                 assert session.get(StrategySignal, sell_revoked).validation_status == "UNVALIDATED"
                 owned = (sell_held, reduce_held, sell_flat, sell_revoked, f"open-held-{tag}", f"open-revoked-{tag}")
                 assert all(session.get(StrategySignal, signal_id).execution_enabled is False for signal_id in owned)
-                _checkpoint(session, 20)
+                _checkpoint(session, 151)
                 session.add(
                     PaperAttempt(
                         account_id=account.account_id,
@@ -142,7 +142,7 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                     account.account_id,
                     _policy(worker, tag, 8),
                     TAO,
-                    watermark=20,
+                    watermark=151,
                     max_lag_blocks=150,
                     returns_for=lambda _session, _signal, _cache: (lambda: None),
                 )

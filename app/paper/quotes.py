@@ -108,8 +108,11 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
 
     Older exits on the same lifecycle are not quoted. A validated exit whose
     opening buy is no longer approved is not quoted. The window is the lag cap.
-    The alpha rao to quote is chosen later, in ``needed_exit_quotes``.
-    An exit still inside the minimum hold is not quoted.
+    The alpha rao to quote is chosen later, in ``needed_exit_quotes``, at the
+    signal block. An exit still inside the minimum hold is not quoted. An
+    exit whose attempt is ``min_hold`` and whose hold has elapsed is quoted
+    even below the lag floor, until ``max_lag`` blocks after
+    ``max(signal block, opened + minimum hold)``.
     """
     if watermark is None or max_lag_blocks < 0:
         return []
@@ -119,28 +122,70 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
     if not held:
         return []
     floor = int(watermark) - int(max_lag_blocks)
-    rows = session.scalars(
-        select(StrategySignal)
-        .where(
-            StrategySignal.action.in_(EXIT_ACTIONS),
-            StrategySignal.lifecycle_id.in_(held),
-            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
-            StrategySignal.execution_enabled.is_(False),
-            StrategySignal.as_of_block >= floor,
-            StrategySignal.as_of_block <= int(watermark),
-        )
-        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
-    ).all()
+    window = (
+        StrategySignal.action.in_(EXIT_ACTIONS),
+        StrategySignal.lifecycle_id.in_(held),
+        StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+        StrategySignal.execution_enabled.is_(False),
+        StrategySignal.as_of_block <= int(watermark),
+    )
+    rows = list(
+        session.scalars(
+            select(StrategySignal)
+            .where(*window, StrategySignal.as_of_block >= floor)
+            .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+        ).all()
+    )
+    rows.extend(_deferred_exits_past_the_lag_floor(session, account_id, int(watermark), int(max_lag_blocks), held, floor))
     approved = approved_exit_lifecycle_ids(session, account_id)
     newest: dict[int, StrategySignal] = {}
     for row in rows:
         if int(row.lifecycle_id) not in approved:
             continue
-        newest[int(row.lifecycle_id)] = row
+        current = newest.get(int(row.lifecycle_id))
+        if current is None or (int(row.as_of_block), row.signal_id) >= (int(current.as_of_block), current.signal_id):
+            newest[int(row.lifecycle_id)] = row
     from app.paper.churn import exit_waiting
 
     chosen = sorted(newest.values(), key=lambda row: (int(row.as_of_block), row.signal_id))
     return [row for row in chosen if not exit_waiting(session, account_id, row, int(watermark))]
+
+
+def _deferred_exits_past_the_lag_floor(session, account_id: int, watermark: int, max_lag_blocks: int, held: set[int], floor: int):
+    """min_hold exits the lag floor dropped, still inside the anchored quote window.
+
+    The quote block stays the signal block. The fill reads that block, and the
+    chain read is the same historical swap the other exit quotes already use.
+    """
+    from app.database.models.btps import PaperAttempt
+    from app.paper.churn import deferred_exit_quotable, exit_waiting, position_opened_block
+    from app.paper.policy_validate import EXIT_ACTIONS
+
+    if not held:
+        return []
+    rows = session.scalars(
+        select(StrategySignal)
+        .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
+        .where(
+            PaperAttempt.account_id == account_id,
+            PaperAttempt.reason == "min_hold",
+            StrategySignal.action.in_(EXIT_ACTIONS),
+            StrategySignal.lifecycle_id.in_(held),
+            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+            StrategySignal.execution_enabled.is_(False),
+            StrategySignal.as_of_block < floor,
+            StrategySignal.as_of_block <= watermark,
+        )
+        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+    ).all()
+    kept = []
+    for row in rows:
+        if exit_waiting(session, account_id, row, watermark):
+            continue
+        opened = position_opened_block(session, account_id, int(row.lifecycle_id))
+        if deferred_exit_quotable(int(row.as_of_block), opened, watermark, max_lag_blocks):
+            kept.append(row)
+    return kept
 
 
 def needed_exit_quotes(
@@ -268,8 +313,12 @@ def quote_hold_decision(*, quotable: bool, passes_waited: int, blocks_waited: in
     return "wait"
 
 
-def signal_would_be_quoted(session, signal) -> bool:
-    """Paper requests a chain quote only for a validated, approved BUY inside the universe."""
+def signal_would_be_quoted(session, signal, account_id: int | None = None) -> bool:
+    """Paper requests a chain quote only for a validated, approved BUY inside the universe.
+
+    A buy on re-entry cooldown is not quoted. The pass records ``reentry_cooldown``
+    instead of waiting for a quote.
+    """
     if getattr(signal, "action", None) != "BUY":
         return False
     if getattr(signal, "validation_status", None) != "VALIDATED":
@@ -280,7 +329,19 @@ def signal_would_be_quoted(session, signal) -> bool:
     version_id = getattr(signal, "version_id", None)
     if version_id is None or strategy_allows(session, int(version_id)) is not None:
         return False
+    if account_id is not None and _buy_cooled(session, int(account_id), signal):
+        return False
     return not signal_outside_universe(session, int(signal.lifecycle_id), int(signal.as_of_block))
+
+
+def _buy_cooled(session, account_id: int, signal) -> bool:
+    from app.database.models.btss import StrategyCheckpoint
+    from app.paper.churn import buy_on_cooldown
+    from app.strategy.registry import CONSUMER
+
+    checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+    now = None if checkpoint is None or checkpoint.watermark_block is None else int(checkpoint.watermark_block)
+    return buy_on_cooldown(session, account_id, signal, now)
 
 
 def fetch_then_store(plan, fetch, store) -> tuple[int, int]:

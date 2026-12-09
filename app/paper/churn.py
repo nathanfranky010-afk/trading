@@ -14,6 +14,9 @@ and a forced exit is the only signal that skips the minimum hold.
 
 from __future__ import annotations
 
+import logging
+import os
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -23,6 +26,58 @@ from app.database.models import SubnetLifecycle
 
 MIN_HOLD_BLOCKS = 150
 REENTRY_COOLDOWN_BLOCKS = 300
+log = logging.getLogger("btis.paper.churn")
+
+
+def min_hold_blocks() -> int:
+    """Blocks a new position must be held before a SELL or REDUCE can fill.
+
+    ``BTIS_PAPER_MIN_HOLD_BLOCKS`` overrides the default. A blank value keeps
+    the default. A value that is not a non-negative integer logs a warning and
+    keeps the default. This is not a config-schema key.
+    """
+    return _env_blocks("BTIS_PAPER_MIN_HOLD_BLOCKS", MIN_HOLD_BLOCKS)
+
+
+def reentry_cooldown_blocks() -> int:
+    """Blocks after a full exit before the same netuid can be bought again.
+
+    ``BTIS_PAPER_REENTRY_COOLDOWN_BLOCKS`` overrides the default, with the same
+    rules as the minimum hold. This is not a config-schema key.
+    """
+    return _env_blocks("BTIS_PAPER_REENTRY_COOLDOWN_BLOCKS", REENTRY_COOLDOWN_BLOCKS)
+
+
+def _env_blocks(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        log.warning("%s=%r is not an integer; using %s", name, raw, default)
+        return default
+    if value < 0:
+        log.warning("%s=%s is negative; using %s", name, value, default)
+        return default
+    return value
+
+
+def deferred_exit_quotable(signal_block: int, opened_block: int | None, watermark: int, max_lag_blocks: int) -> bool:
+    """True when a deferred exit is still inside its quote window.
+
+    The window is anchored at ``max(signal block, opened + minimum hold)``,
+    not at the signal block alone. A sell one block after the buy would
+    otherwise leave the lag floor at the same moment the hold ends. The quote
+    itself stays at the signal block: the fill looks up that block, and the
+    chain read is the same historical ``sim_swap_alpha_for_tao`` every other
+    exit already uses.
+    """
+    if opened_block is None or max_lag_blocks < 0:
+        return False
+    anchor = max(int(signal_block), int(opened_block) + min_hold_blocks())
+    waited = int(watermark) - anchor
+    return 0 <= waited <= int(max_lag_blocks)
 
 
 def exit_is_forced(signal) -> bool:
@@ -52,7 +107,7 @@ def exit_waiting(session: Session, account_id: int, signal, now_block: int | Non
     opened = position_opened_block(session, account_id, int(signal.lifecycle_id))
     if opened is None:
         return False
-    return int(now_block) - int(opened) < MIN_HOLD_BLOCKS
+    return int(now_block) - int(opened) < min_hold_blocks()
 
 
 def buy_on_cooldown(session: Session, account_id: int, signal, now_block: int | None) -> bool:
@@ -69,7 +124,7 @@ def buy_on_cooldown(session: Session, account_id: int, signal, now_block: int | 
     exited = last_full_exit_block(session, account_id, int(signal.netuid))
     if exited is None or int(signal.as_of_block) <= int(exited):
         return False
-    return int(now_block) - int(exited) < REENTRY_COOLDOWN_BLOCKS
+    return int(now_block) - int(exited) < reentry_cooldown_blocks()
 
 
 def position_opened_block(session: Session, account_id: int, lifecycle_id: int) -> int | None:
