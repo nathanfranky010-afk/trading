@@ -24,8 +24,8 @@ from app.database.models.btps import PaperEntry, PaperFill, PaperOrder
 from app.database.models.btss import StrategySignal
 from app.database.models import SubnetLifecycle
 
-MIN_HOLD_BLOCKS = 150
-REENTRY_COOLDOWN_BLOCKS = 300
+MIN_HOLD_BLOCKS = 300
+REENTRY_COOLDOWN_BLOCKS = 900
 log = logging.getLogger("btis.paper.churn")
 
 
@@ -66,13 +66,15 @@ def _env_blocks(name: str, default: int) -> int:
 def deferred_exit_quotable(signal_block: int, opened_block: int | None, watermark: int, max_lag_blocks: int) -> bool:
     """True when a deferred exit is still inside its quote window.
 
-    The window is anchored at ``max(signal block, opened + minimum hold)``,
-    not at the signal block alone. A sell one block after the buy would
-    otherwise leave the lag floor at the same moment the hold ends.     The quote
-    itself stays at the signal block: the fill looks up that block, and the
-    chain read is the same historical alpha-to-TAO quote other exits use.
+    The window is anchored at ``max(signal block, opened + minimum hold)``.
+    A sell whose own block is still inside the hold is not quoted: the
+    watermark cannot make that signal eligible. The quote itself stays at
+    the signal block. The fill looks up that block, and the chain read is
+    the same historical alpha-to-TAO quote other exits use.
     """
     if opened_block is None or max_lag_blocks < 0:
+        return False
+    if int(signal_block) < int(opened_block) + min_hold_blocks():
         return False
     anchor = max(int(signal_block), int(opened_block) + min_hold_blocks())
     waited = int(watermark) - anchor
@@ -89,41 +91,45 @@ def exit_is_forced(signal) -> bool:
     return False
 
 
-def exit_waiting(session: Session, account_id: int, signal, now_block: int | None) -> bool:
-    """True when a SELL or REDUCE is still inside the minimum hold.
+def exit_waiting(session: Session, account_id: int, signal, now_block: int | None = None) -> bool:
+    """True when this SELL or REDUCE's own block is inside the minimum hold.
 
-    ``now_block`` is the strategies watermark, not the signal block. A signal
-    emitted a few blocks after the open stays deferred until the watermark has
-    moved ``MIN_HOLD_BLOCKS`` past the open. An unknown open block is not
-    deferred. A forced exit is not deferred.
+    The signal block has to be at least ``MIN_HOLD_BLOCKS`` after the open.
+    A later strategies watermark does not make an earlier sell eligible.
+    ``now_block`` is ignored. An unknown open block is not held back. A
+    forced exit is not held back.
     """
+    del now_block
     if getattr(signal, "action", None) not in {"SELL", "REDUCE"}:
         return False
     if exit_is_forced(signal):
         return False
-    if now_block is None:
-        return False
     opened = position_opened_block(session, account_id, int(signal.lifecycle_id))
     if opened is None:
         return False
-    return int(now_block) - int(opened) < min_hold_blocks()
+    return int(signal.as_of_block) < int(opened) + min_hold_blocks()
 
 
-def buy_on_cooldown(session: Session, account_id: int, signal, now_block: int | None) -> bool:
-    """True when this BUY returns to a netuid that was fully sold too recently.
+def buy_on_cooldown(session: Session, account_id: int, signal, now_block: int | None = None) -> bool:
+    """True when this BUY's own block is too soon after a full exit.
 
-    A netuid that is still held is not a re-entry. A buy signal dated at or
-    before the exit is not a re-entry. The wait is ``REENTRY_COOLDOWN_BLOCKS``
-    from that exit to the watermark.
+    A buy at or before the exit block is rejected, including a same-block
+    re-entry. Otherwise the signal block must be at least
+    ``REENTRY_COOLDOWN_BLOCKS`` after that exit. The strategies watermark
+    does not shorten the wait. ``now_block`` is ignored. A netuid that is
+    still held is not a re-entry.
     """
-    if getattr(signal, "action", None) != "BUY" or now_block is None:
+    del now_block
+    if getattr(signal, "action", None) != "BUY":
         return False
     if _netuid_still_held(session, account_id, int(signal.netuid)):
         return False
     exited = last_full_exit_block(session, account_id, int(signal.netuid))
-    if exited is None or int(signal.as_of_block) <= int(exited):
+    if exited is None:
         return False
-    return int(now_block) - int(exited) < reentry_cooldown_blocks()
+    if int(signal.as_of_block) <= int(exited):
+        return True
+    return int(signal.as_of_block) < int(exited) + reentry_cooldown_blocks()
 
 
 def position_opened_block(session: Session, account_id: int, lifecycle_id: int) -> int | None:
