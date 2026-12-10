@@ -29,6 +29,7 @@ from app.database.models.btps import PaperEntry, PaperFill, PaperOrder
 from app.database.models.btss import Strategy, StrategyCheckpoint, StrategyRun, StrategySignal, StrategyVersion
 from app.paper.account import open_account, snapshot
 from app.paper.boundary import authorize
+from app.paper.churn import min_hold_blocks
 from app.paper.readiness import historical_ready
 from app.paper.signal import propose
 from app.risk.decision import Policy
@@ -93,6 +94,31 @@ def test_validation_then_a_buy_and_a_sell_reconcile() -> None:
             assert held.tao_rao == 90 * TAO
             assert held.alpha_rao == {lifecycle.id: ALPHA}
             sell = _order(session, lifecycle, "paper-sell", "SELL")
+            sell_block = BLOCK + min_hold_blocks()
+            sell.as_of_block = sell_block
+            session.add(
+                Block(
+                    block_number=sell_block,
+                    block_hash="paper-ready-sell",
+                    block_time=WHEN,
+                    spec_version=491,
+                    source="backfill",
+                )
+            )
+            session.add(
+                LiquidityEstimate(
+                    lifecycle_id=lifecycle.id,
+                    block_number=sell_block,
+                    direction="alpha_to_tao",
+                    size_rao=ALPHA,
+                    model_version="paper-v1",
+                    output_rao=9 * TAO,
+                    slippage_rao=0,
+                    stale=False,
+                )
+            )
+            session.get(StrategyCheckpoint, CONSUMER).watermark_block = sell_block
+            session.flush()
             validate_signal(session, sell.signal_id, "research-operator", WHEN + timedelta(minutes=5), WHEN)
             sold = propose(
                 session, POLICY, account.account_id, sell.signal_id, WHEN, ALPHA, RETURNS, authorization=grant

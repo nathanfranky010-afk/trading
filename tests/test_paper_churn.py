@@ -46,16 +46,16 @@ from tests.test_paper_exit_gates import (
     _tag,
     _version,
 )
-from tests.test_paper_exit_quote import _block, _enable, _store_plan
+from tests.test_paper_exit_quote import _block, _enable
 from app.workers.paper import _quote_plan
 from app.database.models.btps import PaperAccount
 
 
 def test_paper_has_no_forced_exit() -> None:
-    assert MIN_HOLD_BLOCKS == 150
-    assert REENTRY_COOLDOWN_BLOCKS == 300
-    assert min_hold_blocks() == 150
-    assert reentry_cooldown_blocks() == 300
+    assert MIN_HOLD_BLOCKS == 300
+    assert REENTRY_COOLDOWN_BLOCKS == 900
+    assert min_hold_blocks() == 300
+    assert reentry_cooldown_blocks() == 900
     assert exit_is_forced(SimpleNamespace(action="SELL", block_reason="trend_reverse")) is False
     assert exit_is_forced(SimpleNamespace(action="REDUCE")) is False
 
@@ -137,23 +137,12 @@ def test_a_sell_inside_the_hold_is_deferred_and_fills_after(monkeypatch) -> None
                 assert _attempt(session, buy_id) is not None
                 assert worker.last_signal_id == buy_id
                 assert held in snapshot(session, account.account_id).alpha_rao
-                _checkpoint(session, open_block + MIN_HOLD_BLOCKS)
+                _checkpoint(session, open_block + MIN_HOLD_BLOCKS + 50)
                 plan = _quote_plan(session, session.get(PaperAccount, account.account_id), settings)
-                assert [(item.lifecycle_id, item.direction, item.size_rao) for item in plan if item.direction == "alpha_to_tao"] == [
-                    (held, "alpha_to_tao", 5_000)
-                ]
-                _store_plan(session, plan)
+                assert [item for item in plan if item.direction == "alpha_to_tao"] == []
                 run_once(session, account.account_id, limit=10)
-                assert _attempt(session, sell_id) == "approved"
-                assert held not in snapshot(session, account.account_id).alpha_rao
-                sold = session.scalar(
-                    select(PaperEntry).where(
-                        PaperEntry.account_id == account.account_id,
-                        PaperEntry.kind == "sell",
-                        PaperEntry.lifecycle_id == held,
-                    )
-                )
-                assert sold is not None and int(sold.alpha_rao) == 5_000
+                assert _attempt(session, sell_id) == "min_hold"
+                assert held in snapshot(session, account.account_id).alpha_rao
                 assert worker.execution_enabled is False
             finally:
                 transaction.rollback()
@@ -355,22 +344,10 @@ def test_a_sell_one_or_three_blocks_after_the_buy_is_quoted_at_its_block_and_fil
                 assert _attempt(session, sell_id) == "min_hold"
                 assert _quote_plan(session, paper, settings) == []
                 _checkpoint(session, later)
-                plan = _quote_plan(session, paper, settings)
-                assert [(item.lifecycle_id, item.block_number, item.direction, item.size_rao) for item in plan] == [
-                    (held, sell_block, "alpha_to_tao", 5_000)
-                ]
-                _store_plan(session, plan)
+                assert _quote_plan(session, paper, settings) == []
                 run_once(session, account.account_id, limit=10)
-                assert _attempt(session, sell_id) == "approved"
-                sold = session.scalar(
-                    select(PaperEntry).where(
-                        PaperEntry.account_id == account.account_id,
-                        PaperEntry.kind == "sell",
-                        PaperEntry.lifecycle_id == held,
-                    )
-                )
-                assert sold is not None and int(sold.alpha_rao) == 5_000
-                assert held not in snapshot(session, account.account_id).alpha_rao
+                assert _attempt(session, sell_id) == "min_hold"
+                assert held in snapshot(session, account.account_id).alpha_rao
                 assert worker.execution_enabled is False
             finally:
                 transaction.rollback()
@@ -559,6 +536,182 @@ def test_a_deferred_reduce_below_the_lag_floor_loses_to_a_newer_exit() -> None:
                 assert sold is None
                 assert held in snapshot(session, account.account_id).alpha_rao
                 assert worker.execution_enabled is False
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_reentry_uses_the_buy_block_and_rejects_a_same_block_rebuy(monkeypatch) -> None:
+    tag = _tag()
+    sell_id = f"sell-gap-{tag}"
+    open_id = f"open-gap-{tag}"
+    same_id = f"buy-same-{tag}"
+    soon_id = f"buy-275-{tag}"
+    late_id = f"buy-900-{tag}"
+    retry_id = f"buy-retry-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                sell_block = _free_block(session) + 80
+                open_block = sell_block - min_hold_blocks()
+                soon_block = sell_block + 275
+                late_block = sell_block + reentry_cooldown_blocks()
+                ensure_block_span(connection, open_block - 1, late_block + 1)
+                held = _lifecycle(session)
+                version = _version(session, f"churn-sig-{tag}")
+                approve_strategy(session, version.id, "Nathan", "opens then waits", WHEN)
+                account = open_account(session, f"churn-sig-{tag}", 100 * TAO, WHEN)
+                arm(session, account.account_id, TAO, None, None, WHEN)
+                _open(session, account.account_id, version, held, open_id, alpha=5_000)
+                session.get(StrategySignal, open_id).as_of_block = open_block
+                _signal(session, version, held, sell_id, "SELL", WHEN, block=sell_block, price=5_000_000)
+                validate_signal(session, sell_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+                for number in (sell_block, soon_block, late_block):
+                    _block(session, number)
+                session.add(
+                    LiquidityEstimate(
+                        lifecycle_id=held,
+                        block_number=sell_block,
+                        direction="alpha_to_tao",
+                        size_rao=5_000,
+                        model_version="paper-v1",
+                        output_rao=TAO,
+                        slippage_rao=0,
+                        stale=False,
+                    )
+                )
+                for block in (sell_block, soon_block, late_block):
+                    session.add(
+                        LiquidityEstimate(
+                            lifecycle_id=held,
+                            block_number=block,
+                            direction="tao_to_alpha",
+                            size_rao=TAO,
+                            model_version="paper-v1",
+                            output_rao=1_000,
+                            slippage_rao=0,
+                            stale=False,
+                        )
+                    )
+                worker = arm(session, account.account_id, TAO, None, None, WHEN)
+                worker.risk_budget = Decimal("0.01")
+                worker.stop_distance = Decimal("0.05")
+                worker.enforce_reserve = False
+                worker.require_expiry = True
+                worker.require_quote = True
+                worker.require_regime = False
+                worker.require_correlation = False
+                worker.require_volatility = False
+                worker.require_drawdown = False
+                policy = stored_policy(worker, PaperRiskLimits(8, False, f"churn-sig-{tag}"))
+                monkeypatch.setattr("app.paper.signal.signal_outside_universe", lambda *_args, **_kwargs: False)
+                _checkpoint(session, late_block)
+                closed = propose(session, policy, account.account_id, sell_id, WHEN + timedelta(minutes=1), TAO, None)
+                assert closed.reason == "approved"
+                _signal(session, version, held, same_id, "BUY", WHEN, block=sell_block, price=5_000_000)
+                _signal(session, version, held, soon_id, "BUY", WHEN, block=soon_block, price=5_000_000)
+                _signal(session, version, held, late_id, "BUY", WHEN, block=late_block, price=5_000_000)
+                _signal(session, version, held, retry_id, "BUY", WHEN, block=soon_block, price=5_000_000)
+                for signal_id in (same_id, soon_id, late_id, retry_id):
+                    validate_signal(session, signal_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+                session.add(
+                    PaperAttempt(
+                        account_id=account.account_id,
+                        signal_id=retry_id,
+                        block_number=soon_block,
+                        reason="unvalidated",
+                    )
+                )
+                session.get(StrategySignal, retry_id).validation_status = "VALIDATED"
+                session.flush()
+                same = propose(session, policy, account.account_id, same_id, WHEN + timedelta(minutes=2), TAO, None)
+                soon = propose(session, policy, account.account_id, soon_id, WHEN + timedelta(minutes=2), TAO, None)
+                retried = recheck_unvalidated(
+                    session,
+                    account.account_id,
+                    policy,
+                    TAO,
+                    watermark=late_block,
+                    max_lag_blocks=reentry_cooldown_blocks(),
+                    returns_for=lambda _session, _signal, _cache: (lambda: None),
+                )
+                late = propose(session, policy, account.account_id, late_id, WHEN + timedelta(minutes=3), TAO, None)
+                assert same.reason == "reentry_cooldown"
+                assert soon.reason == "reentry_cooldown"
+                assert late.reason == "approved"
+                assert retried == 1
+                assert _attempt(session, retry_id) == "reentry_cooldown"
+                assert late.execution_enabled is False
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_min_hold_uses_the_sell_block_not_the_watermark(monkeypatch) -> None:
+    tag = _tag()
+    early_id = f"sell-125-{tag}"
+    ready_id = f"sell-300-{tag}"
+    open_id = f"open-hold2-{tag}"
+    engine = _engine()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                session = Session(bind=connection, join_transaction_mode="create_savepoint")
+                open_block = _free_block(session) + 30
+                early_block = open_block + 125
+                ready_block = open_block + min_hold_blocks()
+                watermark = open_block + min_hold_blocks() + 200
+                ensure_block_span(connection, open_block - 1, watermark + 1)
+                held = _lifecycle(session)
+                version = _version(session, f"churn-hold2-{tag}")
+                approve_strategy(session, version.id, "Nathan", "opens and waits", WHEN)
+                account = open_account(session, f"churn-hold2-{tag}", 100 * TAO, WHEN)
+                arm(session, account.account_id, TAO, None, None, WHEN)
+                _open(session, account.account_id, version, held, open_id, alpha=5_000)
+                session.get(StrategySignal, open_id).as_of_block = open_block
+                _signal(session, version, held, early_id, "SELL", WHEN, block=early_block, price=5_000_000)
+                _signal(session, version, held, ready_id, "SELL", WHEN, block=ready_block, price=5_000_000)
+                validate_signal(session, early_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+                validate_signal(session, ready_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+                _block(session, early_block)
+                _block(session, ready_block)
+                session.add(
+                    LiquidityEstimate(
+                        lifecycle_id=held,
+                        block_number=ready_block,
+                        direction="alpha_to_tao",
+                        size_rao=5_000,
+                        model_version="paper-v1",
+                        output_rao=TAO,
+                        slippage_rao=0,
+                        stale=False,
+                    )
+                )
+                _checkpoint(session, watermark)
+                worker = arm(session, account.account_id, TAO, None, None, WHEN)
+                for name in (
+                    "enforce_reserve",
+                    "require_expiry",
+                    "require_quote",
+                    "require_regime",
+                    "require_correlation",
+                    "require_volatility",
+                    "require_drawdown",
+                ):
+                    setattr(worker, name, True)
+                policy = stored_policy(worker, PaperRiskLimits(8, False, f"churn-hold2-{tag}"))
+                early = propose(session, policy, account.account_id, early_id, WHEN + timedelta(minutes=1), TAO, None)
+                ready = propose(session, policy, account.account_id, ready_id, WHEN + timedelta(minutes=1), TAO, None)
+                assert early.reason == "min_hold"
+                assert ready.reason == "approved"
+                assert held not in snapshot(session, account.account_id).alpha_rao
+                assert ready.execution_enabled is False
             finally:
                 transaction.rollback()
     finally:

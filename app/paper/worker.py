@@ -189,8 +189,8 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
                 stored_quotes,
             )
         )
-        # A young position is not quoted and does not hold the cursor. The attempt
-        # stays min_hold until the watermark passes the open by MIN_HOLD_BLOCKS.
+        # A sell whose own block is inside the minimum hold is not quoted and
+        # does not hold the cursor. The watermark cannot make that signal eligible.
         holding = realtime and exit_waiting(session, account_id, signal, int(checkpoint.watermark_block))
         if realtime and attempt is None and exit_missing and not holding:
             passes, waited = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))

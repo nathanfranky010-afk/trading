@@ -105,15 +105,15 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                 set_auto_validation(session, account.account_id, True, 24, 10, WHEN)
                 _open(session, account.account_id, opener, held, f"open-held-{tag}")
                 _open(session, account.account_id, revoked, revoked_life, f"open-revoked-{tag}")
-                _signal(session, other_version, held, sell_held, "SELL", WHEN + timedelta(minutes=3))
-                _signal(session, opener, other, sell_flat, "SELL", WHEN + timedelta(minutes=4))
-                _signal(session, revoked, revoked_life, sell_revoked, "SELL", WHEN + timedelta(minutes=5))
-                _signal(session, opener, held, reduce_held, "REDUCE", WHEN + timedelta(minutes=6))
+                _signal(session, other_version, held, sell_held, "SELL", WHEN + timedelta(minutes=3), block=301)
+                _signal(session, opener, other, sell_flat, "SELL", WHEN + timedelta(minutes=4), block=301)
+                _signal(session, revoked, revoked_life, sell_revoked, "SELL", WHEN + timedelta(minutes=5), block=301)
+                _signal(session, opener, held, reduce_held, "REDUCE", WHEN + timedelta(minutes=6), block=301)
                 stored = validate_held_exits(
                     session,
                     account.account_id,
                     WHEN + timedelta(hours=1),
-                    watermark=151,
+                    watermark=301,
                     max_lag_blocks=150,
                     limit=10,
                 )
@@ -124,16 +124,16 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                 assert session.get(StrategySignal, sell_revoked).validation_status == "UNVALIDATED"
                 owned = (sell_held, reduce_held, sell_flat, sell_revoked, f"open-held-{tag}", f"open-revoked-{tag}")
                 assert all(session.get(StrategySignal, signal_id).execution_enabled is False for signal_id in owned)
-                _checkpoint(session, 151)
+                _checkpoint(session, 301)
                 session.add(
                     PaperAttempt(
                         account_id=account.account_id,
                         signal_id=sell_late,
-                        block_number=7,
+                        block_number=301,
                         reason="unvalidated",
                     )
                 )
-                _signal(session, other_version, held, sell_late, "SELL", WHEN + timedelta(minutes=7), block=7)
+                _signal(session, other_version, held, sell_late, "SELL", WHEN + timedelta(minutes=7), block=301)
                 session.flush()
                 monkeypatch.setattr("app.paper.signal.signal_outside_universe", lambda *_args, **_kwargs: True)
                 worker = arm(session, account.account_id, TAO, None, None, WHEN)
@@ -142,7 +142,7 @@ def test_a_held_exit_is_validated_and_an_unheld_or_revoked_exit_is_not(monkeypat
                     account.account_id,
                     _policy(worker, tag, 8),
                     TAO,
-                    watermark=151,
+                    watermark=301,
                     max_lag_blocks=150,
                     returns_for=lambda _session, _signal, _cache: (lambda: None),
                 )
