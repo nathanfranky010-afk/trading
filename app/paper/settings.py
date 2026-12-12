@@ -4,8 +4,8 @@ Opening TAO is the one virtual deposit. The same account name and the same amoun
 returns the existing account. A second amount is refused so the form cannot mint
 more capital.
 
-Order size is the TAO quantity the paper worker asks to trade. Quotes are stored
-only for the configured sizes, so a different size cannot fill.
+The configured TAO size applies to fixed buys and partial exits. Opt-in
+percentage buys use the account policy and an exact-size runtime quote instead.
 
 Risk budget `r` and stop distance `d` are the policy inputs. Permitted size is
 floor(equity * r / d) rao. Leave both blank and every buy is refused with
@@ -21,6 +21,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from sqlalchemy.orm import Session
 
@@ -31,6 +32,8 @@ from app.paper.boundary import MODES, authorize, rejected_identifier
 from app.paper.policy import FLAGS, apply_policy
 from app.paper.replay import open_replay
 from app.risk.decision import MAX_SPOT_AGE_BLOCKS, Policy
+from app.risk.capital import CAPITAL_RATIOS, CapitalLimits, ratio
+from app.risk.store import ensure_policy
 
 RAO_PER_TAO = Decimal(1_000_000_000)
 
@@ -47,25 +50,23 @@ def configure_account(
     policy: Policy,
     arm_worker: bool,
     updated_at: datetime,
+    approve_capital_risk: bool = False,
+    explicit_sizing_mode: bool = True,
 ) -> AccountSnapshot:
     """Open or reuse the virtual account, then store the worker paused or running."""
     if order_size_rao not in allowed_sizes_rao:
         raise ConfigError("order size must be one of the configured quote sizes")
     if (risk_budget is None) != (stop_distance is None):
         raise ConfigError("risk budget and stop distance are set together")
-    if risk_budget is not None and (risk_budget <= 0 or stop_distance is None or stop_distance <= 0):
-        raise ConfigError("risk budget and stop distance must be positive")
-    account = open_account(session, name, initial_tao_rao, updated_at)
-    _save_worker(
-        session,
-        account.account_id,
-        order_size_rao,
-        risk_budget,
-        stop_distance,
-        policy,
-        arm_worker,
-        updated_at,
-    )
+    if risk_budget is not None:
+        ratio(risk_budget, "risk budget")
+        ratio(stop_distance, "stop distance")
+    if policy.capital is not None and (risk_budget, stop_distance) != (policy.risk_budget, policy.stop_distance):
+        raise ConfigError("capital policy does not match the approved risk budget and stop distance")
+    with session.begin_nested():
+        account = open_account(session, name, initial_tao_rao, updated_at)
+        _save_worker(session, account.account_id, order_size_rao, risk_budget, stop_distance,
+                     policy, arm_worker, updated_at, approve_capital_risk, explicit_sizing_mode)
     return account
 
 
@@ -126,32 +127,29 @@ def apply_settings_form(
 ) -> AccountSnapshot:
     """Store the submitted virtual account. This does not read the chain."""
     parsed = parse_settings_form(fields, allowed_sizes_tao)
-    account = configure_account(
-        session,
-        name=parsed.name,
-        initial_tao_rao=parsed.initial_tao_rao,
-        order_size_rao=parsed.order_size_rao,
-        allowed_sizes_rao={size * int(RAO_PER_TAO) for size in allowed_sizes_tao},
-        risk_budget=parsed.risk_budget,
-        stop_distance=parsed.stop_distance,
-        policy=parsed.policy,
-        arm_worker=parsed.arm_worker,
-        updated_at=updated_at,
-    )
-    authorize(session, parsed.mode, account.account_id, parsed.run_id)
-    if parsed.range_start is not None and parsed.range_end is not None:
-        if parsed.mode != "HISTORICAL_REPLAY":
-            raise ConfigError("mode")
-        open_replay(
+    # A rejected run change must not leave a worker on the rejected policy, even
+    # when a caller handles ConfigError and commits the rest of its transaction.
+    with session.begin_nested():
+        account = configure_account(
             session,
-            account.account_id,
-            parsed.run_id,
-            parsed.range_start,
-            parsed.range_end,
-            parsed.order_size_rao,
-            parsed.policy,
-            updated_at,
+            name=parsed.name,
+            initial_tao_rao=parsed.initial_tao_rao,
+            order_size_rao=parsed.order_size_rao,
+            allowed_sizes_rao={size * int(RAO_PER_TAO) for size in allowed_sizes_tao},
+            risk_budget=parsed.risk_budget,
+            stop_distance=parsed.stop_distance,
+            policy=parsed.policy,
+            arm_worker=parsed.arm_worker,
+            updated_at=updated_at,
+            approve_capital_risk=fields.get("approve_capital_risk") == "on",
+            explicit_sizing_mode="sizing_mode" in fields,
         )
+        authorize(session, parsed.mode, account.account_id, parsed.run_id)
+        if parsed.range_start is not None and parsed.range_end is not None:
+            if parsed.mode != "HISTORICAL_REPLAY":
+                raise ConfigError("mode")
+            open_replay(session, account.account_id, parsed.run_id, parsed.range_start, parsed.range_end,
+                        parsed.order_size_rao, parsed.policy, updated_at)
     return account
 
 
@@ -163,10 +161,12 @@ def _tao_rao(text: str, label: str) -> int:
         value = Decimal(raw)
     except InvalidOperation:
         raise ConfigError(f"{label} must be a decimal number of TAO") from None
-    if value <= 0:
+    if not value.is_finite() or value <= 0 or value.adjusted() > 68:
         raise ConfigError(f"{label} must be positive")
-    scaled = value * RAO_PER_TAO
-    if scaled != scaled.to_integral_value():
+    if value.adjusted() < -9:
+        raise ConfigError(f"{label} has more than 9 decimal places")
+    scaled = Fraction(value) * int(RAO_PER_TAO)
+    if scaled.denominator != 1:
         raise ConfigError(f"{label} has more than 9 decimal places")
     return int(scaled)
 
@@ -174,6 +174,19 @@ def _tao_rao(text: str, label: str) -> int:
 def _policy(fields: Mapping[str, str], risk_budget: Decimal | None, stop_distance: Decimal | None) -> Policy:
     explicit = fields.get("policy_form") == "1"
     flags = {name: (fields.get(name) == "on") if explicit else True for name in FLAGS}
+    mode = fields.get("sizing_mode", "fixed")
+    if mode not in {"fixed", "percentage"}:
+        raise ConfigError("choose fixed or percentage sizing")
+    capital = None
+    if mode == "percentage":
+        positions = fields.get("max_positions", "").strip()
+        if not positions.isascii() or not positions.isdigit() or len(positions) > 9:
+            raise ConfigError("max_positions: enter a positive integer")
+        capital = CapitalLimits(
+            **{name: fields.get(name, "").strip() for name in CAPITAL_RATIOS},
+            max_positions=int(positions), allow_scale_in=fields.get("allow_scale_in") == "on",
+            valuation=fields.get("valuation", ""),
+        )
     return Policy(
         enforce_reserve=flags["enforce_reserve"],
         require_expiry=flags["require_expiry"],
@@ -186,6 +199,7 @@ def _policy(fields: Mapping[str, str], risk_budget: Decimal | None, stop_distanc
         max_drawdown_rao=_drawdown(fields.get("max_drawdown_tao", "")),
         risk_budget=risk_budget,
         stop_distance=stop_distance,
+        capital=capital,
     )
 
 
@@ -224,14 +238,7 @@ def _optional_ratio(text: str, label: str) -> Decimal | None:
     raw = text.strip()
     if not raw:
         return None
-    try:
-        value = Decimal(raw)
-    except InvalidOperation:
-        raise ConfigError(f"{label} must be a decimal fraction") from None
-    exponent = value.as_tuple().exponent
-    if isinstance(exponent, int) and exponent < -18:
-        raise ConfigError(f"{label} has more than 18 decimal places")
-    return value
+    return ratio(raw, label)
 
 
 def _save_worker(
@@ -243,10 +250,21 @@ def _save_worker(
     policy: Policy,
     arm_worker: bool,
     updated_at: datetime,
+    approve_capital_risk: bool,
+    explicit_sizing_mode: bool,
 ) -> None:
-    row = session.get(PaperWorker, account_id)
+    row = session.get(PaperWorker, account_id, with_for_update=True, populate_existing=True)
     if row is not None and row.status == "stopped":
         raise ConfigError("stopped")
+    if row is not None and row.capital_policy is not None and not explicit_sizing_mode:
+        raise ConfigError("choose a sizing mode explicitly to change a percentage account")
+    if policy.capital is not None:
+        if risk_budget is not None and not approve_capital_risk:
+            prior = None if row is None else row.capital_policy
+            doc = policy.capital_document()
+            if prior is None or any(prior[name] != doc[name] for name in ("risk_budget", "stop_distance")):
+                raise ConfigError("approve the independent risk budget and stop distance for percentage sizing")
+        ensure_policy(session, policy)
     if row is None:
         row = PaperWorker(
             account_id=account_id,

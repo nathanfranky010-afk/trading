@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.models import LiquidityEstimate, SubnetLifecycle
+from app.database.models import LiquidityEstimate, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.models.btps import PaperAttempt, PaperEntry
 from app.database.models.btss import StrategySignal
 from app.database.partitions import ensure_block_span
@@ -252,6 +252,7 @@ def test_a_rebuy_inside_the_cooldown_is_rejected_and_a_later_or_other_buy_is_not
                     )
                 )
                 for lifecycle, block in ((held, sell_block + 1), (held, late_block)):
+                    session.add(SubnetPoolSnapshot(lifecycle_id=lifecycle, block_number=block, spot_price_rao=5_000_000))
                     session.add(
                         LiquidityEstimate(
                             lifecycle_id=lifecycle,
@@ -585,6 +586,7 @@ def test_reentry_uses_the_buy_block_and_rejects_a_same_block_rebuy(monkeypatch) 
                     )
                 )
                 for block in (sell_block, soon_block, late_block):
+                    session.add(SubnetPoolSnapshot(lifecycle_id=held, block_number=block, spot_price_rao=5_000_000))
                     session.add(
                         LiquidityEstimate(
                             lifecycle_id=held,

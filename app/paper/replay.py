@@ -19,6 +19,8 @@ from app.paper.boundary import PaperAuthorization
 from app.paper.features import spot_features
 from app.config.loader import load_config
 from app.paper.policy import PaperRiskLimits, apply_policy, stored_policy
+from app.analytics.liquidity import MODEL_VERSION as QUOTE_MODEL
+from app.risk.store import ensure_policy
 from app.paper.readiness import historical_ready
 from app.paper.signal import propose
 from app.risk.decision import Policy
@@ -63,6 +65,9 @@ def open_replay(
     if existing is not None:
         if existing.account_id != account_id or existing.range_start != start or existing.range_end != end:
             raise ConfigError("range")
+        if existing.capital_policy is not None or policy.capital is not None:
+            if existing.capital_policy != policy.capital_document() or int(existing.requested_rao) != requested_rao:
+                raise ConfigError("use a new replay run for a different capital policy or partial exit size")
         return existing
     found = session.scalars(select(Block).where(Block.block_number.between(start, end))).all()
     if any(block.spec_version is None for block in found):
@@ -73,6 +78,8 @@ def open_replay(
     formulas = {runtime_profile(spec).stake_formula for spec in specs}
     if len(formulas) != 1:
         raise ConfigError("decoder")
+    if policy.capital is not None:
+        ensure_policy(session, policy)
     row = PaperReplayRun(
         run_id=identity,
         account_id=account_id,
@@ -86,7 +93,7 @@ def open_replay(
         dataset_version=None,
         policy_version=policy.version,
         decoder_id=formulas.pop(),
-        simulator_version=None,
+        simulator_version=QUOTE_MODEL if policy.capital is not None else None,
         returns_text=_returns_text(returns),
         last_block=None,
         last_signal_id=None,
@@ -190,6 +197,9 @@ def step(session: Session, run_id: str, updated_at: datetime, *, limit: int = 10
 
 
 def _simulator(session: Session, row: PaperReplayRun, signal: StrategySignal) -> str | None:
+    if row.capital_policy is not None:
+        # Percentage orders always select the pinned runtime model at the actual input size.
+        return None if row.simulator_version == QUOTE_MODEL else "simulator_mismatch"
     direction = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao", "REDUCE": "alpha_to_tao"}.get(signal.action)
     if direction is None:
         return None
@@ -247,7 +257,7 @@ def _returns(text: str | None) -> tuple[Decimal, ...] | None:
 
 
 def _run(session: Session, run_id: str) -> PaperReplayRun:
-    row = session.get(PaperReplayRun, run_id)
+    row = session.get(PaperReplayRun, run_id, with_for_update=True, populate_existing=True)
     if row is None:
         raise ConfigError("missing_run")
     return row

@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.database.models import LiquidityEstimate
+from app.database.models.base import whole_rao
 
 MODEL_VERSION = "btas-liquidity-v1"
 
@@ -20,6 +21,25 @@ class RuntimeQuote:
     output_rao: int
     fee_rao: int
     tao_slippage_rao: int | None
+
+
+def observed_impact(value: object) -> Decimal | None:
+    if type(value) is int:
+        value = Decimal(value)
+    return value if isinstance(value, Decimal) and value.is_finite() and value >= 0 else None
+
+
+def usable_output(quote: LiquidityEstimate | None, *, require_fee: bool = True) -> int | None:
+    """Net output as observed, never a rounded value or gross minus the fee again."""
+    if quote is None or quote.stale is not False or not whole_rao(quote.size_rao):
+        return None
+    if (require_fee or quote.fee_rao is not None) and whole_rao(quote.fee_rao) is None:
+        return None
+    if quote.slippage_rao is not None and whole_rao(quote.slippage_rao) is None:
+        return None
+    if quote.price_impact is not None and observed_impact(quote.price_impact) is None:
+        return None
+    return whole_rao(quote.output_rao)
 
 
 def price_impact(tao_slippage_rao: int | None, size_rao: int) -> Decimal | None:

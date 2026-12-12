@@ -1,5 +1,19 @@
 # Progress
 
+## Mission 27 recovery tests on a fresh database — 2026-12-11
+
+The recovery tests now supply their own block gap, paused collection job and
+unvalidated research history in private PostgreSQL schemas. No historical
+warehouse copy or fixed Alembic revision is required. Empty history, contiguous
+history and multiple gaps still refuse recovery without writing a requirement.
+The recorder, migrations and paper execution settings did not change.
+
+- `python -m pytest -q tests/test_mission27_*.py`: **16 passed**, 0 failed, 0 skipped.
+- `python -m pytest -q tests/test_paper_capital_postgres.py tests/test_daily_monitoring_postgres.py`:
+  **37 passed**, 0 failed, 0 skipped using the shared schema-isolation helper.
+- These runs used freshly migrated, disposable PostgreSQL databases. They are not
+  evidence of a successful restore. [Fixture and server settings](TESTING.md#mission-27-disaster-recovery).
+
 ## Paper churn uses the signal block — 2026-12-10
 
 Status: a SELL or REDUCE is `min_hold` unless its own block is at least 300 after the open. A BUY is `reentry_cooldown` when its own block is at or before the last full exit, or fewer than 900 blocks after it. The strategies watermark does not shorten either wait. `BTIS_PAPER_MIN_HOLD_BLOCKS` and `BTIS_PAPER_REENTRY_COOLDOWN_BLOCKS` still override those defaults. A recheck of an earlier rejection uses the same signal-block rules. No migration. No config schema change. `execution_enabled` stays false. There is no stop-loss.

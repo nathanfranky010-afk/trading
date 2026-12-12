@@ -13,13 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
 from app.database.models import Block
+from app.database.models.base import whole_rao
 from app.database.models.btps import PaperAccount, PaperAlert, PaperAttempt, PaperWorker
 from app.database.models.btss import StrategyCheckpoint, StrategySignal
 from app.config.loader import load_config
 from app.paper.features import spot_returns
 from app.paper.policy import PaperRiskLimits, stored_policy
 from app.paper.quotes import (
-    buy_needs_quote,
+    buy_waits_for_quote,
     clear_quote_hold,
     exit_needs_quote,
     held_exits_to_quote,
@@ -144,7 +145,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     account = session.get(PaperAccount, account_id)
     realtime = account is not None and account.mode == "REALTIME_PAPER"
     pending = list(_pending(session, row, checkpoint.watermark_block, limit))
-    stored_quotes = stored_quote_keys(session, pending) if realtime else set()
+    stored_quotes = stored_quote_keys(session, pending, capital=policy.capital is not None) if realtime else set()
     from app.paper.account import snapshot
     from app.paper.churn import buy_on_cooldown, exit_waiting
     from app.paper.policy_validate import approved_exit_lifecycle_ids
@@ -168,7 +169,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         attempt = session.scalar(
             select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
         )
-        price = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+        price = whole_rao(signal.reference_price_rao)
         exit_alpha = exit_alpha_rao(
             signal.action,
             int(row.requested_rao),
@@ -214,12 +215,8 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         cooling = realtime and signal.action == "BUY" and buy_on_cooldown(
             session, account_id, signal, int(checkpoint.watermark_block)
         )
-        if realtime and attempt is None and not cooling and buy_needs_quote(
-            signal.action,
-            int(signal.lifecycle_id),
-            int(signal.as_of_block),
-            int(row.requested_rao),
-            stored_quotes,
+        if realtime and attempt is None and not cooling and buy_waits_for_quote(
+            session, account_id, signal, policy, int(row.requested_rao), stored_quotes,
         ):
             passes, blocks = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
             decision = quote_hold_decision(
@@ -360,7 +357,8 @@ def _consume_skipped(session: Session, row: PaperWorker, watermark: int) -> None
 
 
 def _worker(session: Session, account_id: int) -> PaperWorker:
-    row = session.get(PaperWorker, account_id)
+    # An overlapping pass must see its predecessor's committed cursor and attempts.
+    row = session.get(PaperWorker, account_id, with_for_update=True, populate_existing=True)
     if row is None:
         raise ConfigError("not_armed")
     return row

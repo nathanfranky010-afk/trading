@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database.models.btrs import RiskDecision, RiskPolicy, RiskViolation
-from app.risk.decision import Decision, Policy, RiskRequest, evaluate
+from app.risk.decision import Decision, Policy, RiskRequest, decision_key, evaluate
 
 
 class PolicyConflict(RuntimeError):
@@ -18,38 +18,39 @@ class PolicyConflict(RuntimeError):
 
 
 def record(session: Session, policy: Policy, request: RiskRequest, *, adjust_cash: bool = True) -> Decision:
-    """Evaluate and insert. The same decision id returns the stored verdict."""
-    probe = evaluate(policy, request)
-    stored = _by_id(session, probe.decision_id)
+    """Store once. Account-scoped requests already use their own ledger's available cash."""
+    stored = stored_decision(session, decision_key(policy, request))
     if stored is not None:
         return stored
-    policy_row = _policy(session, policy)
-    session.flush()
-    session.scalar(select(RiskPolicy).where(RiskPolicy.id == policy_row.id).with_for_update())
+    policy_row = ensure_policy(session, policy)
     adjusted = request
-    if adjust_cash and request.action == "BUY" and request.cash_rao is not None:
-        reserved = _reserved_rao(session, policy_row.id)
-        adjusted = replace(request, cash_rao=request.cash_rao - reserved)
+    if request.paper_account_id is None:
+        session.scalar(select(RiskPolicy).where(RiskPolicy.id == policy_row.id).with_for_update())
+        if adjust_cash and request.action == "BUY" and request.cash_rao is not None:
+            reserved = _reserved_rao(session, policy_row.id)
+            adjusted = replace(request, cash_rao=request.cash_rao - reserved)
     decision = evaluate(policy, adjusted)
     try:
         with session.begin_nested():
             _insert(session, policy_row.id, request, decision)
             session.flush()
     except IntegrityError:
-        stored = _by_id(session, decision.decision_id)
+        stored = stored_decision(session, decision.decision_id)
         if stored is None:
             raise
         return stored
     return decision
 
 
-def _policy(session: Session, policy: Policy) -> RiskPolicy:
+def ensure_policy(session: Session, policy: Policy) -> RiskPolicy:
+    """Retain each immutable version, including a saved paper policy that has not traded."""
     row = session.scalar(select(RiskPolicy).where(RiskPolicy.version == policy.version))
     if row is not None:
         _same(row, policy)
         return row
     row = RiskPolicy(
         version=policy.version,
+        capital_policy=policy.capital_document(),
         enforce_reserve=policy.enforce_reserve,
         require_expiry=policy.require_expiry,
         require_quote=policy.require_quote,
@@ -102,13 +103,14 @@ def _same(row: RiskPolicy, policy: Policy) -> None:
         _ratio(policy.risk_budget),
         _ratio(policy.stop_distance),
     )
-    if stored != incoming:
+    if stored != incoming or row.capital_policy != policy.capital_document():
         raise PolicyConflict(policy.version)
 
 
 def _insert(session: Session, policy_id: int, request: RiskRequest, decision: Decision) -> None:
     row = RiskDecision(
         decision_id=decision.decision_id,
+        paper_account_id=request.paper_account_id,
         policy_id=policy_id,
         signal_id=decision.signal_id,
         lifecycle_id=decision.lifecycle_id,
@@ -118,6 +120,7 @@ def _insert(session: Session, policy_id: int, request: RiskRequest, decision: De
         verdict=decision.verdict,
         reason=decision.reason,
         reasons=list(decision.reasons),
+        capital_inputs=decision.capital_inputs,
         requested_rao=decision.requested_rao,
         permitted_rao=decision.permitted_rao,
         cash_rao=request.cash_rao,
@@ -134,6 +137,7 @@ def _reserved_rao(session: Session, policy_id: int) -> int:
     total = session.scalar(
         select(func.coalesce(func.sum(RiskDecision.permitted_rao), 0)).where(
             RiskDecision.policy_id == policy_id,
+            RiskDecision.paper_account_id.is_(None),
             RiskDecision.action == "BUY",
             RiskDecision.verdict.in_(("APPROVE", "REDUCE")),
         )
@@ -141,7 +145,7 @@ def _reserved_rao(session: Session, policy_id: int) -> int:
     return int(total or 0)
 
 
-def _by_id(session: Session, decision_id: str) -> Decision | None:
+def stored_decision(session: Session, decision_id: str) -> Decision | None:
     row = session.scalar(select(RiskDecision).where(RiskDecision.decision_id == decision_id))
     if row is None:
         return None
@@ -153,6 +157,7 @@ def _by_id(session: Session, decision_id: str) -> Decision | None:
         permitted_rao=_whole(row.permitted_rao),
         requested_rao=_whole(row.requested_rao),
         policy_version=_version(session, row.policy_id),
+        capital_inputs=row.capital_inputs,
         signal_id=row.signal_id,
         lifecycle_id=row.lifecycle_id,
         netuid=row.netuid,

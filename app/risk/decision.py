@@ -5,15 +5,18 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
-from decimal import Decimal, ROUND_DOWN
+from decimal import Decimal
+from fractions import Fraction
 from typing import Literal
 
+from app.analytics.liquidity import MODEL_VERSION as QUOTE_MODEL
 from app.backtesting.metrics import _volatility
 from app.blockchain.runtimes import runtime_profile
-from app.core.errors import RuntimeUnsupported
+from app.core.errors import ConfigError, RuntimeUnsupported
 from app.database.models.base import RAO_PER_TAO
+from app.risk.capital import CAPITAL_VERSION, CapitalLimits, CapitalPlan, decimal_text, ratio
 
 POLICY_VERSION = "btrs-policy-v2"
 SPECS = frozenset({491, 492, 493})
@@ -48,6 +51,37 @@ class Policy:
     max_round_trip_impact: Decimal | None = None
     max_exit_impact: Decimal | None = None
     allow_scale_in: bool = False
+    capital: CapitalLimits | None = None
+
+    def __post_init__(self) -> None:
+        if self.capital is None:
+            return
+        if (self.risk_budget is None) != (self.stop_distance is None):
+            raise ConfigError("risk budget and stop distance are set together")
+        for name in ("risk_budget", "stop_distance"):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, ratio(value, name))
+        # These controls are intrinsic to percentage sizing, not optional UI gates.
+        object.__setattr__(self, "require_quote", True)
+        object.__setattr__(self, "require_drawdown", True)
+        object.__setattr__(self, "max_open_positions", self.capital.max_positions)
+        object.__setattr__(self, "allow_scale_in", self.capital.allow_scale_in)
+        document = self.capital_document(include_version=False)
+        encoded = json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
+        object.__setattr__(self, "version", f"{CAPITAL_VERSION}:{hashlib.sha256(encoded).hexdigest()}")
+
+    def capital_document(self, *, include_version: bool = True) -> dict | None:
+        if self.capital is None:
+            return None
+        result = {"algorithm": CAPITAL_VERSION, "quote_model": QUOTE_MODEL, "capital": self.capital.document()}
+        if include_version:
+            result["version"] = self.version
+        for field in fields(self):
+            if field.name not in {"version", "capital"}:
+                value = getattr(self, field.name)
+                result[field.name] = decimal_text(value) if isinstance(value, Decimal) else value
+        return result
 
 
 @dataclass(frozen=True)
@@ -91,6 +125,8 @@ class RiskRequest:
     exit_quote_missing: bool = False
     reserve_multiple_breach: bool = False
     cash_after_rao: int | None = None
+    paper_account_id: int | None = None
+    capital_plan: CapitalPlan | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +143,7 @@ class Decision:
     netuid: int
     block_number: int
     execution_enabled: bool
+    capital_inputs: dict | None = None
 
 
 def exit_alpha_rao(
@@ -121,8 +158,8 @@ def exit_alpha_rao(
     alpha amount. A SELL sends every held alpha rao, so the position reaches
     zero. A REDUCE converts that TAO rao into alpha rao at ``price_rao``
     (TAO rao per 1 alpha, which is 1e9 alpha-rao) and caps the result at the
-    held alpha. ``sim_swap_alpha_for_tao`` takes alpha in, so this size is
-    chosen from the stored spot before the quote is fetched. A missing spot,
+    held alpha. An exit quote takes alpha as input, so its size is chosen
+    from the stored spot before the quote is fetched. A missing spot,
     a non-positive input, or a conversion that rounds to zero alpha rao
     returns None.
     """
@@ -150,7 +187,13 @@ def evaluate(policy: Policy, request: RiskRequest) -> Decision:
     if reason is None and request.action in {"SELL", "REDUCE"}:
         permitted = exit_alpha_rao(request.action, request.requested_rao, request.held_alpha_rao, request.spot_rao)
     verdict: Verdict = "REJECT" if reason is not None else "APPROVE"
-    if reason is None and request.action == "BUY":
+    if reason is None and request.action == "BUY" and policy.capital is not None:
+        plan = request.capital_plan
+        assert plan is not None and plan.size_rao is not None and plan.target_rao is not None
+        permitted = plan.size_rao
+        if permitted < plan.target_rao:
+            verdict, reason = "REDUCE", plan.binding
+    elif reason is None and request.action == "BUY":
         budget = _budget_rao(request.equity_rao, policy)
         assert budget is not None and request.requested_rao is not None
         permitted = min(request.requested_rao, budget)
@@ -184,6 +227,25 @@ def _reason(policy: Policy, request: RiskRequest) -> str | None:
         return "missing_expiry"
     if request.expires_at is not None and request.evaluated_at >= request.expires_at:
         return "stale"
+    if policy.capital is not None and request.action == "BUY":
+        plan = request.capital_plan
+        if request.paper_account_id is None or plan is None:
+            return "missing_paper_capital"
+        if plan.reason is not None:
+            return plan.reason
+        if (plan.size_rao is None or plan.target_rao is None or not 0 < plan.size_rao <= plan.target_rao
+                or plan.target_rao != request.requested_rao):
+            return "invalid_capital_size"
+        if request.cash_rao is None:
+            return "missing_cash"
+        if request.cash_rao - plan.size_rao <= plan.inputs["protected_floor_rao"]:
+            return "protected_reserve"
+        if request.quote_size_rao != plan.size_rao:
+            return "quote_mismatch"
+        if (policy.max_round_trip_impact is not None and request.round_trip_impact is None
+                or policy.max_exit_impact is not None and request.exit_impact is None):
+            return "missing_impact"
+        return _quote_reason(policy, request, plan.size_rao) or _market_reason(policy, request) or _research_limits(policy, request)
     if request.requested_rao is None or request.requested_rao <= 0:
         return "missing_size"
     if request.action in {"SELL", "REDUCE"}:
@@ -246,7 +308,7 @@ def _research_limits(policy: Policy, request: RiskRequest) -> str | None:
     if policy.max_exit_impact is not None and request.exit_impact is not None:
         if request.exit_impact > policy.max_exit_impact:
             return "exit_impact_cap"
-    if policy.max_open_positions is not None and request.action not in {"SELL", "REDUCE"}:
+    if policy.capital is None and policy.max_open_positions is not None and request.action not in {"SELL", "REDUCE"}:
         if request.open_positions is None:
             return "missing_exposure"
         if request.open_positions >= policy.max_open_positions or (
@@ -342,13 +404,14 @@ def _budget_rao(equity_rao: int | None, policy: Policy) -> int | None:
     """Floor of `equity * r / d` in rao. An unset r or d stays unset."""
     if equity_rao is None or policy.risk_budget is None or policy.stop_distance is None:
         return None
-    if policy.risk_budget <= 0 or policy.stop_distance <= 0:
+    risk, stop = Decimal(policy.risk_budget), Decimal(policy.stop_distance)
+    if not risk.is_finite() or not stop.is_finite() or risk <= 0 or stop <= 0:
         return None
-    raw = (Decimal(equity_rao) * policy.risk_budget) / policy.stop_distance
-    return int(raw.to_integral_value(rounding=ROUND_DOWN))
+    return int(equity_rao * Fraction(risk) / Fraction(stop))
 
 
-def _decision(policy: Policy, request: RiskRequest, verdict: Verdict, reason: str, permitted: int | None) -> Decision:
+def decision_key(policy: Policy, request: RiskRequest) -> str:
+    """Identify a retry independently of the balance, verdict, or evaluation time."""
     payload = {
         "action": request.action,
         "block": request.block_number,
@@ -357,7 +420,15 @@ def _decision(policy: Policy, request: RiskRequest, verdict: Verdict, reason: st
         "requested_rao": request.requested_rao,
         "signal_id": request.signal_id,
     }
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if request.paper_account_id is not None:
+        payload["paper_account_id"] = request.paper_account_id
+    if policy.capital is not None and request.action == "BUY":
+        # The book and therefore its purchase target can change after the first fill.
+        del payload["requested_rao"]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _decision(policy: Policy, request: RiskRequest, verdict: Verdict, reason: str, permitted: int | None) -> Decision:
     reasons = [reason]
     if verdict != "REJECT":
         if request.whale_count is None:
@@ -365,7 +436,7 @@ def _decision(policy: Policy, request: RiskRequest, verdict: Verdict, reason: st
         elif request.whale_count > 0:
             reasons.append("whale_observed")
     return Decision(
-        decision_id=digest,
+        decision_id=decision_key(policy, request),
         verdict=verdict,
         reason=reason,
         reasons=tuple(reasons),
@@ -377,4 +448,5 @@ def _decision(policy: Policy, request: RiskRequest, verdict: Verdict, reason: st
         netuid=request.netuid,
         block_number=request.block_number,
         execution_enabled=False,
+        capital_inputs=None if request.capital_plan is None else request.capital_plan.inputs,
     )

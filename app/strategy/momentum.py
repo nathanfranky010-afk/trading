@@ -44,13 +44,16 @@ class MomentumStrategy:
         return ()
 
     def evaluate(self, context: StrategyContext) -> StrategyDecision:
-        closes = context.closes_rao
-        volumes = context.volumes_rao
+        return self.evaluate_bars(context.closes_rao, context.volumes_rao, context.net_flow_rao, _long_position(context))
+
+    def evaluate_bars(self, closes: tuple[int | None, ...], volumes: tuple[int | None, ...],
+                      net_flow_rao: int | None, long_position: bool) -> StrategyDecision:
+        """Evaluate the same rule on sealed bars without inventing a registry or wallet context."""
         if any(value is None for value in closes):
             return _blocked("missing:close")
         if any(value is None for value in volumes):
             return _blocked("missing:volume")
-        if context.net_flow_rao is None:
+        if net_flow_rao is None:
             return _blocked("missing:net_flow")
         if len(closes) < self.lookback or len(volumes) < self.return_bars + 1:
             return _decision("NO_SIGNAL", "warmup")
@@ -65,21 +68,21 @@ class MomentumStrategy:
             SignalFactor("ema_slow", slow, None, None, "closes"),
             SignalFactor("return", change, None, None, "closes"),
             SignalFactor("volume_ratio", ratio, None, None, "volumes"),
-            SignalFactor("net_flow_rao", Decimal(context.net_flow_rao), None, None, "flow"),
+            SignalFactor("net_flow_rao", Decimal(net_flow_rao), None, None, "flow"),
         )
         if volumes[-1] == 0:
             return _decision("NO_SIGNAL", "zero_volume", factors)
         if fast == slow:
             return _decision("NO_SIGNAL", "flat", factors)
         if fast < slow:
-            if _long_position(context):
+            if long_position:
                 return _decision("SELL", "trend_reverse", factors)
             return _decision("NO_SIGNAL", "exit_without_position", factors)
         if change is None or ratio is None:
             return _blocked("missing:return", factors)
-        if change > 0 and ratio > self.volume_ratio_min and context.net_flow_rao > 0:
+        if change > 0 and ratio > self.volume_ratio_min and net_flow_rao > 0:
             return _decision("BUY", "momentum", factors)
-        if context.net_flow_rao <= 0 and _long_position(context):
+        if net_flow_rao <= 0 and long_position:
             return _decision("SELL", "flow_weak", factors)
         return _decision("NO_SIGNAL", "gates", factors)
 

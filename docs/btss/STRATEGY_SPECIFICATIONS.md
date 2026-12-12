@@ -47,3 +47,5 @@ Hypothesis: a temporary deviation may revert in a stable regime. `z = (P - rolli
 ## Machine learning
 
 `app/strategy/ml.py` is present and disabled. The data gate in `ML_MODEL_CARDS.md` is still unmet, so the strategy returns `BLOCKED` and does not fit a model.
+
+The separate [adaptive portfolio study](../research/adaptive-portfolio-v1.md) compares a regime-conditioned rule, momentum and cash on sealed archives. It is not part of the strategy publisher or paper worker.

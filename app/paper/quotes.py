@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.backtesting.execution.runtime_quote import DIRECTIONS, QuoteRequest
 from app.collectors.blocks.catchup import provider_limited
 from app.core.errors import ConfigError, ParseError, RuntimeUnsupported
-from app.database.models.base import RAO_PER_TAO
+from app.analytics.liquidity import MODEL_VERSION, usable_output
+from app.database.models.base import RAO_PER_TAO, whole_rao
 from app.database.models.btas import LiquidityEstimate
 from app.database.models.btss import StrategySignal
 from app.paper.universe import quote_candidates, quote_query_start
@@ -88,19 +89,21 @@ def quote_plan(signals, sizes_tao, stored: set[tuple[int, int, str, int]]) -> li
     return planned
 
 
-def stored_quote_keys(session: Session, signals) -> set[tuple[int, int, str, int]]:
+def stored_quote_keys(session: Session, signals, *, capital: bool = False) -> set[tuple[int, int, str, int]]:
     lifecycles = {int(signal.lifecycle_id) for signal in signals}
     blocks = {int(signal.as_of_block) for signal in signals}
     if not lifecycles or not blocks:
         return set()
-    rows = session.scalars(
-        select(LiquidityEstimate).where(
-            LiquidityEstimate.lifecycle_id.in_(lifecycles),
-            LiquidityEstimate.block_number.in_(blocks),
-            LiquidityEstimate.stale.is_(False),
-        )
-    ).all()
-    return {(int(row.lifecycle_id), int(row.block_number), row.direction, int(row.size_rao)) for row in rows}
+    statement = select(LiquidityEstimate).where(
+        LiquidityEstimate.lifecycle_id.in_(lifecycles),
+        LiquidityEstimate.block_number.in_(blocks),
+        LiquidityEstimate.stale.is_(False),
+    )
+    if capital:
+        statement = statement.where(LiquidityEstimate.model_version == MODEL_VERSION)
+    rows = session.scalars(statement).all()
+    return {(row.lifecycle_id, row.block_number, row.direction, int(row.size_rao)) for row in rows
+            if usable_output(row, require_fee=capital) is not None}
 
 
 def held_exits_to_quote(session: Session, account_id: int, watermark: int | None, max_lag_blocks: int) -> list[StrategySignal]:
@@ -215,7 +218,7 @@ def needed_exit_quotes(
             signal.action,
             int(requested_tao_rao),
             int(held_alpha.get(int(signal.lifecycle_id), 0)),
-            None if price is None else int(price),
+            whole_rao(price),
         )
         if size is None or signal.action not in EXIT_QUOTE_ACTIONS:
             continue
@@ -265,6 +268,15 @@ def buy_needs_quote(action: str, lifecycle_id: int, block: int, size_rao: int, s
     if action != "BUY" or size_rao <= 0:
         return False
     return (int(lifecycle_id), int(block), BUY_DIRECTION, int(size_rao)) not in stored
+
+
+def buy_waits_for_quote(session, account_id, signal, policy, fixed_rao, stored) -> bool:
+    if signal.action == "BUY" and policy.capital is not None:
+        from app.paper.capital import assess_purchase
+
+        _, needed = assess_purchase(session, account_id, signal, policy)
+        return bool(needed)
+    return buy_needs_quote(signal.action, signal.lifecycle_id, signal.as_of_block, fixed_rao, stored)
 
 
 def exit_needs_quote(action: str, lifecycle_id: int, block: int, alpha_rao: int, stored: set[tuple[int, int, str, int]]) -> bool:

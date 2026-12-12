@@ -116,13 +116,15 @@ def buy_on_cooldown(session: Session, account_id: int, signal, now_block: int | 
     A buy at or before the exit block is rejected, including a same-block
     re-entry. Otherwise the signal block must be at least
     ``REENTRY_COOLDOWN_BLOCKS`` after that exit. The strategies watermark
-    does not shorten the wait. ``now_block`` is ignored. A netuid that is
-    still held is not a re-entry.
+    does not shorten the wait. ``now_block`` is ignored. A position already
+    held in the same lifecycle may be scaled into. A different lifecycle that
+    reuses the netuid does not cancel this lifecycle's re-entry cooldown.
     """
     del now_block
     if getattr(signal, "action", None) != "BUY":
         return False
-    if _netuid_still_held(session, account_id, int(signal.netuid)):
+    lifecycle_id = int(signal.lifecycle_id)
+    if _lifecycle_still_held(session, account_id, lifecycle_id):
         return False
     exited = last_full_exit_block(session, account_id, int(signal.netuid))
     if exited is None:
@@ -163,19 +165,17 @@ def last_full_exit_block(session: Session, account_id: int, netuid: int) -> int 
     return latest
 
 
-def _netuid_still_held(session: Session, account_id: int, netuid: int) -> bool:
+def _lifecycle_still_held(session: Session, account_id: int, lifecycle_id: int) -> bool:
+    """True only when this exact lifecycle already has an open paper position.
+
+    A different lifecycle can reuse the same netuid after subnet termination
+    and recreation. Treating any held lifecycle on that netuid as the target
+    position would bypass the netuid-wide re-entry cooldown for the new
+    lifecycle.
+    """
     from app.paper.policy_validate import held_lifecycle_ids
 
-    held = held_lifecycle_ids(session, account_id)
-    if not held:
-        return False
-    match = session.scalar(
-        select(SubnetLifecycle.id).where(
-            SubnetLifecycle.id.in_(held),
-            SubnetLifecycle.netuid == int(netuid),
-        )
-    )
-    return match is not None
+    return int(lifecycle_id) in held_lifecycle_ids(session, account_id)
 
 
 def _flat_blocks(session: Session, account_id: int, lifecycle_id: int) -> list[int]:

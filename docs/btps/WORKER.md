@@ -4,6 +4,8 @@
 
 One row in `btps.paper_workers` holds the account, the requested size, the risk budget, the stop distance, and the last signal. `btps.paper_attempts` stores one reason per account and signal. A second pass starts after that signal and does not call `propose` again for an attempt that already exists.
 
+By default, BUY requests keep their fixed TAO size. For accounts that opt into [percentage-based capital management](CAPITAL.md), the worker uses current marked equity, the protected opening-capital reserve and independently approved risk limits to determine the exact BUY size.
+
 `pause` posts nothing. `resume` continues from the checkpoint. `emergency_stop` posts nothing, and `resume` does not clear it. A missing strategy checkpoint or a signal whose block row is absent pauses the worker and leaves the checkpoint where it is.
 
 `python -m app.workers.paper` does not open a database. `--run`, `--pause`, `--resume`, and `--stop` open the research database only when its name ends with `_test`.

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.liquidity import RuntimeQuote
-from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
+from app.database.models import Block, LiquidityEstimate, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.models.btss import StrategySignal, StrategyVersion
 from app.database.models.btps import PaperAccount, PaperAttempt, PaperEntry, PaperReservation
 from app.database.partitions import ensure_block_span
@@ -217,6 +217,7 @@ def test_a_sell_of_150_alpha_closes_the_position_and_frees_the_slot(monkeypatch)
                 version = session.get(StrategyVersion, sell.version_id)
                 _signal(session, version, other, buy_id, "BUY", WHEN, block=block, price=5_000_000)
                 validate_signal(session, buy_id, "Nathan", WHEN + timedelta(hours=2), WHEN)
+                session.add(SubnetPoolSnapshot(lifecycle_id=other, block_number=block, spot_price_rao=5_000_000))
                 session.add(
                     LiquidityEstimate(
                         lifecycle_id=other,

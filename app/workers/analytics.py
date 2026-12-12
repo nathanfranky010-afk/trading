@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import sys
 import time
+from pathlib import Path
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -25,8 +28,52 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--run", action="store_true", help="Publish stored pools and their checkpoints once")
     mode.add_argument("--follow", action="store_true", help="Repeat the pass after btas.schedule_seconds")
+    mode.add_argument("--quant-study", type=Path, metavar="ARCHIVE.json",
+                      help="Run the versioned offline study on sealed observations; print JSON without opening a database")
+    mode.add_argument("--quant-capture", type=int, metavar="STRIDE_BLOCKS",
+                      help="Print one clock-verified research frame from the current _test warehouse head (read-only)")
     add_catchup_arguments(parser)
     args = parser.parse_args(argv)
+    if args.quant_study is not None:
+        from pydantic import ValidationError
+
+        from app.analytics.quant_archive import Archive
+        from app.analytics.quant_study import run_study
+
+        try:
+            archive = Archive.model_validate_json(args.quant_study.read_bytes())
+            print(json.dumps(run_study(archive), allow_nan=False, sort_keys=True))
+        except ValidationError as exc:
+            errors = exc.errors(include_input=False, include_context=False, include_url=False)
+            print(f"invalid research archive: {errors}", file=sys.stderr)
+            return 2
+        except (OSError, ValueError) as exc:
+            print(f"research study: {exc}", file=sys.stderr)
+            return 2
+        return 0
+    if args.quant_capture is not None:
+        from pydantic import ValidationError
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from app.analytics.quant_capture import export_tip
+        from app.config.loader import research_database_url
+
+        try:
+            if args.quant_capture < 1:
+                raise ValueError("scan stride must be positive")
+            network = load_config(args.config, require_database=False).chain.network
+            print(export_tip(research_database_url(), network, args.quant_capture).model_dump_json())
+        except ValidationError as exc:
+            errors = exc.errors(include_input=False, include_context=False, include_url=False)
+            print(f"invalid capture evidence: {errors}", file=sys.stderr)
+            return 2
+        except (ConfigError, ValueError, RuntimeError) as exc:
+            print(f"research capture refused: {exc}", file=sys.stderr)
+            return 2
+        except SQLAlchemyError:
+            print("research capture could not read the test warehouse", file=sys.stderr)
+            return 2
+        return 0
     settings = load_config(args.config, require_database=True)
     configure_logging(settings.log.level, "analytics")
     log = logging.getLogger("btis.workers")

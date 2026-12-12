@@ -1,5 +1,7 @@
 """Shared SQLAlchemy types for the btis schema."""
 
+from decimal import Decimal
+
 from sqlalchemy import CheckConstraint, MetaData, Numeric
 from sqlalchemy.orm import DeclarativeBase
 
@@ -20,6 +22,15 @@ NAMING = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(schema="btis", naming_convention=NAMING)
+
+
+def whole_rao(value: object) -> int | None:
+    """Read unsigned rao without rounding. PostgreSQL NUMERIC can also hold NaN."""
+    if type(value) is int:
+        return value if value >= 0 else None
+    if not isinstance(value, Decimal) or not value.is_finite() or value < 0 or value != value.to_integral_value():
+        return None
+    return int(value)
 
 
 def nonnegative(column: str) -> CheckConstraint:

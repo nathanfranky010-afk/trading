@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from sqlalchemy.engine import make_url
+from collections.abc import Callable
+from typing import TypeVar
+
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from app.config.loader import paper_database_url, research_database_url
 from app.core.errors import ConfigError
@@ -10,6 +15,23 @@ from app.paper.worker import require_test_database
 
 STORE_RESEARCH = "research"
 STORE_PAPER = "paper"
+T = TypeVar("T")
+
+
+def serialization_failure(exc: DBAPIError) -> bool:
+    return (getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)) == "40001"
+
+
+def paper_transaction(engine: Engine, operation: Callable[[Session], T]) -> T:
+    """Retry a database-only paper operation in full, including a conflicting COMMIT."""
+    for attempt in range(1, 4):
+        try:
+            with Session(engine) as session, session.begin():
+                return operation(session)
+        except DBAPIError as exc:
+            if attempt == 3 or not serialization_failure(exc):
+                raise
+    raise AssertionError("unreachable")
 
 
 def url_for_paper_mode(mode: str) -> str:

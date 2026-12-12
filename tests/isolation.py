@@ -1,8 +1,41 @@
-"""Hide committed btis_test rows inside a test transaction. The caller rolls the transaction back."""
+"""PostgreSQL test isolation: private schemas or rollback-only legacy fixtures."""
 
 from __future__ import annotations
 
-from sqlalchemy.engine import Connection
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from uuid import uuid4
+
+from sqlalchemy import MetaData, create_engine, func, select
+from sqlalchemy.engine import Connection, Engine, make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app.database.research_guard import assert_migration_database
+
+
+@contextmanager
+def isolated_schemas(url: str, metadata: Sequence[MetaData]) -> Iterator[tuple[Engine, dict[str, str]]]:
+    """Create private model schemas on a guarded test DB; never drop pre-existing schemas."""
+    assert_migration_database(make_url(url).database)
+    prefix = "fixture_" + uuid4().hex[:16]
+    schemas = {item.schema: f"{prefix}_{item.schema}" for item in metadata}
+    db = create_engine(url)
+    isolated = db.execution_options(schema_translate_map=schemas)
+    try:
+        with isolated.begin() as connection:
+            assert_migration_database(connection.scalar(select(func.current_database())))
+            for schema in schemas.values():
+                connection.execute(CreateSchema(schema))
+            for item in metadata:
+                item.create_all(connection)
+        try:
+            yield isolated, schemas
+        finally:
+            with db.begin() as connection:
+                for schema in reversed(schemas.values()):
+                    connection.execute(DropSchema(schema, cascade=True))
+    finally:
+        db.dispose()
 
 
 BLOCK_CHILDREN = (

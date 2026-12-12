@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from app.auth.service import CURRENT
 
@@ -291,11 +291,19 @@ def withheld() -> str:
     return '<span class="muted">withheld</span>'
 
 
+def tao_amount(rao: Decimal | int) -> Decimal:
+    """Convert rao for display without rounding a NUMERIC(78, 0) balance."""
+    value = Decimal(rao)
+    with localcontext() as context:
+        context.prec = max(context.prec, len(value.as_tuple().digits))
+        return value / RAO_PER_TAO
+
+
 def tao(rao: Decimal | int | None, *, missing: str = "withheld") -> str:
     """Exact TAO text for a rao amount. The rao integer stays in the tooltip."""
     if rao is None:
         return f'<span class="muted">{html.escape(missing)}</span>'
-    amount = Decimal(rao) / RAO_PER_TAO
+    amount = tao_amount(rao)
     text = f"{amount:,.9f}".rstrip("0").rstrip(".")
     return f'<span title="{html.escape(str(rao))} rao">{html.escape(text)}</span>'
 
