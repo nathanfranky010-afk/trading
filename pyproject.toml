@@ -37,6 +37,7 @@ btis-outside-signals = "app.workers.outside_signals_collector:main"
 btis-paper = "app.workers.paper:main"
 btis-partitions = "app.workers.partitions:main"
 btis-telegram = "app.workers.telegram:main"
+btis-whale-campaigns = "app.workers.whale_campaigns:main"
 btis-users = "app.workers.users:main"
 
 [tool.setuptools.packages.find]

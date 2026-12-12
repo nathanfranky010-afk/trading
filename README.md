@@ -38,6 +38,7 @@ Copy `.env.example` to `.env` for local runs. Wallet and secret variables are re
 | Partitions | `python -m app.workers.partitions` | `BTIS_MIGRATE_DATABASE_URL` (`btis_migrate` only) |
 | Analytics | `python -m app.workers.analytics` | `BTIS_DATABASE_URL` |
 | Telegram test | `make telegram-test` | No database. Needs `BTIS_TELEGRAM_BOT_TOKEN` and `BTIS_TELEGRAM_CHAT_ID` |
+| [Whale campaign research](docs/research/telegram-whale-campaigns-v1.md) | `python -m app.workers.whale_campaigns EXPORT --output study.zip` | Offline Telegram Desktop export; no database, bot token or execution |
 | Strategies | `python -m app.workers.strategies` | `BTIS_DATABASE_URL` |
 | Backtests | `python -m app.workers.backtest` | `BTIS_RESEARCH_DATABASE_URL` |
 | Paper ledger | `python -m app.workers.paper` | research URL for historical replay; `BTIS_PAPER_DATABASE_URL`, else `BTIS_DATABASE_URL`, for `REALTIME_PAPER`. The name must end in `_test` |

@@ -47,20 +47,27 @@ def _sequences(rows, spec):
 def _round_trip(row, later, spec):
     if later is None:
         return None
+    return quoted_round_trip(row.capture, later.capture, spec)
+
+
+def quoted_round_trip(first, last, spec):
+    """One research notional, two size-exact runtime quotes on the same lifecycle."""
+    if first.market.lifecycle_id != last.market.lifecycle_id or last.market.block_number <= first.market.block_number:
+        return None
     size = spec.reference_rao
-    entry = row.capture.quote("tao_to_alpha", size)
+    entry = first.quote("tao_to_alpha", size)
     if entry is None or not entry.output_rao:
         return None
-    exit_quote = later.capture.quote("alpha_to_tao", entry.output_rao)
+    exit_quote = last.quote("alpha_to_tao", entry.output_rao)
     if exit_quote is None:
         return None
     committed = size + spec.extra_cost_per_leg_rao
-    return {"entry_block": row.frame.block, "exit_block": later.frame.block,
+    return {"entry_block": first.market.block_number, "exit_block": last.market.block_number,
             "input_tao_rao": size, "alpha_rao": entry.output_rao, "output_tao_rao": exit_quote.output_rao,
             "extra_cost_per_leg_rao": spec.extra_cost_per_leg_rao, "committed_tao_rao": committed,
             "net_tao_rao": exit_quote.output_rao - spec.extra_cost_per_leg_rao - committed, "entry_fee_tao_rao": entry.fee_rao,
-            "exit_fee_alpha_rao": exit_quote.fee_rao, "entry_source": source_ref(row.capture),
-            "exit_source": source_ref(later.capture), "quote_model": MODEL_VERSION}
+            "exit_fee_alpha_rao": exit_quote.fee_rao, "entry_source": source_ref(first),
+            "exit_source": source_ref(last), "quote_model": MODEL_VERSION}
 
 
 def _labeled(rows, spec, start, stop):
