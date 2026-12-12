@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.btss_read import dump_row
 from app.database.models import Block, MarketRegime, OperationalIncident, SubnetPoolSnapshot
+from app.database.models.base import whole_rao
 from app.database.models.btbs import (
     AllocationMethod,
     BacktestDataManifest,
@@ -402,9 +403,7 @@ def tao_reserve(session: Session, lifecycle_id: int, block_number: int) -> int |
             SubnetPoolSnapshot.block_number == block_number,
         )
     ).first()
-    if row is None or row.tao_reserve_rao is None:
-        return None
-    return int(row.tao_reserve_rao)
+    return None if row is None else whole_rao(row.tao_reserve_rao)
 
 
 def regime_count(session: Session, lifecycle_id: int, start_block: int, end_block: int) -> int:

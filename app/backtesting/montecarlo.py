@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -44,18 +45,24 @@ def resample(
             rng.shuffle(order)
             paths.append(tuple(order))
         return tuple(paths)
-    if block_length is None or block_length <= 0 or block_length > len(pnls_tao_rao):
+    return tuple(block_paths(pnls_tao_rao, draws=draws, seed=seed, block_length=block_length))
+
+
+def block_paths(values: tuple[int, ...], *, draws: int, seed: int, block_length: int | None) -> Iterator[tuple[int, ...]]:
+    """Yield seeded moving-block samples without materializing all draws in memory."""
+    if draws <= 0:
+        raise ConfigError("draws must be positive")
+    if block_length is None or block_length <= 0 or block_length > len(values):
         raise ConfigError("block length is outside the sample")
-    starts = range(0, len(pnls_tao_rao) - block_length + 1)
-    built: list[tuple[int, ...]] = []
-    width = len(pnls_tao_rao)
+    width = len(values)
+    starts = range(width - block_length + 1)
+    rng = random.Random(seed)
     for _ in range(draws):
         path: list[int] = []
         while len(path) < width:
-            start = rng.choice(tuple(starts))
-            path.extend(pnls_tao_rao[start : start + block_length])
-        built.append(tuple(path[:width]))
-    return tuple(built)
+            start = rng.choice(starts)
+            path.extend(values[start : start + block_length])
+        yield tuple(path[:width])
 
 
 def summarize(initial_tao_rao: int, paths: tuple[tuple[int, ...], ...]) -> Distribution:

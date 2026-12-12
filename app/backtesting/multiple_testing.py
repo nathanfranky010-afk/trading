@@ -43,21 +43,23 @@ def deflated_sharpe(
     return NORMAL.cdf(statistic)
 
 
-def probability_of_overfitting(returns_by_trial: tuple[tuple[float, ...], ...]) -> float | None:
+def probability_of_overfitting(
+    returns_by_trial: tuple[tuple[float, ...], ...], *, metric: str = "sharpe", require_all_splits: bool = False,
+) -> float | None:
     """Share of combinatorial splits where the in-sample winner is below the out-of-sample median.
 
     Needs at least 4 trials and 16 observations so the slices are non-empty.
     """
+    if metric not in {"sharpe", "net_pnl"}:
+        raise ValueError("unknown selection metric")
     if len(returns_by_trial) < 4:
         return None
     length = len(returns_by_trial[0])
     if length < 16 or any(len(row) != length for row in returns_by_trial):
         return None
     slices = 4
-    width = length // slices
-    if width == 0:
-        return None
-    groups = [tuple(range(index * width, (index + 1) * width)) for index in range(slices)]
+    # Cover the last observations too when the length isn't divisible by four.
+    groups = [range(index * length // slices, (index + 1) * length // slices) for index in range(slices)]
     below = 0
     total = 0
     for mask in range(1, (1 << slices) - 1):
@@ -66,13 +68,22 @@ def probability_of_overfitting(returns_by_trial: tuple[tuple[float, ...], ...]) 
             continue
         inside = [offset for index in chosen for offset in groups[index]]
         outside = [offset for index in range(slices) if index not in chosen for offset in groups[index]]
-        in_scores = [_sharpe_of(row, inside) for row in returns_by_trial]
-        out_scores = [_sharpe_of(row, outside) for row in returns_by_trial]
+        if metric == "net_pnl":
+            # Keep integer P&L exact, even when alternatives differ by a single rao.
+            in_scores = [sum(row[i] for i in inside) for row in returns_by_trial]
+            out_scores = [sum(row[i] for i in outside) for row in returns_by_trial]
+        else:
+            in_scores = [_sharpe_of(row, inside) for row in returns_by_trial]
+            out_scores = [_sharpe_of(row, outside) for row in returns_by_trial]
         if any(score is None for score in in_scores + out_scores):
+            if require_all_splits:
+                return None
             continue
         winner = max(range(len(in_scores)), key=lambda index: (in_scores[index], -index))
-        median = sorted(out_scores)[len(out_scores) // 2]
-        below += 1 if out_scores[winner] < median else 0
+        # Strictly below-median midrank, with the same registry-order tie break as selection.
+        lower = sum(x < out_scores[winner] for x in out_scores)
+        higher = sum(x > out_scores[winner] for x in out_scores)
+        below += lower < higher
         total += 1
     if total == 0:
         return None

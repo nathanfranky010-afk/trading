@@ -14,13 +14,14 @@ from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.config.loader import load_config, paper_database_url, research_database_url
 from app.core.errors import ConfigError
 from app.core.logging import configure_logging
 from app.database.models.btps import PaperAccount, PaperWorker
-from app.paper.database import guarded_url, select_account_url
+from app.paper.database import guarded_url, paper_transaction, select_account_url, serialization_failure
 from app.paper.worker import emergency_stop, pause, resume, run_once
 from app.workers.cli import build_parser
 from app.workers.schedule import install_stop
@@ -89,9 +90,7 @@ def main(argv: list[str] | None = None) -> int:
                 session.commit()
                 started = time.perf_counter()
                 _prepare(engine, account_id, settings, args.limit)
-                with Session(engine) as running:
-                    result = run_once(running, account.id, limit=args.limit)
-                    running.commit()
+                result = paper_transaction(engine, lambda running: run_once(running, account_id, limit=args.limit))
                 log.info(
                     "paper pass status=%s processed=%s reason=%s seconds=%.3f execution_enabled=false",
                     result.status,
@@ -224,63 +223,29 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     exits = [] if height is None else held_exits_to_quote(session, account.id, height, lag)
     from app.paper.account import snapshot
 
-    held_alpha = {int(lifecycle_id): int(amount) for lifecycle_id, amount in snapshot(session, account.id).alpha_rao.items()}
-    return [
-        *needed_buy_quotes(planned, size, stored_quote_keys(session, planned)),
-        *needed_exit_quotes(exits, size, held_alpha, stored_quote_keys(session, exits)),
-    ]
+    current = snapshot(session, account.id)
+    if worker is not None and worker.capital_policy is not None:
+        from app.paper.capital import assess_purchase
+        from app.paper.policy import stored_policy
+
+        policy = stored_policy(worker)
+        buys = []
+        for signal in {s.signal_id: s for s in planned if s.action == "BUY"}.values():
+            _, needed = assess_purchase(session, account.id, signal, policy, current=current)
+            buys.extend(needed)
+    else:
+        buys = needed_buy_quotes(planned, size, stored_quote_keys(session, planned))
+    capital = worker is not None and worker.capital_policy is not None
+    sells = needed_exit_quotes(exits, size, current.alpha_rao, stored_quote_keys(session, exits, capital=capital))
+    return list(dict.fromkeys([*buys, *sells]))
 
 
 def _running_pass(engine, account_id: int, settings, limit: int) -> None:
+    started = time.perf_counter()
+    result = paper_transaction(engine, lambda session: _follow_pass(session, account_id, settings, limit))
+    if result is None:
+        return
     log = logging.getLogger("btis.workers")
-    with Session(engine) as session:
-        account = session.get(PaperAccount, account_id)
-        if account is None:
-            return
-        if account.mode == "REALTIME_PAPER":
-            from app.database.models.btss import StrategyCheckpoint
-            from app.paper.policy_validate import apply_new_signal_policy
-            from app.strategy.registry import CONSUMER
-
-            checkpoint = session.get(StrategyCheckpoint, CONSUMER)
-            height = None if checkpoint is None or checkpoint.watermark_block is None else int(checkpoint.watermark_block)
-            try:
-                validated = apply_new_signal_policy(
-                    session,
-                    account.id,
-                    datetime.now(timezone.utc),
-                    watermark=height,
-                    max_lag_blocks=settings.paper.follow.max_lag_blocks,
-                )
-            except Exception as exc:
-                session.rollback()
-                log.warning("new-signal policy skipped: %s", type(exc).__name__)
-                return
-            if validated:
-                log.info("validated %s new signals", validated)
-        if account.mode == "REALTIME_PAPER":
-            from app.paper.follow import consider_follow_skip
-
-            worker = session.get(PaperWorker, account.id)
-            follow = settings.paper.follow
-            skipped = None if worker is None else consider_follow_skip(
-                session,
-                worker,
-                max_lag_blocks=follow.max_lag_blocks,
-                skip_ahead=follow.skip_ahead,
-                now=datetime.now(timezone.utc),
-            )
-            if skipped is not None:
-                log.info(
-                    "paper skip_ahead from_block=%s to_block=%s skipped=%s reason=%s execution_enabled=false",
-                    skipped.from_block,
-                    skipped.to_block,
-                    skipped.skipped,
-                    skipped.reason,
-                )
-        started = time.perf_counter()
-        result = run_once(session, account.id, limit=limit)
-        session.commit()
     log.info(
         "paper pass status=%s processed=%s reason=%s seconds=%.3f execution_enabled=false",
         result.status,
@@ -288,6 +253,56 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
         result.reason,
         time.perf_counter() - started,
     )
+
+
+def _follow_pass(session: Session, account_id: int, settings, limit: int):
+    log = logging.getLogger("btis.workers")
+    account = session.get(PaperAccount, account_id)
+    if account is None:
+        return
+    if account.mode == "REALTIME_PAPER":
+        from app.database.models.btss import StrategyCheckpoint
+        from app.paper.policy_validate import apply_new_signal_policy
+        from app.strategy.registry import CONSUMER
+
+        checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+        height = None if checkpoint is None or checkpoint.watermark_block is None else int(checkpoint.watermark_block)
+        try:
+            validated = apply_new_signal_policy(
+                session,
+                account.id,
+                datetime.now(timezone.utc),
+                watermark=height,
+                max_lag_blocks=settings.paper.follow.max_lag_blocks,
+            )
+        except Exception as exc:
+            if isinstance(exc, DBAPIError) and serialization_failure(exc):
+                raise
+            session.rollback()
+            log.warning("new-signal policy skipped: %s", type(exc).__name__)
+            return
+        if validated:
+            log.info("validated %s new signals", validated)
+        from app.paper.follow import consider_follow_skip
+
+        worker = session.get(PaperWorker, account.id)
+        follow = settings.paper.follow
+        skipped = None if worker is None else consider_follow_skip(
+            session,
+            worker,
+            max_lag_blocks=follow.max_lag_blocks,
+            skip_ahead=follow.skip_ahead,
+            now=datetime.now(timezone.utc),
+        )
+        if skipped is not None:
+            log.info(
+                "paper skip_ahead from_block=%s to_block=%s skipped=%s reason=%s execution_enabled=false",
+                skipped.from_block,
+                skipped.to_block,
+                skipped.skipped,
+                skipped.reason,
+            )
+    return run_once(session, account.id, limit=limit)
 
 
 def _status(engine, account_id: int) -> str:

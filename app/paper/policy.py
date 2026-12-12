@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from app.analytics.liquidity import MODEL_VERSION as QUOTE_MODEL
+from app.core.errors import ConfigError
+from app.risk.capital import CAPITAL_VERSION, CapitalLimits
 from app.risk.decision import POLICY_VERSION, Policy
 
 PAPER_POLICY_VERSION = "btrs-paper-policy-v1"
@@ -37,6 +40,7 @@ def apply_policy(row, policy: Policy) -> None:
     row.max_drawdown_rao = policy.max_drawdown_rao
     row.risk_budget = policy.risk_budget
     row.stop_distance = policy.stop_distance
+    row.capital_policy = policy.capital_document()
 
 
 def stored_policy(row, limits: PaperRiskLimits | None = None) -> Policy:
@@ -47,6 +51,27 @@ def stored_policy(row, limits: PaperRiskLimits | None = None) -> Policy:
     already held is position_limit unless allow_scale_in is set. A stored
     policy_version is kept. A worker row with no version uses the paper version.
     """
+    document = getattr(row, "capital_policy", None)
+    if document is not None:
+        if not isinstance(document, dict) or document.get("algorithm") != CAPITAL_VERSION:
+            raise ConfigError("unsupported paper capital policy")
+        values = dict(document)
+        del values["algorithm"]
+        if values.pop("quote_model", None) != QUOTE_MODEL:
+            raise ConfigError("unsupported paper capital quote model")
+        try:
+            del values["version"]  # Recompute and verify this digest; never trust the stored label alone.
+            values["capital"] = CapitalLimits(**values["capital"])
+            for name in ("risk_budget", "stop_distance", "max_subnet_share", "max_total_exposure",
+                         "max_pool_share", "max_round_trip_impact", "max_exit_impact"):
+                if values[name] is not None:
+                    values[name] = Decimal(values[name])
+            policy = Policy(**values)
+        except (KeyError, TypeError, ArithmeticError) as exc:
+            raise ConfigError("invalid stored paper capital policy") from exc
+        if policy.capital_document() != document or getattr(row, "policy_version", policy.version) != policy.version:
+            raise ConfigError("paper capital policy version mismatch")
+        return policy
     chosen = limits or PaperRiskLimits()
     stored_cap = getattr(row, "max_open_positions", None)
     stored_scale = getattr(row, "allow_scale_in", None)

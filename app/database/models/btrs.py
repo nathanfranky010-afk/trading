@@ -26,6 +26,7 @@ class RiskPolicy(BtrsBase):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     version: Mapped[str] = mapped_column(Text)
+    capital_policy: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     enforce_reserve: Mapped[bool] = mapped_column(Boolean)
     require_expiry: Mapped[bool] = mapped_column(Boolean)
     require_quote: Mapped[bool] = mapped_column(Boolean)
@@ -60,6 +61,8 @@ class RiskDecision(BtrsBase):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     decision_id: Mapped[str] = mapped_column(Text)
+    # Revision 0358 adds the FK after the paper schema exists.
+    paper_account_id: Mapped[int | None] = mapped_column(BigInteger)
     policy_id: Mapped[int] = mapped_column(ForeignKey("btrs.risk_policies.id", ondelete="RESTRICT"))
     signal_id: Mapped[str | None] = mapped_column(Text)
     lifecycle_id: Mapped[int] = mapped_column(BigInteger)
@@ -69,6 +72,7 @@ class RiskDecision(BtrsBase):
     verdict: Mapped[str] = mapped_column(Text)
     reason: Mapped[str] = mapped_column(Text)
     reasons: Mapped[list] = mapped_column(JSONB)
+    capital_inputs: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     requested_rao: Mapped[Decimal | None] = mapped_column(RAO)
     permitted_rao: Mapped[Decimal | None] = mapped_column(RAO)
     cash_rao: Mapped[Decimal | None] = mapped_column(RAO)

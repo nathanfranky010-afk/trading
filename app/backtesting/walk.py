@@ -80,9 +80,11 @@ def walk(
         candidates = ordered[train_lo:train_end]
         test_rows = ordered[test_lo:test_hi]
         test_start = test_rows[0].block
-        purged = tuple(row.block for row in candidates if row.block >= test_start or row.label_end >= test_start)
+        # An outcome in the embargo or validation segment is already outside training.
+        first_protected = ordered[train_end].block
+        purged = tuple(row.block for row in candidates if row.block >= first_protected or row.label_end >= first_protected)
         train_rows = tuple(row for row in candidates if row.block not in set(purged))
-        require_past(train_rows, test_start)
+        require_past(train_rows, first_protected)
         for row in test_rows:
             if row.block in seen:
                 raise ConfigError("duplicate test block")

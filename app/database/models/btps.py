@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Integer, MetaData, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, MetaData, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -86,6 +86,7 @@ class PaperWorker(BtpsBase):
     account_id: Mapped[int] = mapped_column(ForeignKey("btps.paper_accounts.id", ondelete="RESTRICT"), primary_key=True)
     status: Mapped[str] = mapped_column(Text)
     requested_rao: Mapped[Decimal] = mapped_column(RAO)
+    capital_policy: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
     stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
     enforce_reserve: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -142,6 +143,7 @@ class PaperOrder(BtpsBase):
     __tablename__ = "paper_orders"
     __table_args__ = (
         UniqueConstraint("account_id", "order_key", name="uq_paper_orders_key"),
+        Index("ix_paper_orders_account_signal", "account_id", "signal_id"),
         CheckConstraint("status IN ('rejected', 'reserved', 'filled')", name="status_known"),
         CheckConstraint("status <> 'filled' OR action IN ('BUY', 'SELL', 'REDUCE')", name="fill_is_swap"),
         CheckConstraint("execution_enabled = false", name="execution_disabled"),
@@ -204,6 +206,7 @@ class PaperSnapshot(BtpsBase):
         nonnegative("cash_tao_rao"),
         nonnegative("reserved_rao"),
         nonnegative("equity_tao_rao"),
+        nonnegative("equity_before_tao_rao"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -214,6 +217,8 @@ class PaperSnapshot(BtpsBase):
     cash_tao_rao: Mapped[Decimal] = mapped_column(RAO)
     reserved_rao: Mapped[Decimal] = mapped_column(RAO)
     equity_tao_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    equity_before_tao_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    valuation_method: Mapped[str | None] = mapped_column(Text)
     realized_tao_rao: Mapped[Decimal] = mapped_column(RAO)
     holdings_rao: Mapped[dict] = mapped_column(JSONB)
 
@@ -277,6 +282,7 @@ class PaperReplayRun(BtpsBase):
     range_start: Mapped[int] = mapped_column(BigInteger)
     range_end: Mapped[int] = mapped_column(BigInteger)
     requested_rao: Mapped[Decimal] = mapped_column(RAO)
+    capital_policy: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     risk_budget: Mapped[Decimal | None] = mapped_column(RATIO)
     stop_distance: Mapped[Decimal | None] = mapped_column(RATIO)
     enforce_reserve: Mapped[bool] = mapped_column(Boolean, default=True)

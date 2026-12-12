@@ -62,7 +62,7 @@ def test_a_passed_validated_buy_is_processed_and_an_unvalidated_one_is_retried()
             for number in list(range(waiting - 2, waiting + 1)) + list(range(ready - 2, ready + 1)):
                 _block(session, number)
             session.flush()
-            first, second = _lifecycles(session, ready)
+            first, second = _lifecycles(session, waiting - 2)  # Both markets exist throughout the quoted history.
             _book(session, first, ready)
             _book(session, second, waiting)
             session.add(

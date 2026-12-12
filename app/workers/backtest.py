@@ -10,6 +10,7 @@ import sys
 from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
@@ -202,11 +203,57 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--retry", action="store_true", help="Rerun a failed run, or a running run whose process is gone")
     run.add_argument("--stored-quotes-only", action="store_true", help="Reject a missing quote. Do not call the chain")
     commands.add_parser("list", help="List stored runs")
+    study = commands.add_parser("adaptive-portfolio", help="Compare independent research books on a sealed archive, without DB or RPC")
+    study.add_argument("archive", type=Path, help="Point-in-time BTIS capture archive")
+    study.add_argument("--policy", type=Path, required=True, help="Explicit research-only capital, risk and stress parameters")
+    fit = commands.add_parser("validation-freeze", help="Freeze a purged research experiment using only development data")
+    fit.add_argument("development", type=Path)
+    fit.add_argument("--policy", type=Path, required=True)
+    fit.add_argument("--manifest", type=Path, required=True)
+    fit.add_argument("--fold-slots", type=int, default=12)
+    fit.add_argument("--embargo-slots", type=int, default=1)
+    fit.add_argument("--holdout-slots", type=int, required=True)
+    test = commands.add_parser("validation-holdout", help="Score one frozen experiment on a separate later archive")
+    test.add_argument("manifest", type=Path)
+    test.add_argument("development", type=Path)
+    test.add_argument("holdout", type=Path)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command in {"validation-freeze", "validation-holdout"}:
+        from pydantic import ValidationError
+
+        from app.backtesting.validation.archive_cli import run as validate_archive
+
+        try:
+            print(json.dumps(validate_archive(args), sort_keys=True))
+        except ValidationError as exc:
+            print(f"invalid validation input: {exc.errors(include_input=False, include_context=False, include_url=False)}", file=sys.stderr)
+            return 2
+        except (ConfigError, OSError, ValueError) as exc:
+            print(f"validation: {exc}", file=sys.stderr)
+            return 2
+        return 0
+    if args.command == "adaptive-portfolio":
+        from pydantic import ValidationError
+
+        from app.analytics.quant_archive import Archive
+        from app.backtesting.adaptive_portfolio import run_portfolio_study
+        from app.strategy.adaptive_portfolio import PortfolioPolicy
+
+        try:
+            archive = Archive.model_validate_json(args.archive.read_bytes())
+            policy = PortfolioPolicy.model_validate_json(args.policy.read_bytes())
+            print(json.dumps(run_portfolio_study(archive, policy), sort_keys=True, allow_nan=False))
+        except ValidationError as exc:
+            print(f"invalid study input: {exc.errors(include_input=False, include_context=False, include_url=False)}", file=sys.stderr)
+            return 2
+        except (ConfigError, OSError, ValueError) as exc:
+            print(f"research portfolio: {exc}", file=sys.stderr)
+            return 2
+        return 0
     try:
         settings = load_config(args.config, require_database=False)
         url = research_database_url()

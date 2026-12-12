@@ -45,6 +45,22 @@ From spec 491, already observed, saved as JSON with the raw attribute payloads:
 
 Full SS58 values belong in the fixture files, which are public chain data. Docs keep them abbreviated.
 
+## Mission 27: disaster recovery
+
+Run `python -m pytest -q tests/test_mission27_*.py` with `BTIS_TEST_DATABASE_URL`
+pointing to a disposable PostgreSQL database ending in `_test`. The suite creates
+private schemas for synthetic block headers, paused job 109, a checkpoint, and
+unvalidated research signals. It does not need a copy of the historical warehouse.
+Each case rolls back, checks the stored state and Alembic revision are unchanged,
+and the suite drops its own schemas. It does not migrate an existing database.
+
+The backup recorder reads the server's real archive and checksum settings. To
+reproduce the historical unverified-backup scenario, the disposable cluster must
+have archiving and data checksums off, with no WAL files archived. Do not change
+another database to satisfy this test. Passing means the guards reported the
+expected states, not that a restoration was performed or certified. See the
+[original audit](mission27/READINESS_AUDIT.md) for the historical observations.
+
 ## Results reporting
 
 Each phase's `docs/PROGRESS.md` entry includes the command and the counts pytest prints. A phase that cannot run a layer says so. It does not invent a pass.

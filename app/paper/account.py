@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.backtesting.accounting.ledger import Ledger
 from app.core.errors import ConfigError
 from app.database.models import WalletAddress
+from app.database.models.base import whole_rao
 from app.database.models.btps import PaperAccount, PaperEntry, PaperLeg, PaperReservation, PaperWorker
 from app.database.models.btss import StrategySignal
 from app.paper.boundary import rejected_identifier
@@ -35,7 +36,8 @@ class AccountSnapshot:
 
 def open_account(session: Session, name: str, initial_tao_rao: int, opened_at: datetime) -> AccountSnapshot:
     """Open an account with one TAO deposit. The same name and amount returns the stored account."""
-    if not name or initial_tao_rao <= 0:
+    initial_tao_rao = _whole(initial_tao_rao)
+    if not name or not initial_tao_rao:
         raise ConfigError("amount must be positive")
     if rejected_identifier(name) or session.get(WalletAddress, name) is not None:
         raise ConfigError("wallet")
@@ -122,6 +124,19 @@ def snapshot(session: Session, account_id: int, spots_rao: dict[int, int | None]
     )
 
 
+def lock_account_for_posting(session: Session, account_id: int) -> PaperAccount | None:
+    """Serialize cash and reservation writers; a stale PostgreSQL snapshot must retry.
+
+    SELECT FOR UPDATE alone doesn't invalidate a concurrent snapshot of the
+    child journal tables. An actual row version does, without altering history.
+    """
+    return session.scalar(
+        update(PaperAccount).where(PaperAccount.id == account_id)
+        .values(statement=PaperAccount.statement).returning(PaperAccount)
+        .execution_options(populate_existing=True, synchronize_session=False)
+    )
+
+
 def _append(
     session: Session,
     account_id: int,
@@ -131,8 +146,9 @@ def _append(
     tao_rao: int | None,
     alpha_rao: int | None,
 ) -> AccountSnapshot:
-    _account(session, account_id)
-    session.scalar(select(PaperAccount).where(PaperAccount.id == account_id).with_for_update())
+    tao_rao, alpha_rao = _whole(tao_rao), _whole(alpha_rao)
+    if lock_account_for_posting(session, account_id) is None:
+        raise ConfigError("missing_account")
     existing = session.scalar(select(PaperEntry).where(PaperEntry.account_id == account_id, PaperEntry.ref == ref))
     if existing is not None:
         if not _same(existing, kind, lifecycle_id, tao_rao, alpha_rao):
@@ -212,4 +228,7 @@ def _account(session: Session, account_id: int) -> PaperAccount:
 def _whole(value: object) -> int | None:
     if value is None:
         return None
-    return int(value)  # type: ignore[arg-type]
+    result = whole_rao(value)
+    if result is None:
+        raise ConfigError("expected nonnegative whole rao")
+    return result

@@ -72,3 +72,11 @@ def test_probability_of_overfitting_rises_when_the_in_sample_winner_fails_out_of
         rows.append(first + second)
     got = probability_of_overfitting(tuple(rows))
     assert got is not None and got > 0.0
+
+
+def test_net_selection_pbo_includes_the_last_observation_and_preserves_one_rao():
+    base = 10**64
+    stable = tuple(tuple(base + trial for _ in range(16)) for trial in range(4))
+    assert probability_of_overfitting(stable, metric="net_pnl") == 0
+    flipped = tuple(row + (base - 1000 * trial,) for trial, row in enumerate(stable))
+    assert probability_of_overfitting(flipped, metric="net_pnl") == 1

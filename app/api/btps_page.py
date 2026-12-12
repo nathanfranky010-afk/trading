@@ -26,9 +26,8 @@ from app.paper.acceptance import operational_status
 from app.paper.account import snapshot
 from app.paper.audit import TRANSITIONS
 from app.paper.database import STORE_PAPER, STORE_RESEARCH
-from app.paper.policy import FLAGS
+from app.paper.policy import FLAGS, stored_policy
 from app.paper.readiness import survey
-from app.paper.settings import RAO_PER_TAO
 from app.risk.decision import MAX_SPOT_AGE_BLOCKS, POLICY_VERSION
 
 
@@ -152,6 +151,7 @@ def _detail(session: Session, account: PaperAccount, database: str = "") -> str:
             ["Reserved", layout.tao(view.reserved_rao)],
             ["Available", layout.tao(view.available_rao)],
             ["Equity", layout.tao(None if latest is None else latest.equity_tao_rao)],
+            ["Equity basis", layout.text(None if latest is None else latest.valuation_method or "spot")],
             ["Realized PnL", layout.tao(view.realized_tao_rao)],
             ["Unrealized PnL", layout.tao(None)],
             ["Checkpoint", layout.text(None if worker is None else worker.last_signal_id)],
@@ -172,6 +172,7 @@ def _detail(session: Session, account: PaperAccount, database: str = "") -> str:
                 layout.text(order.action),
                 layout.text(order.reason),
                 layout.tao(order.requested_rao),
+                layout.tao(order.permitted_rao),
                 layout.tao(None if fill is None else fill.output_rao),
                 layout.tao(None if fill is None else fill.fee_rao),
             ]
@@ -180,10 +181,11 @@ def _detail(session: Session, account: PaperAccount, database: str = "") -> str:
     body = "".join(
         [
             layout.section("Account dashboard", balance + positions, "Cash is the virtual balance. Realized PnL is stored. Unrealized PnL is withheld until a mark is stored."),
-            layout.section("Equity", curve, "Stored snapshot equity. A missing equity point is not drawn as zero."),
+            layout.section("Equity", curve, "Stored equity on the latest valuation basis. A missing equity point is not drawn as zero."),
             layout.section(
                 "Orders and fills",
-                layout.table(["Status", "Action", "Reason", "Requested", "Output", "Fee"], order_rows, numeric={3, 4, 5})
+                layout.table(["Status", "Action", "Reason", "Requested (TAO)", "Permitted input", "Output", "Fee"],
+                             order_rows, numeric={3, 4, 5, 6})
                 or '<p class="muted">No orders yet.</p>',
             ),
             layout.section(
@@ -248,11 +250,11 @@ def _settings_form(
         '<span class="field-help">Virtual TAO credited once. 1 TAO is 1,000,000,000 rao, and more than 9 decimal places is refused. '
         "A second amount for the same name is refused, so saving again cannot mint capital. "
         "This is not a wallet deposit, and the field stays empty until you type an amount.</span></label>"
-        '<label id="step-size">Order size'
+        '<label id="step-size">Fixed BUY / partial exit size'
         f'<select name="order_size_tao">{"".join(options)}</select>'
-        f'<span class="field-help">1 TAO is the starting choice when that size is quoted. Quotes are stored only for {html.escape(listed)} TAO, '
-        "so another size cannot fill. Pick Select a quote size if you are not ready to choose.</span></label>"
-        "</fieldset>"
+        f'<span class="field-help">Configured quote sizes: {html.escape(listed)} TAO. Percentage BUYs use their calculated size instead.</span></label>'
+        + _capital_fields(values)
+        + "</fieldset>"
         '<fieldset id="step-risk"><legend>2. Set risk</legend>'
         "<label>Risk budget"
         f'<input name="risk_budget" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("risk_budget", ""))}">'
@@ -264,8 +266,11 @@ def _settings_form(
         f'<input name="stop_distance" inputmode="decimal" autocomplete="off" value="{html.escape(values.get("stop_distance", ""))}">'
         '<span class="field-help">Fraction d in that same rule. Set both fractions, or leave both blank. '
         "One without the other is refused. Zero and negative values are refused.</span></label>"
+        '<label><input type="checkbox" name="approve_capital_risk" value="on">Percentage sizing: approve this risk budget '
+        'and stop distance (first use or change)</label>'
         '<input type="hidden" name="policy_form" value="1">'
-        + f'<p class="field-help">Policy {html.escape(POLICY_VERSION)}. A checked gate refuses the buy when its input is missing. An unchecked gate skips that comparison. Neither gate sets execution_enabled.</p>'
+        + f'<p class="field-help">Policy: {html.escape(values.get("capital_version", POLICY_VERSION))}. '
+        'A checked gate requires its input. Percentage BUYs always require a quote, a drawdown check and the protected cash reserve.</p>'
         + "".join(_check(values, name, label, help_text) for name, label, help_text in _POLICY_FIELDS)
         + "<label>Maximum spot age, blocks"
         f'<input name="max_spot_age_blocks" inputmode="numeric" value="{html.escape(values.get("max_spot_age_blocks", ""))}">'
@@ -284,8 +289,8 @@ def _settings_form(
         f'<input name="range_end" inputmode="numeric" autocomplete="off" value="{html.escape(values.get("range_end", ""))}">'
         '<span class="field-help">Last block of that replay, inclusive. The mode must be HISTORICAL_REPLAY. '
         "The run is saved paused. Resume it only when you want the clock to walk signals in that range.</span></label>"
-        '<p class="field-help">Maximum positions, maximum loss, concentration, turnover, and portfolio exposure have no approved number. '
-        "Those caps stay unset. This form does not invent one.</p>"
+        '<p class="field-help">Percentage limits have no approved number until you set them. '
+        "A stop distance sizes risk; it does not guarantee the exit price or maximum loss.</p>"
         '<div id="step-arm"></div>'
         "<label>Arm the paper worker"
         f'<span><input type="checkbox" name="arm" value="on"{armed}> Store the worker as running</span>'
@@ -318,15 +323,21 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
     worker = session.get(PaperWorker, account.id)
     fields = {
         "name": account.name,
-        "opening_tao": format(Decimal(account.initial_tao_rao) / RAO_PER_TAO, "f"),
+        "opening_tao": format(layout.tao_amount(account.initial_tao_rao), "f"),
         "mode": account.mode or "",
         "run_id": account.run_id or "",
     }
     if worker is None:
         return fields
-    requested = Decimal(worker.requested_rao) / RAO_PER_TAO
+    requested = layout.tao_amount(worker.requested_rao)
     if requested == requested.to_integral_value():
         fields["order_size_tao"] = str(int(requested))
+    if worker.capital_policy is not None:
+        policy = stored_policy(worker)
+        fields["sizing_mode"] = "percentage"
+        fields["capital_version"] = policy.version
+        fields.update({k: str(v) for k, v in policy.capital.document().items()})
+        fields["allow_scale_in"] = "on" if policy.capital.allow_scale_in else "off"
     if worker.risk_budget is not None:
         fields["risk_budget"] = format(Decimal(worker.risk_budget), "f")
     if worker.stop_distance is not None:
@@ -337,7 +348,7 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
         fields[name] = "on" if getattr(worker, name) else "off"
     fields["max_spot_age_blocks"] = str(worker.max_spot_age_blocks)
     if worker.max_drawdown_rao is not None:
-        fields["max_drawdown_tao"] = format(Decimal(worker.max_drawdown_rao) / RAO_PER_TAO, "f")
+        fields["max_drawdown_tao"] = format(layout.tao_amount(worker.max_drawdown_rao), "f")
     replay = session.scalars(
         select(PaperReplayRun).where(PaperReplayRun.account_id == account.id).order_by(PaperReplayRun.updated_at.desc()).limit(1)
     ).first()
@@ -345,6 +356,39 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
         fields["range_start"] = str(replay.range_start)
         fields["range_end"] = str(replay.range_end)
     return fields
+
+
+def _capital_fields(values: dict[str, str]) -> str:
+    percentage = values.get("sizing_mode") == "percentage"
+    caps = {
+        "reserve_fraction": "Protected reserve / opening capital",
+        "purchase_fraction": "Purchase target / current equity",
+        "max_subnet_share": "Maximum subnet exposure / equity",
+        "max_total_share": "Maximum total exposure / equity",
+        "max_correlated_share": "Maximum correlation-weighted exposure / equity",
+        "max_pool_share": "Maximum BUY / pool TAO reserve",
+        "max_price_impact": "Maximum entry price impact",
+        "max_drawdown_fraction": "Halt new BUYs at this drawdown from peak equity",
+    }
+    inputs = "".join(
+        f'<label>{label}<input name="{key}" inputmode="decimal" value="{html.escape(values.get(key, ""))}"></label>'
+        for key, label in caps.items()
+    )
+    return (
+        '<label>BUY sizing<select name="sizing_mode"><option value="fixed">Fixed TAO</option>'
+        f'<option value="percentage"{" selected" if percentage else ""}>Percentage of equity</option></select></label>'
+        f'<details{" open" if percentage else ""}><summary>Percentage capital policy</summary>'
+        '<p>Set every limit for percentage sizing. Enter fractions: 0.10 means 10%. '
+        'The protected reserve stays tied to opening capital. Risk budget and stop distance are entered separately below.</p>'
+        + inputs
+        + '<label>Maximum simultaneous positions<input name="max_positions" inputmode="numeric" '
+        f'value="{html.escape(values.get("max_positions", ""))}"></label>'
+        '<label>Equity valuation<select name="valuation"><option value="spot">Spot</option>'
+        f'<option value="net_liquidation"{" selected" if values.get("valuation") == "net_liquidation" else ""}>'
+        'Full-position net liquidation</option></select></label>'
+        f'<label><input type="checkbox" name="allow_scale_in" value="on"{" checked" if values.get("allow_scale_in") == "on" else ""}>'
+        'Allow adding to held positions</label></details>'
+    )
 
 
 _POLICY_FIELDS = (
@@ -802,7 +846,8 @@ def _selected(current: str | None, choice: str) -> str:
 
 
 def _curve(points: list[PaperSnapshot]) -> str:
-    observed = [point.equity_tao_rao for point in points]
+    basis = (points[-1].valuation_method or "spot") if points else "spot"
+    observed = [point.equity_tao_rao if (point.valuation_method or "spot") == basis else None for point in points]
     if sum(point is not None for point in observed) < 2:
         return '<p class="muted">No stored equity curve.</p>'
     return layout.series_svg(observed)

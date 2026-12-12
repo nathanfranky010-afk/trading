@@ -32,8 +32,8 @@ try:
 except ConfigError as exc:
     paper_url = ""
     paper_error = str(exc)
-if paper_url and paper_url != live_url:
-    paper_engine = create_engine(paper_url, poolclass=NullPool)
+if paper_url and paper_url != historical_url:
+    paper_engine = live_engine if paper_url == live_url else create_engine(paper_url, poolclass=NullPool)
     paper_factory = sessionmaker(bind=paper_engine)
 app = create_app(
     sessionmaker(bind=live_engine),

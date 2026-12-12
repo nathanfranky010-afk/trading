@@ -143,14 +143,16 @@ def test_a_close_cursor_and_a_disabled_switch_do_not_skip() -> None:
     assert once is None
 
 
-def test_an_old_signal_behind_the_cursor_cannot_fill() -> None:
+def test_an_old_signal_behind_the_cursor_cannot_fill(monkeypatch) -> None:
     assert signal_is_stale(4000, "z", 100, "old") is True
     assert signal_is_stale(4000, "z", 4000, "z") is True
     assert signal_is_stale(4000, "z", 4001, "new") is False
-    signal = SimpleNamespace(as_of_block=100, signal_id="old")
+    signal = SimpleNamespace(as_of_block=100, signal_id="old", action="BUY")
     account = SimpleNamespace(mode="REALTIME_PAPER")
     worker = SimpleNamespace(last_block=4000, last_signal_id="z")
     session = _Session(account=account, worker=worker, signal=signal)
+    monkeypatch.setattr("app.paper.signal.lock_account_for_posting", lambda *_: account)
+    monkeypatch.setattr("app.paper.signal._previous_sized_buy", lambda *_: None)
     result = propose(session, Policy(), 34, "old", WHEN, 1_000_000_000, None)  # type: ignore[arg-type]
     assert result.reason == "stale_signal"
     assert result.decision is None
@@ -198,7 +200,7 @@ class _Session:
         self.added: list = []
         self.orders: list = []
 
-    def get(self, model, key):
+    def get(self, model, key, *, with_for_update=False):
         if model is PaperAccount:
             return self.account
         if model is PaperWorker:

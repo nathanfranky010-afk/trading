@@ -2,6 +2,8 @@
 
 Phase 01 names which formulas already exist and which are still unspecified. Unspecified formulas are not given stand-in equations here.
 
+The optional [quantitative analytics research study](../research/quant-analytics-v1.md) defines its own versioned methods and chronological comparisons; it does not change the published BTAS formulas below.
+
 ## Already specified in BTIS
 
 These stay the source of truth. BTAS calls the existing functions.

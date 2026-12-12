@@ -16,12 +16,13 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.database.models.base import whole_rao
 from app.database.models.btps import PaperAlert, PaperAttempt
 from app.database.models.btss import StrategySignal
 from app.paper.churn import exit_waiting
 from app.paper.policy_validate import EXIT_ACTIONS, _supersede, approved_exit_lifecycle_ids, validate_held_exits
 from app.paper.quotes import (
-    buy_needs_quote,
+    buy_waits_for_quote,
     clear_quote_hold,
     exit_needs_quote,
     held_exits_to_quote,
@@ -70,7 +71,7 @@ def _exit_quote_on_hold(
     from app.risk.decision import exit_alpha_rao
 
     held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
-    price = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+    price = whole_rao(signal.reference_price_rao)
     size = exit_alpha_rao(signal.action, requested_tao_rao, held, price)
     if size is None or not exit_needs_quote(
         signal.action, int(signal.lifecycle_id), int(signal.as_of_block), size, stored
@@ -148,20 +149,14 @@ def recheck_unvalidated(
             limit=limit,
         )
     signals = unvalidated_retries(session, account_id, watermark, max_lag_blocks, limit)
-    stored = stored_quote_keys(session, signals) if signals else set()
+    stored = stored_quote_keys(session, signals, capital=policy.capital is not None) if signals else set()
     cache: dict[tuple[int, int], tuple | None] = {}
     updated = 0
     for signal in signals:
         if (
             signal.action == "BUY"
             and signal_would_be_quoted(session, signal, account_id)
-            and buy_needs_quote(
-                signal.action,
-                int(signal.lifecycle_id),
-                int(signal.as_of_block),
-                int(requested_rao),
-                stored,
-            )
+            and buy_waits_for_quote(session, account_id, signal, policy, int(requested_rao), stored)
         ):
             continue
         if _exit_quote_on_hold(
@@ -237,7 +232,7 @@ def _recheck_min_hold(session, account_id, policy, requested_rao, watermark, lim
     signals = _deferred_exits(session, account_id, int(watermark), limit)
     if not signals:
         return 0
-    stored = stored_quote_keys(session, signals)
+    stored = stored_quote_keys(session, signals, capital=policy.capital is not None)
     cache: dict[tuple[int, int], tuple | None] = {}
     updated = 0
     for signal in signals:
@@ -247,7 +242,7 @@ def _recheck_min_hold(session, account_id, policy, requested_rao, watermark, lim
         from app.risk.decision import exit_alpha_rao
 
         held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
-        price = None if signal.reference_price_rao is None else int(signal.reference_price_rao)
+        price = whole_rao(signal.reference_price_rao)
         size = exit_alpha_rao(signal.action, int(requested_rao), held, price)
         if size is not None and exit_needs_quote(
             signal.action, int(signal.lifecycle_id), int(signal.as_of_block), size, stored

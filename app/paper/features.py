@@ -11,12 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.analytics.correlation import REGIME_VERSION, ReturnPoint, aligned, pearson
 from app.backtesting.metrics import _volatility
-from app.database.models import MarketRegime, SubnetPoolSnapshot
+from app.database.models import MarketRegime, SubnetLifecycle, SubnetPoolSnapshot
+from app.database.models.base import whole_rao
 from app.processing.anomalies import percent_change
 
 
@@ -27,6 +28,25 @@ class SpotFeatures:
     returns: tuple[Decimal, ...] | None
     volatility: Decimal | None
     drawdown_rao: int | None
+
+
+def observed_spots(
+    session: Session, lifecycles: set[int], block: int, max_age: int,
+) -> dict[int, tuple[int, int | None]]:
+    """Latest pool observation within the age limit, in the lifecycle held at the pin."""
+    if not lifecycles:
+        return {}
+    pool = SubnetPoolSnapshot
+    life = SubnetLifecycle
+    rows = session.execute(
+        select(pool.lifecycle_id, pool.block_number, pool.spot_price_rao).join(life, life.id == pool.lifecycle_id)
+        .where(pool.lifecycle_id.in_(lifecycles), pool.block_number.between(max(0, block - max_age), block),
+               life.first_seen_block <= pool.block_number, life.registered_at_block <= pool.block_number,
+               or_(life.ended_block.is_(None), life.ended_block > block))
+        .distinct(pool.lifecycle_id).order_by(pool.lifecycle_id, pool.block_number.desc())
+    )
+    # Don't replace an invalid latest observation with a favorable older price.
+    return {key: (height, whole_rao(price) or None) for key, height, price in rows}
 
 
 def spot_features(
@@ -90,14 +110,14 @@ def regime_label(session: Session, lifecycle_id: int, as_of_block: int) -> str |
 def _latest_spot(rows: list[SubnetPoolSnapshot]) -> int | None:
     for row in reversed(rows):
         if row.spot_price_rao is not None:
-            return int(row.spot_price_rao)
+            return whole_rao(row.spot_price_rao)
     return None
 
 
 def _reserve_at(rows: list[SubnetPoolSnapshot], block_number: int) -> int | None:
     for row in reversed(rows):
         if row.block_number == block_number and row.tao_reserve_rao is not None:
-            return int(row.tao_reserve_rao)
+            return whole_rao(row.tao_reserve_rao)
     return None
 
 
@@ -112,7 +132,7 @@ def spot_returns(session: Session, lifecycle_id: int, as_of_block: int) -> tuple
         )
         .order_by(SubnetPoolSnapshot.block_number)
     ).all()
-    return returns_from_spots([(int(block), int(price)) for block, price in rows])
+    return returns_from_spots([(block, observed) for block, price in rows if (observed := whole_rao(price)) is not None])
 
 
 def returns_from_spots(pairs: list[tuple[int, int]]) -> tuple[Decimal, ...] | None:
@@ -135,4 +155,4 @@ def returns_from_spots(pairs: list[tuple[int, int]]) -> tuple[Decimal, ...] | No
 
 
 def _spot_pairs(rows: list[SubnetPoolSnapshot]) -> list[tuple[int, int]]:
-    return [(int(row.block_number), int(row.spot_price_rao)) for row in rows if row.spot_price_rao is not None]
+    return [(row.block_number, price) for row in rows if (price := whole_rao(row.spot_price_rao)) is not None]

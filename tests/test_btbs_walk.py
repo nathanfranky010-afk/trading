@@ -77,3 +77,12 @@ def test_validation_stays_out_of_training_and_rolling_keeps_its_length() -> None
     )
     assert [fold.train_start for fold in rolling.folds] == [1, 3, 5]
     assert rolling.out_of_sample_equity_tao_rao is None
+
+
+def test_labels_reaching_embargo_or_validation_do_not_enter_selection() -> None:
+    rows = tuple(Observation(i, {2: 4, 3: 5}.get(i, i), i) for i in range(1, 9))
+    result = walk(rows, mode="expanding", train_blocks=3, embargo=1, validation_blocks=1,
+                  test_blocks=2, source_version="test", initial_capital_rao=100,
+                  select=lambda train: {"count": len(train)}, score_test=lambda rows, params: 0)
+    assert result.folds[0].purged_blocks == (2, 3)
+    assert result.folds[0].params == {"count": 1}

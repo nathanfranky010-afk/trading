@@ -825,7 +825,7 @@ def create_app(
         strategy: str | None = None,
         netuid: str | None = None,
         store: str | None = None,
-        session: Session = Depends(sessions),
+        session: Session = Depends(research_sessions),
     ) -> HTMLResponse:
         try:
             account_id = int(account) if account else None
@@ -866,7 +866,7 @@ def create_app(
         return HTMLResponse(body, status_code=status_code)
 
     @app.post("/paper/settings", response_class=HTMLResponse)
-    async def paper_settings(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+    async def paper_settings(request: Request, session: Session = Depends(research_sessions)) -> HTMLResponse:
         if not _same_origin(request):
             return HTMLResponse(
                 layout.page("Paper", layout.state_block(403, "invalid_argument", "Settings request came from another site."), active="/btps"),
@@ -918,7 +918,7 @@ def create_app(
         return RedirectResponse(f"/btps?account={account.account_id}&store={store_name}", status_code=303)
 
     @app.post("/paper/review", response_class=HTMLResponse)
-    async def paper_review(request: Request, session: Session = Depends(sessions)) -> HTMLResponse:
+    async def paper_review(request: Request, session: Session = Depends(research_sessions)) -> HTMLResponse:
         if not _same_origin(request):
             return HTMLResponse(
                 layout.page("Paper", layout.state_block(403, "invalid_argument", "Review request came from another site."), active="/btps"),
