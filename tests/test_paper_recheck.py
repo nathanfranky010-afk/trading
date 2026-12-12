@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.analytics.liquidity import MODEL_VERSION
 from app.config.loader import environment_value, project_root
 from app.database.models import (
     Block,
@@ -33,6 +34,9 @@ from app.paper.recheck import recheck_unvalidated, within_recheck_window
 from app.paper.worker import arm, returns_provider
 from app.strategy.registry import CONSUMER
 from app.strategy.validation import approve_strategy, validate_signal
+
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
+
 
 WHEN = datetime(2026, 12, 8, 6, tzinfo=timezone.utc)
 TAO = 1_000_000_000
@@ -211,7 +215,9 @@ def _market(session: Session, first: SubnetLifecycle, second: SubnetLifecycle, b
             block_number=block,
             direction="tao_to_alpha",
             size_rao=SIZE,
-            model_version="paper-v1",
+            model_version=MODEL_VERSION,
+            quoted_at=WHEN,
+            fee_rao=0,
             output_rao=ALPHA,
             slippage_rao=0,
             stale=False,

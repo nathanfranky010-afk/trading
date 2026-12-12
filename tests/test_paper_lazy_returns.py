@@ -100,7 +100,7 @@ def test_an_unvalidated_signal_does_not_load_returns(monkeypatch) -> None:
 
     monkeypatch.setattr("app.paper.signal.snapshot", lambda *args, **kwargs: SimpleNamespace(account_id=1))
     monkeypatch.setattr("app.paper.signal._persist", lambda *args, **kwargs: args[5])
-    monkeypatch.setattr("app.paper.signal.lock_account_for_posting", lambda *_: SimpleNamespace())
+    monkeypatch.setattr("app.paper.signal.lock_account_for_posting", lambda *_: SimpleNamespace(mode="REALTIME_PAPER"))
     monkeypatch.setattr("app.paper.signal._previous_sized_buy", lambda *_: None)
     signal = SimpleNamespace(
         signal_id="s",
@@ -119,6 +119,9 @@ def test_an_unvalidated_signal_does_not_load_returns(monkeypatch) -> None:
     class Session:
         def get(self, model, key, *, with_for_update=False):
             return signal if key == "s" else None
+
+        def scalar(self, _statement):
+            return None
 
     result = propose(Session(), _policy(), 1, "s", WHEN, TAO, None, returns_provider=provider)  # type: ignore[arg-type]
     assert result.reason == "unvalidated"

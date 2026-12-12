@@ -18,6 +18,7 @@ from app.database.models.btps import PaperAccount, PaperOrder, PaperReservation,
 from app.database.models.btss import StrategySignal
 from app.paper.account import AccountSnapshot, snapshot
 from app.paper.features import observed_spots
+from app.paper.pricing import ExecutionPin, Market
 from app.paper.universe import BASIS, METHOD, WINDOW
 from app.risk.capital import CapitalPlan, decimal_text, purchase_plan
 from app.risk.decision import MIN_CORRELATION_OBSERVATIONS, Policy
@@ -45,7 +46,7 @@ def _active_lifecycles(session: Session, lifecycles: set[int], block: int) -> di
 
 
 def position_marks(
-    session: Session, current: AccountSnapshot, signal: StrategySignal, method: str | None,
+    session: Session, current: AccountSnapshot, signal: Market, method: str | None,
     *, max_age: int, active: dict[int, int] | None = None, spots: dict[int, tuple[int, int | None]] | None = None,
 ) -> Marks:
     held = current.alpha_rao
@@ -73,6 +74,8 @@ def position_marks(
     assert method == "net_liquidation"
     for life, amount in held.items():
         quote = session.get(LiquidityEstimate, (life, block, "alpha_to_tao", amount, MODEL_VERSION))
+        if isinstance(signal, ExecutionPin) and not signal.accepts(quote):
+            quote = None
         value = usable_output(quote)
         if value is None:
             result.needed.append(QuoteRequest(life, active[life], block, "alpha_to_tao", amount))
@@ -137,14 +140,14 @@ def account_ahead_of_signal(session: Session, account_id: int, block: int, when:
 
 
 def assess_purchase(
-    session: Session, account_id: int, signal: StrategySignal, policy: Policy, *,
+    session: Session, account_id: int, signal: Market, policy: Policy, *,
     current: AccountSnapshot | None = None, evaluated_at: datetime | None = None,
 ) -> tuple[CapitalPlan, list[QuoteRequest]]:
     """Preview for quote collection; authorization recomputes under the ledger's account lock."""
     limits = policy.capital
     assert limits is not None and signal.action == "BUY"
     block, target = int(signal.as_of_block), int(signal.lifecycle_id)
-    when = evaluated_at or signal.as_of
+    when = evaluated_at or (signal.observed_at if isinstance(signal, ExecutionPin) else signal.as_of)
     metadata = {"block": block, "evaluated_at": when.isoformat(), "policy_version": policy.version, "valuation": limits.valuation}
     if account_ahead_of_signal(session, account_id, block, when):
         return CapitalPlan(None, None, "account_ahead_of_signal", None, metadata), []
@@ -177,7 +180,7 @@ def assess_purchase(
     assert size is not None
     exact = session.get(LiquidityEstimate, (target, block, "tao_to_alpha", size, MODEL_VERSION))
     plan.inputs["ceiling_quote"] = None if exact is None else quote_evidence(exact)
-    if exact is None or exact.stale:
+    if exact is None or exact.stale or (isinstance(signal, ExecutionPin) and not signal.accepts(exact)):
         return replace(plan, reason="no_quote", size_rao=None), [QuoteRequest(target, signal.netuid, block, "tao_to_alpha", size)]
     if not usable_output(exact):
         return replace(plan, reason="invalid_quote", size_rao=None), []
@@ -196,7 +199,8 @@ def assess_purchase(
             LiquidityEstimate.slippage_rao * ceiling.denominator <= LiquidityEstimate.size_rao * ceiling.numerator,
         ).order_by(LiquidityEstimate.size_rao.desc()))
         # PostgreSQL's NUMERIC NaN compares greater than zero. SQL alone is not validation.
-        chosen = next((row for row in candidates if usable_output(row)), None)
+        chosen = next((row for row in candidates if usable_output(row)
+                       and (not isinstance(signal, ExecutionPin) or signal.accepts(row))), None)
         if chosen is None:
             return replace(plan, reason="impact_cap", size_rao=None), []
         plan = replace(plan, size_rao=int(chosen.size_rao), binding="impact_cap")

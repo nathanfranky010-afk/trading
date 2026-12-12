@@ -200,6 +200,9 @@ class _Session:
         self.added: list = []
         self.orders: list = []
 
+    def scalar(self, _statement):
+        return None  # This cursor fixture contains no completed order.
+
     def get(self, model, key, *, with_for_update=False):
         if model is PaperAccount:
             return self.account

@@ -106,6 +106,7 @@ make desk
 
 | Document | Contents |
 | --- | --- |
+| [Paper fill clock and mean-reversion exit](docs/research/paper-forward-pricing-v1.md) | Audit legacy fills and compare the opt-in exit under executable paper prices |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Modules, constraints, and acceptance criteria |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Processes, boundaries, and module interfaces |
 | [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | Tables, keys, partitioning, and the ER diagram |

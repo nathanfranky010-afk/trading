@@ -24,6 +24,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.analytics.liquidity import MODEL_VERSION
 from app.config.loader import environment_value, load_config, project_root
 from app.database.models import Block, LiquidityEstimate, SubnetLifecycle
 from app.database.models.btps import PaperAttempt, PaperEntry, PaperOrder
@@ -428,13 +429,13 @@ def _lifecycle(session: Session) -> int:
     return row.id
 
 
-def _version(session: Session, name: str) -> StrategyVersion:
+def _version(session: Session, name: str, moment: datetime = WHEN) -> StrategyVersion:
     session.add(Strategy(id=name, name=name, status="RESEARCH", validation_status="UNVALIDATED"))
     session.flush()
-    version = StrategyVersion(strategy_id=name, version="0", code_hash=name, config_hash=name, created_at=WHEN)
+    version = StrategyVersion(strategy_id=name, version="0", code_hash=name, config_hash=name, created_at=moment)
     session.add(version)
     session.flush()
-    session.add(StrategyRun(version_id=version.id, evaluated_at=WHEN, status="completed"))
+    session.add(StrategyRun(version_id=version.id, evaluated_at=moment, status="completed"))
     session.flush()
     return version
 
@@ -491,7 +492,9 @@ def _book_exit(connection, session: Session, lifecycle: int, block: int, *, alph
             block_number=block,
             direction="alpha_to_tao",
             size_rao=alpha_rao,
-            model_version="paper-v1",
+            model_version=MODEL_VERSION,
+            quoted_at=WHEN,
+            fee_rao=0,
             output_rao=TAO,
             slippage_rao=0,
             stale=False,

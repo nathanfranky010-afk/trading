@@ -19,7 +19,7 @@ from app.strategy.capital_flow import CapitalFlowStrategy
 from app.strategy.fusion import FusionStrategy
 from app.strategy.fusion import _WEIGHTS as FUSION_WEIGHTS
 from app.strategy.liquidity import LiquidityStrategy
-from app.strategy.mean_reversion import MeanReversionStrategy
+from app.strategy.mean_reversion import MeanReversionStrategy, RECOVERY_EXIT
 from app.strategy.ml import MachineLearningStrategy
 from app.strategy.momentum import MomentumStrategy
 from app.strategy.protocol import Strategy, UnconfiguredStrategy
@@ -196,12 +196,14 @@ def catalog() -> tuple[Definition, ...]:
                 Field("lookback", "Lookback", "integer", "prior closes", False, mean.window, "z uses this many earlier closes. The current close is excluded.", True),
                 Field("entry_z", "Entry z", "decimal", "z", False, mean.entry_z, "BUY when z is at or below this level and net flow is not negative.", True),
                 Field("exit_z", "Exit z", "decimal", "z", False, mean.exit_z, "SELL when z is at or above this level and a long is stored.", True),
-                Field("invalidate_z", "Invalidation z", "decimal", "z", False, mean.invalidate_z, "z at or below this level blocks. It must be below the entry.", True),
+                Field("invalidate_z", "Invalidation z", "decimal", "z", False, mean.invalidate_z, "At or below this z, new entries are blocked. The exit policy governs an existing long.", True),
+                Field("exit_policy", "Exit policy", "text", "version", False, RECOVERY_EXIT,
+                      "recovery-only-v0 blocks invalidation; invalidation-exit-v1 signals SELL for an observed long.", False),
             ),
             (
                 FixedRule("z", "z is (price - mean) / sample standard deviation, divisor n - 1. Zero variance returns no z."),
                 FixedRule("order", "Invalidation is tested before entry."),
-                FixedRule("regime", "The stored regime label must be range_bound. This rule does not classify prices."),
+                FixedRule("regime", "Entry and recovery require range_bound. An observed challenger invalidation can exit a long in any regime."),
             ),
             (
                 ContextInput("closes_rao", "Closed spot prices, in rao."),

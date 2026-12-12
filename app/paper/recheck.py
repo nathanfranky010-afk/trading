@@ -17,7 +17,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.database.models.base import whole_rao
-from app.database.models.btps import PaperAlert, PaperAttempt
+from app.database.models.btps import PaperAccount, PaperAlert, PaperAttempt
 from app.database.models.btss import StrategySignal
 from app.paper.churn import exit_waiting
 from app.paper.policy_validate import EXIT_ACTIONS, _supersede, approved_exit_lifecycle_ids, validate_held_exits
@@ -33,6 +33,7 @@ from app.paper.quotes import (
     stored_quote_keys,
 )
 from app.paper.signal import propose
+from app.paper.pricing import PENDING, planned_markets
 from app.strategy.validation import approved_version_ids
 
 RECHECK_LIMIT = 10
@@ -149,17 +150,20 @@ def recheck_unvalidated(
             limit=limit,
         )
     signals = unvalidated_retries(session, account_id, watermark, max_lag_blocks, limit)
-    stored = stored_quote_keys(session, signals, capital=policy.capital is not None) if signals else set()
+    markets = planned_markets(session, session.get(PaperAccount, account_id), signals, policy.max_spot_age_blocks) if signals else {}
+    stored = stored_quote_keys(session, [p for p in markets.values() if p is not None and not p.delayed], capital=policy.capital is not None)
     cache: dict[tuple[int, int], tuple | None] = {}
     updated = 0
     for signal in signals:
+        pin = markets.get(signal.signal_id)
+        source_clock = pin is not None and not pin.delayed
         if (
-            signal.action == "BUY"
+            source_clock and signal.action == "BUY"
             and signal_would_be_quoted(session, signal, account_id)
-            and buy_waits_for_quote(session, account_id, signal, policy, int(requested_rao), stored)
+            and buy_waits_for_quote(session, account_id, pin, policy, int(requested_rao), stored)
         ):
             continue
-        if _exit_quote_on_hold(
+        if source_clock and _exit_quote_on_hold(
             session,
             account_id,
             signal,
@@ -180,7 +184,7 @@ def recheck_unvalidated(
             returns_provider=returns_for(session, signal, cache),
             ignore_cursor_stale=True,
         )
-        if proposal.reason == "unvalidated":
+        if proposal.reason == "unvalidated" or proposal.reason in PENDING:
             continue
         attempt = session.scalar(
             select(PaperAttempt).where(
@@ -232,7 +236,8 @@ def _recheck_min_hold(session, account_id, policy, requested_rao, watermark, lim
     signals = _deferred_exits(session, account_id, int(watermark), limit)
     if not signals:
         return 0
-    stored = stored_quote_keys(session, signals, capital=policy.capital is not None)
+    markets = planned_markets(session, session.get(PaperAccount, account_id), signals, policy.max_spot_age_blocks)
+    stored = stored_quote_keys(session, [p for p in markets.values() if p is not None and not p.delayed], capital=policy.capital is not None)
     cache: dict[tuple[int, int], tuple | None] = {}
     updated = 0
     for signal in signals:
@@ -244,7 +249,8 @@ def _recheck_min_hold(session, account_id, policy, requested_rao, watermark, lim
         held = int(snapshot(session, account_id).alpha_rao.get(int(signal.lifecycle_id), 0))
         price = whole_rao(signal.reference_price_rao)
         size = exit_alpha_rao(signal.action, int(requested_rao), held, price)
-        if size is not None and exit_needs_quote(
+        pin = markets.get(signal.signal_id)
+        if pin is not None and not pin.delayed and size is not None and exit_needs_quote(
             signal.action, int(signal.lifecycle_id), int(signal.as_of_block), size, stored
         ):
             passes, waited = quote_hold_progress(account_id, signal.signal_id, int(watermark))
@@ -263,7 +269,7 @@ def _recheck_min_hold(session, account_id, policy, requested_rao, watermark, lim
             returns_provider=returns_for(session, signal, cache),
             ignore_cursor_stale=True,
         )
-        if proposal.reason == "min_hold":
+        if proposal.reason == "min_hold" or proposal.reason in PENDING:
             continue
         attempt = session.scalar(
             select(PaperAttempt).where(

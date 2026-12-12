@@ -21,6 +21,7 @@ from app.database.models.base import RAO_PER_TAO, whole_rao
 from app.database.models.btas import LiquidityEstimate
 from app.database.models.btss import StrategySignal
 from app.paper.universe import quote_candidates, quote_query_start
+from app.paper.pricing import ExecutionPin
 from app.workers.backtest import _store
 
 TRADED = {**DIRECTIONS, "REDUCE": "alpha_to_tao"}
@@ -90,6 +91,7 @@ def quote_plan(signals, sizes_tao, stored: set[tuple[int, int, str, int]]) -> li
 
 
 def stored_quote_keys(session: Session, signals, *, capital: bool = False) -> set[tuple[int, int, str, int]]:
+    signals = list(signals)
     lifecycles = {int(signal.lifecycle_id) for signal in signals}
     blocks = {int(signal.as_of_block) for signal in signals}
     if not lifecycles or not blocks:
@@ -102,8 +104,15 @@ def stored_quote_keys(session: Session, signals, *, capital: bool = False) -> se
     if capital:
         statement = statement.where(LiquidityEstimate.model_version == MODEL_VERSION)
     rows = session.scalars(statement).all()
-    return {(row.lifecycle_id, row.block_number, row.direction, int(row.size_rao)) for row in rows
-            if usable_output(row, require_fee=capital) is not None}
+    pins = {(s.lifecycle_id, s.as_of_block): s for s in signals if isinstance(s, ExecutionPin)}
+    stored = set()
+    for row in rows:
+        pin = pins.get((row.lifecycle_id, row.block_number))
+        output = usable_output(row, require_fee=capital or pin is not None)
+        if output is None or (pin is not None and (not pin.accepts(row) or output == 0)):
+            continue
+        stored.add((row.lifecycle_id, row.block_number, row.direction, int(row.size_rao)))
+    return stored
 
 
 def held_exits_to_quote(session: Session, account_id: int, watermark: int | None, max_lag_blocks: int) -> list[StrategySignal]:

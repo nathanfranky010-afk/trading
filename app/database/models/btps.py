@@ -197,6 +197,7 @@ class PaperFill(BtpsBase):
     size_rao: Mapped[Decimal] = mapped_column(RAO)
     output_rao: Mapped[Decimal] = mapped_column(RAO)
     fee_rao: Mapped[Decimal | None] = mapped_column(RAO)
+    execution_evidence: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     execution_enabled: Mapped[bool] = mapped_column(Boolean)
 
 

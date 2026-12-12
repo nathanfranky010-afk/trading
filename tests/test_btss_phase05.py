@@ -2,10 +2,15 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
+import json
 
+import pytest
+
+from app.core.errors import ConfigError
 from app.strategy.contracts import MarketSnapshot, PortfolioSnapshot, StrategyContext, SubnetIdentity
-from app.strategy.mean_reversion import MeanReversionStrategy, zscore
+from app.strategy.mean_reversion import INVALIDATION_EXIT, RECOVERY_EXIT, MeanReversionStrategy, zscore
 from app.strategy.momentum import MomentumStrategy
+from app.strategy.schema import normalize
 
 WHEN = datetime(2026, 11, 19, tzinfo=timezone.utc)
 
@@ -95,3 +100,29 @@ def test_reversion_boundaries_and_regime() -> None:
     assert strategy.evaluate(_context((1, 2), regime="range_bound", flow=0)).reasons == ("warmup",)
     held_exit = strategy.evaluate(_context(priors + (2,), regime="range_bound", flow=0, held=4))
     assert held_exit.action == "SELL"
+
+
+def test_invalidation_challenger_changes_exits_not_entries_or_historical_config_hashes():
+    original = MeanReversionStrategy()
+    candidate = MeanReversionStrategy()
+    old_hash = original.validate_config({"lookback": 3})
+    assert original.validate_config({"lookback": 3, "exit_policy": RECOVERY_EXIT}) == old_hash
+    assert "exit_policy" not in json.loads(old_hash)
+    parameters = {"lookback": 3, "exit_policy": INVALIDATION_EXIT}
+    assert candidate.validate_config(parameters) == normalize("mean_reversion", parameters).canonical != old_hash
+    # Prior mean 12, sample SD 1. Positive prices, exactly at the -3 threshold.
+    invalidated = (11, 12, 13, 9)
+    for held in (None, 0):
+        assert candidate.evaluate(_context(invalidated, held=held)).action == "BLOCKED"
+        assert candidate.evaluate(_context((11, 12, 13, 10), held=held)).action == "BUY"
+    for regime, flow in [("range_bound", 1), ("bearish", -1), (None, None)]:
+        context = _context(invalidated, held=2, regime=regime, flow=flow)
+        assert original.evaluate(context).action == "BLOCKED"
+        decision = candidate.evaluate(context)
+        assert decision.action == "SELL" and decision.reasons == ("reversion_invalidated",)
+        assert decision.factors[0].value == Decimal("-3")
+    assert candidate.evaluate(_context((11, None, 13, 9), held=2)).action == "BLOCKED"
+    assert candidate.evaluate(_context((12, 12, 12, 9), held=2)).action == "NO_SIGNAL"
+    assert candidate.evaluate(_context((11, 12, 13, 12), held=2)).reasons == ("reversion_exit",)
+    with pytest.raises(ConfigError, match="exit_policy"):
+        normalize("mean_reversion", {"exit_policy": "unknown"})

@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.analytics.liquidity import MODEL_VERSION
 from app.config.loader import environment_value, project_root
 from app.database.models import Block, LiquidityEstimate, MarketRegime, SubnetCorrelation, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.models.btps import PaperAttempt, PaperEntry
@@ -25,6 +26,9 @@ from app.paper.follow import consider_follow_skip
 from app.paper.worker import arm, run_once
 from app.strategy.registry import CONSUMER
 from app.strategy.validation import approve_strategy, validate_signal
+
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
+
 
 WHEN = datetime(2026, 12, 8, 8, tzinfo=timezone.utc)
 TAO = 1_000_000_000
@@ -42,7 +46,7 @@ def _url() -> str:
     return url
 
 
-def test_a_passed_validated_buy_is_processed_and_an_unvalidated_one_is_retried() -> None:
+def test_a_passed_validated_buy_is_processed_and_an_unvalidated_one_is_retried(monkeypatch) -> None:
     url = _url()
     cfg = Config(str(project_root() / "alembic.ini"))
     cfg.set_main_option("script_location", str(project_root() / "migrations"))
@@ -102,9 +106,18 @@ def test_a_passed_validated_buy_is_processed_and_an_unvalidated_one_is_retried()
             assert _reason(session, old.signal_id) is None
             assert _reason(session, hold.signal_id) is None
             assert _reason(session, fresh.signal_id) is None
-            validate_signal(session, later.signal_id, "research-operator", WHEN + timedelta(hours=1), WHEN)
             run_once(session, account.account_id, limit=20)
             assert _reason(session, fresh.signal_id) == "approved"
+            # Approval arrives after the other position was posted. Recheck must not use
+            # the passed signal's older price or mark that new position at an earlier block.
+            validate_signal(session, later.signal_id, "research-operator", WHEN + timedelta(hours=1), WHEN + timedelta(seconds=1))
+            observed = WHEN + timedelta(seconds=5)
+            session.add(Block(block_number=ready + 1, block_hash=f"skip-{ready + 1}", parent_hash=f"skip-{ready}",
+                              block_time=observed, spec_version=493, source="live"))
+            session.flush()
+            _book(session, second, ready + 1, quoted_at=observed)
+            monkeypatch.setattr("app.paper.pricing.utc_now", lambda: observed)
+            run_once(session, account.account_id, limit=20)
             assert _reason(session, later.signal_id) == "approved"
             assert _buys(session, account.account_id) == 2
             run_once(session, account.account_id, limit=20)
@@ -153,7 +166,7 @@ def _lifecycles(session: Session, block: int) -> tuple[SubnetLifecycle, SubnetLi
     return first, second
 
 
-def _book(session: Session, lifecycle: SubnetLifecycle, block: int) -> None:
+def _book(session: Session, lifecycle: SubnetLifecycle, block: int, *, quoted_at=WHEN) -> None:
     for offset, price in ((-2, 100), (-1, 110), (0, 121)):
         session.add(
             SubnetPoolSnapshot(
@@ -170,7 +183,9 @@ def _book(session: Session, lifecycle: SubnetLifecycle, block: int) -> None:
             block_number=block,
             direction="tao_to_alpha",
             size_rao=SIZE,
-            model_version="paper-v1",
+            model_version=MODEL_VERSION,
+            quoted_at=quoted_at,
+            fee_rao=0,
             output_rao=ALPHA,
             slippage_rao=0,
             stale=False,

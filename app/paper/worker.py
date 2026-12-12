@@ -31,6 +31,7 @@ from app.paper.quotes import (
     stored_quote_keys,
 )
 from app.paper.recheck import within_recheck_window
+from app.paper.pricing import PENDING, planned_markets
 from app.risk.decision import exit_alpha_rao
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
@@ -145,7 +146,9 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
     account = session.get(PaperAccount, account_id)
     realtime = account is not None and account.mode == "REALTIME_PAPER"
     pending = list(_pending(session, row, checkpoint.watermark_block, limit))
-    stored_quotes = stored_quote_keys(session, pending, capital=policy.capital is not None) if realtime else set()
+    markets = planned_markets(session, account, pending, policy.max_spot_age_blocks) if realtime else {}
+    synchronous = [pin for pin in markets.values() if pin is not None and not pin.delayed]
+    stored_quotes = stored_quote_keys(session, synchronous, capital=policy.capital is not None) if realtime else set()
     from app.paper.account import snapshot
     from app.paper.churn import buy_on_cooldown, exit_waiting
     from app.paper.policy_validate import approved_exit_lifecycle_ids
@@ -163,6 +166,9 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         else set()
     )
     for signal in pending:
+        # Delayed trades wait for their execution pin in propose(), never the original quote.
+        pin = markets.get(signal.signal_id)
+        source_clock = pin is not None and not pin.delayed
         block = session.get(Block, signal.as_of_block)
         if block is None:
             return _pause(session, row, "missing_block")
@@ -193,7 +199,7 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         # A sell whose own block is inside the minimum hold is not quoted and
         # does not hold the cursor. The watermark cannot make that signal eligible.
         holding = realtime and exit_waiting(session, account_id, signal, int(checkpoint.watermark_block))
-        if realtime and attempt is None and exit_missing and not holding:
+        if realtime and source_clock and attempt is None and exit_missing and not holding:
             passes, waited = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
             decision = quote_hold_decision(quotable=True, passes_waited=passes, blocks_waited=waited)
             if decision == "wait":
@@ -215,8 +221,8 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         cooling = realtime and signal.action == "BUY" and buy_on_cooldown(
             session, account_id, signal, int(checkpoint.watermark_block)
         )
-        if realtime and attempt is None and not cooling and buy_waits_for_quote(
-            session, account_id, signal, policy, int(row.requested_rao), stored_quotes,
+        if realtime and source_clock and attempt is None and not cooling and buy_waits_for_quote(
+            session, account_id, pin, policy, int(row.requested_rao), stored_quotes,
         ):
             passes, blocks = quote_hold_progress(account_id, signal.signal_id, int(checkpoint.watermark_block))
             decision = quote_hold_decision(
@@ -260,6 +266,8 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
             except ConfigError as exc:
                 reason = str(exc)
                 decision_id = None
+            if reason in PENDING:
+                break
             session.add(
                 PaperAttempt(
                     account_id=account_id,

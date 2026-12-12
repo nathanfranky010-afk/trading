@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.analytics.liquidity import MODEL_VERSION
 from app.database.models import LiquidityEstimate, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.models.btps import PaperAttempt, PaperEntry
 from app.database.models.btss import StrategySignal
@@ -49,6 +50,9 @@ from tests.test_paper_exit_gates import (
 from tests.test_paper_exit_quote import _block, _enable
 from app.workers.paper import _quote_plan
 from app.database.models.btps import PaperAccount
+
+
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
 
 
 def test_paper_has_no_forced_exit() -> None:
@@ -119,7 +123,9 @@ def test_a_sell_inside_the_hold_is_deferred_and_fills_after(monkeypatch) -> None
                         block_number=sell_block,
                         direction="tao_to_alpha",
                         size_rao=TAO,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=1_000,
                         slippage_rao=0,
                         stale=False,
@@ -179,7 +185,9 @@ def test_a_forced_exit_bypasses_the_hold(monkeypatch) -> None:
                         block_number=sell_block,
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,
@@ -245,7 +253,9 @@ def test_a_rebuy_inside_the_cooldown_is_rejected_and_a_later_or_other_buy_is_not
                         block_number=sell_block,
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,
@@ -259,7 +269,9 @@ def test_a_rebuy_inside_the_cooldown_is_rejected_and_a_later_or_other_buy_is_not
                             block_number=block,
                             direction="tao_to_alpha",
                             size_rao=TAO,
-                            model_version="paper-v1",
+                            model_version=MODEL_VERSION,
+                            quoted_at=WHEN,
+                            fee_rao=0,
                             output_rao=1_000,
                             slippage_rao=0,
                             stale=False,
@@ -391,7 +403,9 @@ def test_a_cooldown_buy_requests_no_quote_and_does_not_hold_the_pass(monkeypatch
                         block_number=sell_block,
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,
@@ -403,7 +417,9 @@ def test_a_cooldown_buy_requests_no_quote_and_does_not_hold_the_pass(monkeypatch
                         block_number=buy_block,
                         direction="tao_to_alpha",
                         size_rao=TAO,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=1_000,
                         slippage_rao=0,
                         stale=False,
@@ -492,7 +508,9 @@ def test_a_deferred_reduce_below_the_lag_floor_loses_to_a_newer_exit() -> None:
                         block_number=reduce_block,
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,
@@ -579,7 +597,9 @@ def test_reentry_uses_the_buy_block_and_rejects_a_same_block_rebuy(monkeypatch) 
                         block_number=sell_block,
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,
@@ -593,7 +613,9 @@ def test_reentry_uses_the_buy_block_and_rejects_a_same_block_rebuy(monkeypatch) 
                             block_number=block,
                             direction="tao_to_alpha",
                             size_rao=TAO,
-                            model_version="paper-v1",
+                            model_version=MODEL_VERSION,
+                            quoted_at=WHEN,
+                            fee_rao=0,
                             output_rao=1_000,
                             slippage_rao=0,
                             stale=False,
@@ -689,7 +711,9 @@ def test_min_hold_uses_the_sell_block_not_the_watermark(monkeypatch) -> None:
                         block_number=ready_block,
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,

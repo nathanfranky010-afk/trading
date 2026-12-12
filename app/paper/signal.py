@@ -13,17 +13,18 @@ from sqlalchemy.orm import Session
 from app.database.models import SubnetLifecycle
 from app.analytics.liquidity import MODEL_VERSION as QUOTE_MODEL, usable_output
 from app.core.errors import ConfigError
-from app.database.models.base import whole_rao
 from app.database.models.btps import PaperEntry, PaperFill, PaperOrder, PaperReservation, PaperSnapshot
 from app.database.models.btss import StrategyCheckpoint, StrategySignal, StrategyVersion
-from app.paper.capital import account_ahead_of_signal, assess_purchase, peak_equity as _peak_equity, position_marks
+from app.paper.capital import account_ahead_of_signal, assess_purchase, peak_equity as _peak_equity, position_marks, quote_evidence
 from app.paper.capital import held_spot_prices as held_spot_prices, mark_held_spots as mark_held_spots
 from app.paper.account import AccountSnapshot, lock_account_for_posting, post_buy, post_sell, snapshot
 from app.strategy.inputs import holdings_at
 from app.paper.follow import realtime_signal_is_stale
 from app.paper.universe import signal_outside_universe
 from app.paper.boundary import PaperAuthorization
-from app.risk.decision import Decision, Policy
+from app.paper import pricing
+from app.paper.pricing import ExecutionPin, Market
+from app.risk.decision import Decision, Policy, exit_alpha_rao
 from app.risk.paper import PaperBook, order_quote, paper
 from app.risk.capital import CAPITAL_VERSION
 from app.risk.store import stored_decision
@@ -61,7 +62,17 @@ def propose(
     if authorization is not None:
         if account is None or account.mode != authorization.mode or account.run_id != authorization.run_id:
             return Proposal("run_mismatch", None, 0, None, False)
+    realtime = account is not None and account.mode == "REALTIME_PAPER"
+    if realtime:
+        evaluated_at = pricing.utc_now()
     signal = session.get(StrategySignal, signal_id) if signal_id else None
+    if realtime and signal is not None:
+        # A completed exit is still the same fill after the position closes or the signal expires.
+        filled = session.scalar(select(PaperOrder).where(
+            PaperOrder.account_id == account_id, PaperOrder.signal_id == signal_id, PaperOrder.status == "filled",
+        ).order_by(PaperOrder.id).limit(1))
+        if filled is not None:
+            return Proposal(filled.reason, stored_decision(session, filled.decision_id), 0, filled.policy_version, False)
     if signal is not None and signal.action == "BUY":
         previous = _previous_sized_buy(session, policy, account_id, signal, evaluated_at)
         if previous is not None:
@@ -83,7 +94,7 @@ def propose(
             evaluated_at,
             Proposal(blocked or "missing_signal", None, 0, policy_version, False),
             authorization,
-            policy=policy,
+            policy=policy, mark_snapshot=not realtime,
         )
     if signal.action not in {"SELL", "REDUCE"} and signal_outside_universe(
         session, signal.lifecycle_id, signal.as_of_block
@@ -96,30 +107,77 @@ def propose(
             evaluated_at,
             Proposal("outside_universe", None, 0, policy_version, False),
             authorization,
-            policy=policy,
+            policy=policy, mark_snapshot=not realtime,
         )
+    market = signal
+    if realtime:
+        market, reason = pricing.execution_market(
+            session, account, signal, observed_at=evaluated_at, max_spot_age=policy.max_spot_age_blocks,
+        )
+        if market is None:
+            refusal = Proposal(reason, None, 0, policy_version, False)
+            if reason == "awaiting_execution_block":
+                return refusal
+            if reason in {"stale", "missed_execution_window"}:
+                _release(session, account_id, signal_id, evaluated_at)
+            return _persist(session, account_id, signal, requested_rao, evaluated_at, refusal, authorization,
+                            policy=policy, mark_snapshot=False)
+        if account_ahead_of_signal(session, account_id, market.as_of_block, evaluated_at):
+            return _persist(session, account_id, signal, requested_rao, evaluated_at,
+                            Proposal("account_ahead_of_signal", None, 0, policy_version, False),
+                            authorization, policy=policy, mark_snapshot=False)
+        if market.delayed and signal.action == "BUY" and signal_outside_universe(session, signal.lifecycle_id, market.as_of_block):
+            return _persist(session, account_id, signal, requested_rao, evaluated_at,
+                            Proposal("outside_universe", None, 0, policy_version, False),
+                            authorization, policy=policy, mark_snapshot=False)
+        if market.delayed and returns is None:
+            from app.paper.features import spot_returns
+
+            returns_provider = lambda: spot_returns(session, market.lifecycle_id, market.as_of_block)
     book = _book(
         session,
         current,
         int(account.initial_tao_rao),
-        signal,
+        market,
         evaluated_at,
         requested_rao,
         returns,
         None if returns is not None else returns_provider,
         policy,
     )
+    if isinstance(market, ExecutionPin) and market.delayed:
+        if book.capital_plan is not None:
+            waiting = book.capital_plan.reason in {"no_quote", "missing_mark"}
+        else:
+            size = requested_rao if signal.action == "BUY" else exit_alpha_rao(
+                signal.action, requested_rao, book.held_alpha_rao, market.reference_price_rao,
+            )
+            waiting = size is not None and order_quote(session, market, size) is None
+        if waiting:
+            # Do not memoize a rejected risk decision before the quote collector can deliver.
+            return Proposal("awaiting_execution_quote", None, 0, policy_version, False)
     decision = paper(session, policy, signal.signal_id, book, account_id=account_id)
+    receipt = None
+    if isinstance(market, ExecutionPin):
+        evaluated_at = pricing.utc_now()  # Admission must still be timely after sizing and risk checks.
     if _filled(session, current.account_id, decision.decision_id):
         proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
+    elif isinstance(market, ExecutionPin) and not market.observed_at <= evaluated_at < market.deadline:
+        _release(session, current.account_id, signal.signal_id, evaluated_at)
+        proposal = Proposal("missed_execution_window", decision, 0, decision.policy_version, False)
     elif _expired(signal, evaluated_at):
         _release(session, current.account_id, signal.signal_id, evaluated_at)
         reason = decision.reason if decision.verdict == "REJECT" else "stale"
         proposal = Proposal(reason, decision, 0, decision.policy_version, False)
     else:
         reserved = _hold(session, current.account_id, signal, decision, evaluated_at)
-        if reserved and _fill(session, current.account_id, signal, decision, evaluated_at):
+        receipt = _fill(session, current.account_id, signal, market, decision, evaluated_at) if reserved else None
+        if receipt is not None:
             proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
+        elif reserved and isinstance(market, ExecutionPin) and market.delayed:
+            # A saved decision without a usable receipt cannot tie up cash or settle on a later block.
+            _release(session, current.account_id, signal.signal_id, evaluated_at)
+            proposal = Proposal("unusable_execution_receipt", decision, 0, decision.policy_version, False)
         elif decision.verdict in {"APPROVE", "REDUCE"} and reserved:
             proposal = Proposal("no_quote", decision, reserved, decision.policy_version, False)
         else:
@@ -127,7 +185,7 @@ def propose(
     return _persist(
         session, account_id, signal, decision.requested_rao, evaluated_at, proposal, authorization,
         equity_before_tao_rao=book.equity_rao,
-        policy=policy,
+        policy=policy, market=market, receipt=receipt,
     )
 
 
@@ -219,7 +277,7 @@ def _book(
     session: Session,
     current: AccountSnapshot,
     opening_rao: int,
-    signal: StrategySignal,
+    signal: Market,
     evaluated_at: datetime,
     requested_rao: int | None,
     returns,
@@ -247,10 +305,11 @@ def _book(
         holdings_rao=_pinned_holdings(session, current.account_id, signal.as_of_block),
         returns_provider=returns_provider,
         capital_plan=plan,
+        execution_pin=signal if isinstance(signal, ExecutionPin) else None,
     )
 
 
-def _marked_snapshot(session: Session, current: AccountSnapshot, signal: StrategySignal, policy: Policy | None) -> AccountSnapshot:
+def _marked_snapshot(session: Session, current: AccountSnapshot, signal: Market, policy: Policy | None) -> AccountSnapshot:
     policy = policy or Policy()
     method = None if policy.capital is None else policy.capital.valuation
     marks = position_marks(session, current, signal, method, max_age=policy.max_spot_age_blocks)
@@ -287,7 +346,9 @@ def _hold(session: Session, account_id: int, signal: StrategySignal, decision: D
     if decision.verdict not in {"APPROVE", "REDUCE"} or decision.permitted_rao is None or signal.expires_at is None:
         return 0
     if existing is not None:
-        return int(existing.permitted_rao)
+        if existing.decision_id == decision.decision_id and existing.released_at is None:
+            return int(existing.permitted_rao)
+        return 0
     session.add(
         PaperReservation(
             account_id=account_id,
@@ -319,7 +380,8 @@ def _filled(session: Session, account_id: int, decision_id: str) -> bool:
     )
 
 
-def _fill(session: Session, account_id: int, signal: StrategySignal, decision: Decision, evaluated_at: datetime) -> bool:
+def _fill(session: Session, account_id: int, signal: StrategySignal, market: Market, decision: Decision,
+          evaluated_at: datetime) -> dict | None:
     """Post the stored quote output. The quote size is the gross input, fee included.
 
     A SELL or REDUCE matches one non-stale ``alpha_to_tao`` row for this
@@ -329,27 +391,31 @@ def _fill(session: Session, account_id: int, signal: StrategySignal, decision: D
     A buy matches ``tao_to_alpha`` at the requested TAO rao.
     """
     if decision.permitted_rao is None:
-        return False
+        return None
     if decision.capital_inputs is not None:
         # Settle the very quote that passed the impact check, even if another model
         # or a concurrent refresh now exists at the same block and size.
-        quote = decision.capital_inputs["quote"]
-        if signal.action != "BUY" or quote["size_rao"] != decision.permitted_rao:
-            return False
-        post_buy(session, account_id, decision.decision_id, signal.lifecycle_id, decision.permitted_rao, quote["output_rao"])
-        _release(session, account_id, signal.signal_id, evaluated_at)
-        return True
-    model = QUOTE_MODEL if decision.policy_version.startswith(CAPITAL_VERSION + ":") else None
-    quote = order_quote(session, signal, decision.permitted_rao, model=model)
-    output = usable_output(quote, require_fee=model is not None)
-    if output is None or (signal.action == "BUY" and output == 0):
-        return False
+        quote = decision.capital_inputs.get("quote")
+        if not isinstance(quote, dict) or signal.action != "BUY":
+            return None
+        if isinstance(market, ExecutionPin) and not market.accepts_buy_receipt(quote, decision.permitted_rao):
+            return None
+        if quote.get("size_rao") != decision.permitted_rao or quote.get("block") != market.as_of_block:
+            return None
+        output = quote["output_rao"]
+    else:
+        model = QUOTE_MODEL if isinstance(market, ExecutionPin) or decision.policy_version.startswith(CAPITAL_VERSION + ":") else None
+        row = order_quote(session, market, decision.permitted_rao, model=model)
+        output = usable_output(row, require_fee=model is not None)
+        if output is None or (signal.action == "BUY" and output == 0):
+            return None
+        quote = quote_evidence(row)
     if signal.action == "BUY":
         post_buy(session, account_id, decision.decision_id, signal.lifecycle_id, decision.permitted_rao, output)
     else:
         post_sell(session, account_id, decision.decision_id, signal.lifecycle_id, decision.permitted_rao, output)
     _release(session, account_id, signal.signal_id, evaluated_at)
-    return True
+    return quote
 
 
 def _persist(
@@ -363,13 +429,17 @@ def _persist(
     *,
     policy: Policy,
     equity_before_tao_rao: int | None = None,
+    market: Market | None = None,
+    receipt: dict | None = None,
+    mark_snapshot: bool = True,
 ) -> Proposal:
     """Store one order. A repeated decision id does not add a second fill or snapshot."""
     if signal is None:
         return proposal
+    market = signal if market is None else market
     key = proposal.decision.decision_id if proposal.decision is not None else signal.signal_id
     existing = session.scalar(select(PaperOrder).where(PaperOrder.account_id == account_id, PaperOrder.order_key == key))
-    if existing is not None:
+    if existing is not None and (existing.status != "reserved" or receipt is None):
         return proposal
     status = "rejected"
     permitted = None if proposal.decision is None else proposal.decision.permitted_rao
@@ -377,7 +447,7 @@ def _persist(
         status = "filled"
     elif proposal.reserved_rao:
         status = "reserved"
-    order = PaperOrder(
+    order = existing or PaperOrder(
         account_id=account_id,
         order_key=key,
         signal_id=signal.signal_id,
@@ -392,6 +462,9 @@ def _persist(
         run_id=None if authorization is None else authorization.run_id,
         execution_enabled=False,
     )
+    if existing is not None:
+        # A same-decision retry can settle a fixed-size hold. Keep one order and attach its actual receipt.
+        order.status, order.reason = status, proposal.reason
     session.add(order)
     session.flush()
     if status == "filled" and proposal.decision is not None:
@@ -408,24 +481,28 @@ def _persist(
             session.add(
                 PaperFill(
                     order_id=order.id,
-                    block_number=signal.as_of_block,
+                    block_number=market.as_of_block,
                     direction="tao_to_alpha" if entry.kind == "buy" else "alpha_to_tao",
                     size_rao=size,
                     output_rao=output,
-                    fee_rao=_fee(session, signal, proposal.decision),
+                    fee_rao=None if receipt is None else receipt["fee_rao"],
+                    execution_evidence=(market.evidence(receipt["quoted_at"], evaluated_at)
+                                        if isinstance(market, ExecutionPin) and receipt is not None else None),
                     execution_enabled=False,
                 )
             )
     valuation_method = None if policy.capital is None else policy.capital.valuation
-    if valuation_method is not None and status == "rejected" and account_ahead_of_signal(session, account_id, signal.as_of_block, evaluated_at):
+    if not mark_snapshot or (
+        valuation_method is not None and status == "rejected" and account_ahead_of_signal(session, account_id, market.as_of_block, evaluated_at)
+    ):
         # The refusal is evidence; publishing tomorrow's holdings as yesterday's mark is not.
         return proposal
-    view = _marked_snapshot(session, snapshot(session, account_id), signal, policy)
+    view = _marked_snapshot(session, snapshot(session, account_id), market, policy)
     session.add(
         PaperSnapshot(
             account_id=account_id,
             order_id=order.id,
-            block_number=signal.as_of_block,
+            block_number=market.as_of_block,
             as_of=evaluated_at,
             cash_tao_rao=view.tao_rao,
             reserved_rao=view.reserved_rao,
@@ -438,16 +515,6 @@ def _persist(
     )
     session.flush()
     return proposal
-
-
-def _fee(session: Session, signal: StrategySignal, decision: Decision) -> int | None:
-    if decision.permitted_rao is None:
-        return None
-    if decision.capital_inputs is not None:
-        return decision.capital_inputs["quote"]["fee_rao"]
-    model = QUOTE_MODEL if decision.policy_version.startswith(CAPITAL_VERSION + ":") else None
-    quote = order_quote(session, signal, decision.permitted_rao, model=model)
-    return None if quote is None else whole_rao(quote.fee_rao)
 
 
 def _release(session: Session, account_id: int, signal_id: str, released_at: datetime) -> None:

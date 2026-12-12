@@ -18,6 +18,7 @@ from app.database.models.base import whole_rao
 from app.database.models.btps import PaperOrder
 from app.database.models.btss import Strategy, StrategySignal, StrategyVersion
 from app.paper.features import observed_spots
+from app.paper.pricing import ExecutionPin, Market
 from app.risk.decision import Decision, Policy, RiskRequest, decision_key, exit_alpha_rao
 from app.risk.capital import CapitalPlan
 from app.risk.store import record, stored_decision
@@ -37,6 +38,7 @@ class PaperBook:
     holdings_rao: dict[int, int] | None = None
     returns_provider: Callable[[], tuple[Decimal, ...] | None] | None = None
     capital_plan: CapitalPlan | None = None
+    execution_pin: ExecutionPin | None = None
 
 
 def paper(
@@ -50,6 +52,11 @@ def paper(
 ) -> Decision:
     """Store the decision for one stored signal. An unknown id is `missing_signal`."""
     signal = session.get(StrategySignal, signal_id) if signal_id else None
+    pin = book.execution_pin
+    if pin is not None and (account_id is None or signal is None or pin.signal_id != signal_id
+                            or pin.source_block != signal.as_of_block or pin.lifecycle_id != signal.lifecycle_id
+                            or pin.netuid != signal.netuid or pin.action != signal.action):
+        raise ConfigError("paper_execution_pin_mismatch")
     request = _request(session, signal, book, policy)
     if account_id is not None:
         # Old journal entries reference the unscoped id. Only the account's own
@@ -101,16 +108,17 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook, p
         )
     version = session.get(StrategyVersion, signal.version_id)
     strategy = session.get(Strategy, version.strategy_id) if version is not None else None
-    block = session.get(Block, signal.as_of_block)
+    market = book.execution_pin or signal
+    block = session.get(Block, market.as_of_block)
     if book.capital_plan is not None:
         target_mark = book.capital_plan.inputs.get("target_spot") or {}
         spot_block, spot = target_mark.get("block"), target_mark.get("spot_rao")
     elif signal.action == "BUY":
-        spots = observed_spots(session, {signal.lifecycle_id}, signal.as_of_block, policy.max_spot_age_blocks)
+        spots = observed_spots(session, {signal.lifecycle_id}, market.as_of_block, policy.max_spot_age_blocks)
         spot_block, spot = spots.get(signal.lifecycle_id, (None, None))
     else:
         # Historical partial exits use their signal's reference for the quote size, not for marking equity.
-        spot, spot_block = whole_rao(signal.reference_price_rao), None
+        spot, spot_block = whole_rao(market.reference_price_rao), None
     already_open, open_positions = _positions(book.holdings_rao, signal.lifecycle_id)
     # book.requested_rao is the order size in TAO rao. An exit looks up the
     # alpha_to_tao quote at the alpha rao it will send.
@@ -121,12 +129,12 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook, p
         quoted = book.capital_plan.inputs.get("quote") or {}
         size, output, slippage = quoted.get("size_rao"), quoted.get("output_rao"), quoted.get("slippage_rao")
     else:
-        quote = order_quote(session, signal, quote_size, model=QUOTE_MODEL if policy.capital is not None else None)
+        quote = order_quote(session, market, quote_size, model=QUOTE_MODEL if policy.capital is not None else None)
         size = None if quote is None else whole_rao(quote.size_rao)
-        output = usable_output(quote, require_fee=policy.capital is not None)
+        output = usable_output(quote, require_fee=policy.capital is not None or book.execution_pin is not None)
         slippage = None if quote is None else whole_rao(quote.slippage_rao)
-    regime = _regime(session, signal)
-    coefficient, observations = _correlation(session, signal)
+    regime = _regime(session, market)
+    coefficient, observations = _correlation(session, market)
     return RiskRequest(
         signal_id=signal.signal_id,
         signal_block=signal.as_of_block,
@@ -136,7 +144,8 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook, p
         strategy_version="" if version is None else version.version,
         lifecycle_id=signal.lifecycle_id,
         netuid=signal.netuid,
-        block_number=signal.as_of_block,
+        block_number=market.as_of_block,
+        paper_execution_block=market.as_of_block if book.execution_pin is not None and book.execution_pin.delayed else None,
         spec_version=None if block is None else block.spec_version,
         action=signal.action,
         requested_rao=book.requested_rao,
@@ -145,7 +154,7 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook, p
         held_alpha_rao=book.held_alpha_rao,
         spot_rao=spot,
         spot_block=spot_block,
-        reserve_tao_rao=tao_reserve(session, signal.lifecycle_id, signal.as_of_block),
+        reserve_tao_rao=tao_reserve(session, signal.lifecycle_id, market.as_of_block),
         quote_size_rao=size,
         quote_output_rao=output,
         quote_slippage_rao=slippage,
@@ -157,7 +166,7 @@ def _request(session: Session, signal: StrategySignal | None, book: PaperBook, p
         correlation_observations=observations,
         returns=book.returns,
         returns_provider=None if book.returns is not None else book.returns_provider,
-        whale_count=_whales(session, signal),
+        whale_count=_whales(session, market),
         execution_enabled=False,
         open_positions=open_positions,
         lifecycle_already_open=already_open,
@@ -172,12 +181,15 @@ def _positions(holdings: dict[int, int] | None, lifecycle_id: int) -> tuple[bool
     return lifecycle_id in open_ids, len(open_ids)
 
 
-def order_quote(session: Session, signal: StrategySignal, requested_rao: int | None, *, model: str | None = None) -> LiquidityEstimate | None:
+def order_quote(session: Session, signal: Market, requested_rao: int | None, *, model: str | None = None) -> LiquidityEstimate | None:
     if requested_rao is None:
         return None
     direction = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao", "REDUCE": "alpha_to_tao"}.get(signal.action)
     if direction is None:
         return None
+    if isinstance(signal, ExecutionPin):
+        quote = session.get(LiquidityEstimate, (signal.lifecycle_id, signal.as_of_block, direction, requested_rao, QUOTE_MODEL))
+        return quote if signal.accepts(quote) and usable_output(quote) else None
     statement = select(LiquidityEstimate).where(
         LiquidityEstimate.lifecycle_id == signal.lifecycle_id,
         LiquidityEstimate.block_number == signal.as_of_block,
@@ -190,7 +202,7 @@ def order_quote(session: Session, signal: StrategySignal, requested_rao: int | N
     return session.scalars(statement.limit(1)).first()
 
 
-def _regime(session: Session, signal: StrategySignal) -> MarketRegime | None:
+def _regime(session: Session, signal: Market) -> MarketRegime | None:
     return session.scalars(
         select(MarketRegime)
         .where(
@@ -203,13 +215,13 @@ def _regime(session: Session, signal: StrategySignal) -> MarketRegime | None:
     ).first()
 
 
-def _correlation(session: Session, signal: StrategySignal) -> tuple[Decimal | None, int | None]:
+def _correlation(session: Session, signal: Market) -> tuple[Decimal | None, int | None]:
     from app.paper.universe import stored_correlation
 
     return stored_correlation(session, signal.lifecycle_id, signal.as_of_block)
 
 
-def _whales(session: Session, signal: StrategySignal) -> int:
+def _whales(session: Session, signal: Market) -> int:
     count = session.scalar(
         select(func.count())
         .select_from(WhaleEvent)

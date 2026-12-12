@@ -184,6 +184,7 @@ class SignalFactor(BtssBase):
 class SignalHistory(BtssBase):
     __tablename__ = "signal_history"
     __table_args__ = (
+        Index("ix_signal_history_activation", "signal_id", "effective_at", postgresql_where=text("state = 'ACTIVE'")),
         CheckConstraint(
             "state IN ('CREATED', 'ACTIVE', 'EXPIRED', 'INVALIDATED', 'SUPERSEDED')",
             name="state_known",

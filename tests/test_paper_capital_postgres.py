@@ -44,6 +44,9 @@ from tests.test_paper_capital import TAO, form
 from tests.test_paper_exit_gates import _checkpoint, _signal, _version
 from tests.test_paper_recheck import WHEN, _block, _lifecycles, _market
 
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
+
+
 BLOCK = 1000
 
 
@@ -73,7 +76,7 @@ def _seed(session, ids=("capital-buy",)):
     target, peer = _lifecycles(session, BLOCK)
     _market(session, target, peer, BLOCK)
     _checkpoint(session, BLOCK)
-    version = _version(session, "capital-strategy")
+    version = _version(session, "capital-strategy", WHEN)
     approve_strategy(session, version.id, "operator", "capital fixture", WHEN)
     for name in ids:
         _signal(session, version, target.id, name, "BUY", WHEN, BLOCK, TAO)
@@ -133,7 +136,7 @@ def test_distinct_concurrent_buys_cannot_spend_the_same_cash_or_reservation(engi
 @pytest.mark.parametrize("settle", [True, False], ids=["fill", "open-reservation"])
 def test_concurrent_buys_with_a_pinned_transaction_snapshot(engine, isolation, settle, monkeypatch):
     if not settle:
-        monkeypatch.setattr("app.paper.signal._fill", lambda *_: False)
+        monkeypatch.setattr("app.paper.signal._fill", lambda *_: None)
     _competing_buys(engine.execution_options(isolation_level=isolation), settle=settle)
 
 
@@ -213,7 +216,7 @@ def test_paper_journal_rejects_fractional_inputs_before_numeric_columns_round_th
         assert session.scalars(select(PaperEntry.ref).order_by(PaperEntry.id)).all() == ["opening", "corrected-deposit"]
 
 
-def test_switch_to_percentage_does_not_settle_an_old_unquoted_fixed_order(engine):
+def test_switch_to_percentage_does_not_settle_an_old_unquoted_fixed_order(engine, monkeypatch):
     with Session(engine) as session, session.begin():
         target, _ = _seed(session)
         account = _account(session, sizing_mode="fixed")
@@ -232,7 +235,8 @@ def test_switch_to_percentage_does_not_settle_an_old_unquoted_fixed_order(engine
         assert (book.tao_rao, book.reserved_rao, book.alpha_rao) == (120*TAO, TAO, {})
         assert restarted.scalar(select(func.count()).select_from(PaperOrder)) == 1
         assert restarted.scalar(select(func.count()).select_from(PaperFill)) == 0
-        expired = propose(restarted, policy, account, "capital-buy", WHEN + timedelta(days=1), TAO)
+        monkeypatch.setattr("app.paper.pricing.utc_now", lambda: WHEN + timedelta(days=1))
+        expired = propose(restarted, policy, account, "capital-buy", WHEN, TAO)
         assert expired.reason == "stale" and expired.reserved_rao == 0
         assert snapshot(restarted, account).available_rao == 120*TAO
 
@@ -497,14 +501,16 @@ def test_independent_risk_approval_is_atomic_and_preserves_unused_versions(engin
         assert restarted.scalar(select(func.count()).select_from(PaperEntry)) == 1
 
 
-def test_earlier_decision_does_not_mark_future_holdings_as_historical(engine):
+def test_earlier_decision_does_not_mark_future_holdings_as_historical(engine, monkeypatch):
     with Session(engine) as session, session.begin():
         target, _ = _seed(session, ("later-fill", "earlier-decision"))
         account = _account(session)
         policy = stored_policy(session.get(PaperWorker, account))
         _quote(session, target, 1_200_000_000, TAO)
+        monkeypatch.setattr("app.paper.pricing.utc_now", lambda: WHEN + timedelta(seconds=2))
         first = propose(session, policy, account, "later-fill", WHEN + timedelta(seconds=2), TAO)
         assert first.reason == "approved"
+        monkeypatch.setattr("app.paper.pricing.utc_now", lambda: WHEN)
         earlier = propose(session, policy, account, "earlier-decision", WHEN, TAO)
         assert earlier.reason == "account_ahead_of_signal"
         assert session.scalar(select(func.count()).select_from(PaperOrder)) == 2

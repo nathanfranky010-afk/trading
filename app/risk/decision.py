@@ -127,6 +127,7 @@ class RiskRequest:
     cash_after_rao: int | None = None
     paper_account_id: int | None = None
     capital_plan: CapitalPlan | None = None
+    paper_execution_block: int | None = None
 
 
 @dataclass(frozen=True)
@@ -203,7 +204,7 @@ def evaluate(policy: Policy, request: RiskRequest) -> Decision:
             binding = "quote_capacity"
         if permitted <= 0:
             verdict, reason, permitted = "REJECT", "zero_size", None
-        elif policy.require_quote and request.quote_size_rao != permitted:
+        elif (policy.require_quote or request.paper_execution_block is not None) and request.quote_size_rao != permitted:
             verdict, reason, permitted = "REJECT", "quote_mismatch", None
         elif permitted < request.requested_rao:
             verdict, reason = "REDUCE", binding
@@ -221,7 +222,11 @@ def _reason(policy: Policy, request: RiskRequest) -> str | None:
         return "unsupported_spec"
     if request.signal_block is None:
         return "missing_signal_block"
-    if request.signal_block != request.block_number:
+    if request.paper_execution_block is not None:
+        if (request.paper_account_id is None or request.paper_execution_block != request.block_number
+                or request.signal_block >= request.block_number):
+            return "signal_off_block"
+    elif request.signal_block != request.block_number:
         return "signal_off_block"
     if policy.require_expiry and request.expires_at is None:
         return "missing_expiry"
@@ -334,7 +339,7 @@ def _research_limits(policy: Policy, request: RiskRequest) -> str | None:
 
 
 def _quote_reason(policy: Policy, request: RiskRequest, size_rao: int) -> str | None:
-    if not policy.require_quote:
+    if not policy.require_quote and request.paper_execution_block is None:
         return None
     if request.quote_size_rao is None or request.quote_output_rao is None:
         return "no_quote"

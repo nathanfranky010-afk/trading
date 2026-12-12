@@ -226,11 +226,17 @@ def _encode(field: Field, value: object) -> tuple[str, str]:
 
 def _decode(item: Definition, rows: list[StrategyParameter]) -> dict[str, object]:
     by_name = {row.name: row for row in rows}
-    if set(by_name) != {field.key for field in item.fields}:
+    expected = {field.key for field in item.fields}
+    # A persisted pre-challenger configuration always meant the original exit.
+    legacy_exit = item.name == "mean_reversion" and set(by_name) == expected - {"exit_policy"}
+    if not legacy_exit and set(by_name) != expected:
         raise ConfigError("stored_configuration")
     parameters: dict[str, object] = {}
     for field in item.fields:
-        parameters[field.key] = _decode_value(field, by_name[field.key].value_text)
+        if legacy_exit and field.key == "exit_policy":
+            parameters[field.key] = field.default
+        else:
+            parameters[field.key] = _decode_value(field, by_name[field.key].value_text)
     return parameters
 
 

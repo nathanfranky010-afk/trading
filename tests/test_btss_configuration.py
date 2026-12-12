@@ -107,3 +107,32 @@ def test_version_zero_is_rewritten_and_a_signal_locks_it() -> None:
         transaction.rollback()
         connection.close()
         engine.dispose()
+
+
+def test_legacy_reversion_parameters_and_explicit_research_challenger_stay_separate():
+    from app.database.models.btss import StrategySelection
+    from app.strategy.configuration import load_version
+    from app.strategy.lineage import append_configuration
+    from app.strategy.mean_reversion import INVALIDATION_EXIT, RECOVERY_EXIT
+    from tests.test_paper_capital_postgres import _test_store
+    from tests.test_paper_exit_gates import _lifecycle, _signal
+
+    name = "mean_reversion"
+    metadata = dict(hypothesis="Compare invalidation against the recovery exit.", origin="HUMAN", saved_at=WHEN)
+    with _test_store() as engine, Session(engine) as session, session.begin():
+        original = save_configuration(session, name, {}, **metadata)
+        # Reproduce a genuine old row with no exit_policy parameter and a pinned signal.
+        session.delete(session.scalars(select(StrategyParameter).where(
+            StrategyParameter.version_id == original.id, StrategyParameter.name == "exit_policy",
+        )).one())
+        session.add(StrategyRun(version_id=original.id, evaluated_at=WHEN, status="completed"))
+        session.flush()
+        _signal(session, original, _lifecycle(session), "legacy-reversion", "HOLD", WHEN)
+        legacy = load_version(session, original.id).normalized
+        assert legacy.canonical == original.config_hash
+        assert legacy.parameters["exit_policy"] == RECOVERY_EXIT
+        challenger = append_configuration(session, name, {"exit_policy": INVALIDATION_EXIT}, **metadata)
+        assert challenger.parent_version_id == original.id and challenger.config_hash != original.config_hash
+        assert load_version(session, original.id).normalized.canonical == legacy.canonical
+        assert load_version(session, challenger.id).normalized.parameters["exit_policy"] == INVALIDATION_EXIT
+        assert session.get(StrategySelection, name) is None

@@ -32,6 +32,9 @@ from app.paper.worker import arm, run_once
 from app.strategy.registry import CONSUMER
 from app.strategy.validation import approve_strategy, validate_signal
 
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
+
+
 WHEN = datetime(2026, 12, 8, 7, tzinfo=timezone.utc)
 TAO = 1_000_000_000
 SIZE = 10 * TAO

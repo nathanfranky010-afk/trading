@@ -8,6 +8,7 @@ The default command does not open a database. `--run` processes one pass. `--fol
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -37,18 +38,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pause", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--stop", action="store_true")
+    parser.add_argument("--audit-clock", action="store_true", help="Read-only timing audit of this account's fills (JSON)")
     parser.add_argument("--account", default=None)
     parser.add_argument("--limit", type=int, default=100)
     args = parser.parse_args(argv)
     settings = load_config(args.config, require_database=False)
     configure_logging(settings.log.level, "paper")
     log = logging.getLogger("btis.workers")
-    chosen = [name for name in ("run", "follow", "pause", "resume", "stop") if getattr(args, name)]
+    chosen = [name for name in ("run", "follow", "pause", "resume", "stop", "audit_clock") if getattr(args, name)]
     if not chosen:
         log.info("configuration accepted; pass --run or --follow to open the test database")
         return 0
     if len(chosen) > 1:
-        log.error("pass only one of --run, --follow, --pause, --resume, --stop")
+        log.error("choose only one paper action")
         return 78
     if not args.account:
         log.error("an account name is required")
@@ -59,6 +61,13 @@ def main(argv: list[str] | None = None) -> int:
         log.error("%s", exc)
         return 1 if "not found" in str(exc) else 78
     log.info("paper database %s", make_url(url).database)
+    if args.audit_clock:
+        from app.monitoring.daily import read_session
+        from app.paper.clock_report import clock_report
+
+        with read_session(url) as reading:
+            print(json.dumps(clock_report(reading, account_id), sort_keys=True))
+        return 0
     engine = create_engine(url)
     from app.blockchain.adaptation import bind_stored_decoders
 
@@ -189,53 +198,45 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     if account.mode != "REALTIME_PAPER":
         return []
     from app.database.models.btss import StrategyCheckpoint
-    from app.paper.quotes import held_exits_to_quote, needed_buy_quotes, needed_exit_quotes, signals_needing_quotes, stored_quote_keys
+    from app.paper.account import snapshot
+    from app.paper.churn import buy_on_cooldown
     from app.paper.follow import untried_approved_buys
+    from app.paper.pricing import planned_markets
+    from app.paper.quotes import held_exits_to_quote, needed_buy_quotes, needed_exit_quotes, stored_quote_keys
     from app.paper.recheck import RECHECK_LIMIT, unvalidated_retries
     from app.paper.universe import signal_outside_universe
     from app.strategy.registry import CONSUMER
 
     worker = session.get(PaperWorker, account.id)
     checkpoint = session.get(StrategyCheckpoint, CONSUMER)
-    cursor = None if worker is None or worker.last_block is None else int(worker.last_block)
-    watermark = None if checkpoint is None else checkpoint.watermark_block
-    size = 0 if worker is None else int(worker.requested_rao)
+    if worker is None or checkpoint is None or checkpoint.watermark_block is None:
+        return []
+    height = int(checkpoint.watermark_block)
+    size = int(worker.requested_rao)
     lag = settings.paper.follow.max_lag_blocks
-    signals = signals_needing_quotes(
-        session,
-        cursor_block=cursor,
-        watermark=None if watermark is None else int(watermark),
-        max_blocks=lag,
-        in_universe=lambda lifecycle_id, block: not signal_outside_universe(session, lifecycle_id, block),
-        actions=("BUY",),
-    )
-    height = None if watermark is None else int(watermark)
     retries = unvalidated_retries(session, account.id, height, lag, RECHECK_LIMIT)
-    missed = [] if height is None else untried_approved_buys(session, account.id, height, lag)
-    planned = [*signals, *retries, *missed]
-    from app.paper.churn import buy_on_cooldown
-
-    planned = [
-        row
-        for row in planned
-        if row.action != "BUY" or not buy_on_cooldown(session, account.id, row)
-    ]
-    exits = [] if height is None else held_exits_to_quote(session, account.id, height, lag)
-    from app.paper.account import snapshot
-
+    untried = untried_approved_buys(session, account.id, height, lag)
+    candidates = {s.signal_id: s for s in [*untried, *retries] if s.action == "BUY"}
+    planned = [s for s in candidates.values() if not signal_outside_universe(session, s.lifecycle_id, s.as_of_block)
+               and not buy_on_cooldown(session, account.id, s)]
+    exits = held_exits_to_quote(session, account.id, height, lag)
+    markets = planned_markets(session, account, [*planned, *exits], worker.max_spot_age_blocks)
+    markets = {key: pin for key, pin in markets.items() if pin is not None}
+    planned = [markets[s.signal_id] for s in planned if s.signal_id in markets]
+    exits = [markets[s.signal_id] for s in exits if s.signal_id in markets]
     current = snapshot(session, account.id)
-    if worker is not None and worker.capital_policy is not None:
+    capital = worker.capital_policy is not None
+    if capital:
         from app.paper.capital import assess_purchase
         from app.paper.policy import stored_policy
 
         policy = stored_policy(worker)
         buys = []
-        for signal in {s.signal_id: s for s in planned if s.action == "BUY"}.values():
+        for signal in planned:
             _, needed = assess_purchase(session, account.id, signal, policy, current=current)
             buys.extend(needed)
     else:
         buys = needed_buy_quotes(planned, size, stored_quote_keys(session, planned))
-    capital = worker is not None and worker.capital_policy is not None
     sells = needed_exit_quotes(exits, size, current.alpha_rao, stored_quote_keys(session, exits, capital=capital))
     return list(dict.fromkeys([*buys, *sells]))
 

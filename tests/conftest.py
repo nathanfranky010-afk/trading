@@ -50,6 +50,13 @@ LAST = 9_558_473
 START = datetime(2026, 11, 19, tzinfo=timezone.utc)
 
 
+@pytest.fixture
+def paper_fixture_clock(monkeypatch, request):
+    """Run dated paper-worker scenarios at their declared time, not the host's wall clock."""
+    monkeypatch.setattr("app.paper.pricing.utc_now", lambda: request.module.WHEN)
+    monkeypatch.setattr("app.paper.recheck._now", lambda: request.module.WHEN)
+
+
 def _block_time(height: int) -> datetime:
     return START + timedelta(seconds=12 * (height - FIRST))
 

@@ -22,6 +22,9 @@ from app.strategy.validation import approve_strategy, validate_signal
 from tests.test_paper_exit_gates import _checkpoint, _engine, _free_block, _signal, _version
 from tests.test_paper_recheck import ALPHA, SIZE, TAO, WHEN, _block, _lifecycles, _market
 
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
+
+
 POLICY = Policy(version="risk-isolation-test", risk_budget=Decimal("0.01"), stop_distance=Decimal("0.05"))
 RETURNS = (Decimal("0.01"), Decimal("-0.01"))
 
@@ -49,7 +52,7 @@ def _buy_signal(session):
     first, second = _lifecycles(session, block)
     _market(session, first, second, block)
     _checkpoint(session, block)
-    version = _version(session, f"isolation-{block}")
+    version = _version(session, f"isolation-{block}", WHEN)
     signal = _signal(session, version, first.id, f"isolation-buy-{block}", "BUY", WHEN, block, price=5_000_000)
     approve_strategy(session, signal.version_id, "operator", "risk isolation fixture", WHEN)
     validate_signal(session, signal.signal_id, "operator", WHEN + timedelta(hours=1), WHEN)

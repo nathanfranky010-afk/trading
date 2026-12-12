@@ -11,10 +11,11 @@ from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.analytics.liquidity import RuntimeQuote
+from app.analytics.liquidity import MODEL_VERSION, RuntimeQuote
 from app.database.models import Block, LiquidityEstimate, SubnetLifecycle, SubnetPoolSnapshot
 from app.database.models.btss import StrategySignal, StrategyVersion
 from app.database.models.btps import PaperAccount, PaperAttempt, PaperEntry, PaperReservation
@@ -43,6 +44,9 @@ from tests.test_paper_exit_gates import (
     _version,
 )
 from tests.test_paper_skip_held_exit import _assert_sell_fill
+
+
+pytestmark = pytest.mark.usefixtures("paper_fixture_clock")
 
 
 def test_a_quoted_held_sell_fills_alpha_for_tao(monkeypatch) -> None:
@@ -224,7 +228,9 @@ def test_a_sell_of_150_alpha_closes_the_position_and_frees_the_slot(monkeypatch)
                         block_number=block,
                         direction="tao_to_alpha",
                         size_rao=TAO,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=1_000,
                         slippage_rao=0,
                         stale=False,
@@ -510,7 +516,9 @@ def test_an_older_exit_does_not_block_the_pass(monkeypatch) -> None:
                         block_number=int(newest.as_of_block),
                         direction="alpha_to_tao",
                         size_rao=5_000,
-                        model_version="paper-v1",
+                        model_version=MODEL_VERSION,
+                        quoted_at=WHEN,
+                        fee_rao=0,
                         output_rao=TAO,
                         slippage_rao=0,
                         stale=False,
@@ -540,7 +548,9 @@ def _buy_beside(session: Session, sell_id: str, lifecycle: int, buy_id: str, blo
             block_number=block,
             direction="tao_to_alpha",
             size_rao=SELL,
-            model_version="paper-v1",
+            model_version=MODEL_VERSION,
+            quoted_at=WHEN,
+            fee_rao=0,
             output_rao=1_000,
             slippage_rao=0,
             stale=False,
