@@ -11,7 +11,7 @@ from app.analytics.liquidity import MODEL_VERSION
 from app.database.models import Block
 from app.database.models.btps import PaperFill, PaperOrder
 from app.database.models.btss import StrategyRun, StrategySignal, StrategyVersion
-from app.paper.pricing import CLOCK_VERSION, QUOTE_BLOCK_TOLERANCE, QUOTE_WINDOW
+from app.paper.pricing import CLOCK_VERSION
 
 
 def _classification(row) -> str:
@@ -32,7 +32,6 @@ def _classification(row) -> str:
                 and evidence["block_hash"] == row.block_hash and price_at == row.block_time
                 and row.as_of_block <= row.block_number and published == row.evaluated_at
                 and max(published, activated, approved, row.as_of) <= available <= price_at <= quoted <= admitted < deadline
-                and deadline <= price_at + QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1)
                 and row.expires_at is not None and admitted < row.expires_at):
             return "timed_receipt"
     except (KeyError, TypeError, ValueError):
