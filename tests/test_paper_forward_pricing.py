@@ -13,7 +13,7 @@ from app.config.loader import load_config
 from app.database.models import Block, LiquidityEstimate, SubnetPoolSnapshot
 from app.database.models.btps import PaperAccount, PaperAttempt, PaperFill, PaperOrder, PaperSnapshot, PaperWorker
 from app.database.models.btrs import RiskDecision
-from app.database.models.btss import SignalHistory, StrategyRun, StrategySignal, StrategyVersion
+from app.database.models.btss import SignalHistory, StrategyRun, StrategyVersion
 from app.paper import pricing
 from app.paper import signal as order_service
 from app.paper.account import snapshot
@@ -181,30 +181,58 @@ def test_an_unusable_receipt_never_falls_back_to_another_price(market, bad):
             row.fee_rao = None
     run_once(session, account.id)
     assert not session.scalar(select(func.count()).select_from(PaperFill))
-    now[0] = at(48)
-    assert not _quote_plan(session, account, load_config(require_database=False))
+    now[0] = at(73)
+    fresh = _quote_plan(session, account, load_config(require_database=False))
+    assert all(item.block_number == BLOCK + 6 for item in fresh)
     run_once(session, account.id)
-    assert session.scalar(select(PaperOrder.status)) == "rejected"
     assert not session.scalar(select(func.count()).select_from(PaperFill))
     state = snapshot(session, account.id)
     assert (state.available_rao, state.reserved_rao, state.alpha_rao) == (120*TAO, 0, {})
 
 
-@pytest.mark.parametrize("during_risk", [False, True], ids=["worker-arrives-late", "window-closes-during-risk"])
-def test_a_good_recorded_quote_cannot_be_filled_by_a_late_worker(market, monkeypatch, during_risk):
+def test_a_quote_one_block_behind_the_evaluation_head_still_fills(market):
     session, account, life, _, now = market
     receipt(session, request(life, 3), 2*TAO, at(37))
-    if during_risk:
-        original = order_service.paper
+    now[0] = at(48)
+    assert run_once(session, account.id).processed == 1
+    fill = session.scalars(select(PaperFill)).one()
+    assert fill.block_number == BLOCK + 3
+    assert fill.output_rao == 2*TAO
+    assert datetime.fromisoformat(fill.execution_evidence["block_time"]) == at(36)
+    assert datetime.fromisoformat(fill.execution_evidence["available_at"]) <= at(36)
+    assert not fill.execution_enabled
 
-        def delayed_risk(*args, **kwargs):
-            decision = original(*args, **kwargs)
-            now[0] = at(48)
-            return decision
 
-        monkeypatch.setattr(order_service, "paper", delayed_risk)
-    else:
-        now[0] = at(48)
+def test_a_quote_more_than_two_blocks_behind_the_evaluation_does_not_fill(market):
+    session, account, life, _, now = market
+    receipt(session, request(life, 3), 2*TAO, at(37))
+    # A price from before the decision is also present and must not be selected.
+    receipt(session, request(life, 0), 99*TAO, at(1))
+    now[0] = at(73)
+    assert run_once(session, account.id).processed == 0
+    assert clock_report(session, account.id)["fills"] == 0
+    book = snapshot(session, account.id)
+    assert (book.available_rao, book.reserved_rao, book.alpha_rao) == (120*TAO, 0, {})
+    receipt(session, request(life, 6), 2*TAO, now[0])
+    assert run_once(session, account.id).processed == 1
+    fill = session.scalars(select(PaperFill)).one()
+    assert fill.block_number == BLOCK + 6
+    assert fill.output_rao == 2*TAO
+    assert datetime.fromisoformat(fill.execution_evidence["quoted_at"]) == at(73)
+    assert not fill.execution_enabled
+
+
+def test_a_slip_past_two_blocks_during_risk_does_not_fill(market, monkeypatch):
+    session, account, life, _, now = market
+    receipt(session, request(life, 3), 2*TAO, at(37))
+    original = order_service.paper
+
+    def delayed_risk(*args, **kwargs):
+        decision = original(*args, **kwargs)
+        now[0] = at(73)
+        return decision
+
+    monkeypatch.setattr(order_service, "paper", delayed_risk)
     assert run_once(session, account.id).processed == 1
     assert session.scalar(select(PaperOrder.reason)) == "missed_execution_window"
     assert clock_report(session, account.id)["fills"] == 0
@@ -233,3 +261,47 @@ def test_unproved_execution_records_a_refusal_not_a_fill(market, case, reason):
     assert run_once(session, account.id).processed == 1
     assert session.scalar(select(PaperAttempt.reason)) == reason
     assert not session.scalar(select(func.count()).select_from(PaperFill))
+
+
+def test_a_sell_minutes_after_its_block_fills_on_a_fresh_quote(market):
+    session, account, life, signal, now = market
+    receipt(session, request(life, 3), 2 * TAO, at(37))
+    assert run_once(session, account.id).processed == 1
+    session.commit()
+    parent = session.get(Block, BLOCK + 6)
+    for step in range(7, 31):
+        header = Block(
+            block_number=BLOCK + step,
+            block_hash=f"forward-{step}",
+            parent_hash=parent.block_hash,
+            block_time=at(step * 12),
+            spec_version=493,
+            source="live",
+        )
+        session.add(header)
+        session.add(SubnetPoolSnapshot(
+            block_number=header.block_number, lifecycle_id=life.id,
+            tao_reserve_rao=1000 * TAO, alpha_reserve_rao=1000 * TAO, spot_price_rao=TAO,
+        ))
+        parent = header
+    version = session.get(StrategyVersion, signal.version_id)
+    sell = _signal(session, version, life.id, "forward-sell-late", "SELL", at(48), BLOCK + 4, TAO)
+    validate_signal(session, sell.signal_id, "operator", at(4000), at(51))
+    _checkpoint(session, BLOCK + 4)
+    # The sell block itself is before validation. Its price must not close the position.
+    receipt(session, request(life, 4, 2 * TAO, "alpha_to_tao"), 50 * TAO, at(49))
+    now[0] = at(30 * 12 + 1)
+    fresh = request(life, 30, 2 * TAO, "alpha_to_tao")
+    assert _quote_plan(session, account, load_config(require_database=False)) == [fresh]
+    receipt(session, fresh, 1_050_000_000, now[0], fee=9)
+    assert run_once(session, account.id).processed == 1
+    session.commit()
+    sold = session.scalars(select(PaperFill).where(PaperFill.direction == "alpha_to_tao")).one()
+    assert sold.block_number == BLOCK + 30
+    assert (sold.size_rao, sold.output_rao, sold.fee_rao) == (2 * TAO, 1_050_000_000, 9)
+    assert datetime.fromisoformat(sold.execution_evidence["block_time"]) == at(360)
+    assert datetime.fromisoformat(sold.execution_evidence["available_at"]) >= at(51)
+    assert not sold.execution_enabled
+    state = snapshot(session, account.id)
+    assert state.alpha_rao == {}
+    assert state.execution_enabled is False
