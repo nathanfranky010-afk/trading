@@ -1,5 +1,11 @@
 # Progress
 
+## Strategy history is read once per process — 2026-12-14
+
+Status: a strategy bar keeps the candles, flows, and regimes it has already read. Each subnet has its own read point, and the next read repeats a short trailing window, so a bar that started before the previous decision is still loaded when it is written later. Quotes load the latest block at or before the decision, which is the only block the evaluator uses. A second load matches a full reread. `btas.schedule_seconds` is 60, so analytics and strategies wait one minute after a pass instead of five. No migration. The config key is unchanged.
+
+- Restart `btis-desktop-analytics.service` and `btis-desktop-strategies.service`.
+
 ## Paper fills at the evaluation head — 2026-12-14
 
 Status: a delayed real-time fill uses the newest stored header at or after the decision and at or before paper evaluates the order. A quote from before that decision is not a fill. The quote may be that header or up to two blocks earlier when the earlier header is still after the decision. Admission can slip by the same two blocks. A sell uses that fresh quote, so an exit is not rejected for arriving minutes after its signal block. No migration. No config schema change. `execution_enabled` stays false.

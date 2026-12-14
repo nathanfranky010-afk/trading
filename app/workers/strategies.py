@@ -44,12 +44,13 @@ def main(argv: list[str] | None = None) -> int:
     catchup = policy_from_args("STRATEGIES", args)
     from app.core.errors import LockHeld
     from app.database.locks import role_lock
-    from app.strategy.publish import StrategyInterrupted, publish, research_registry
+    from app.strategy.publish import HistoryCache, StrategyInterrupted, publish, research_registry
     from app.workers.service import is_service, preflight
 
     preflight(settings, service=is_service(), urls=(settings.database_url,))
     restore_stop = _install_stop_handlers()
     engine = create_engine(settings.database_url)
+    history_cache = HistoryCache()
     from app.blockchain.adaptation import bind_stored_decoders
 
     bind_stored_decoders(engine)
@@ -61,7 +62,9 @@ def main(argv: list[str] | None = None) -> int:
                 with role_lock(engine, LOCK):
                     with Session(engine) as session:
                         try:
-                            result = publish(session, research_registry(), stop=lambda: _stop, catchup=catchup)
+                            result = publish(
+                                session, research_registry(), stop=lambda: _stop, catchup=catchup, history_cache=history_cache,
+                            )
                         except StrategyInterrupted:
                             session.rollback()
                             log.info("stopped before commit", extra={"status": "stopped", "exit_code": 0})

@@ -1,0 +1,110 @@
+"""A warm history read must see a bar that started before the previous decision."""
+
+import os
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.database.models import Base, Block, CapitalFlow, MarketCandle, SubnetLifecycle
+from app.database.pool_lookup import OpeningReserveCache
+from app.strategy.publish import HistoryCache, _load_history
+from tests.isolation import isolated_schemas
+
+WHEN = datetime(2026, 12, 1, tzinfo=timezone.utc)
+BAR = timedelta(minutes=5)
+
+
+def _url() -> str:
+    url = os.environ.get("BTIS_TEST_DATABASE_URL", "")
+    if not url:
+        pytest.skip("BTIS_TEST_DATABASE_URL is not set")
+    return url
+
+
+def _partitions(connection, schema: str) -> None:
+    for table in ("market_candles", "capital_flows"):
+        partitioned = connection.exec_driver_sql(
+            "SELECT relkind = 'p' FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            f"WHERE n.nspname = '{schema}' AND c.relname = '{table}'"
+        ).scalar()
+        if partitioned:
+            connection.exec_driver_sql(
+                f"CREATE TABLE {schema}.{table}_default PARTITION OF {schema}.{table} DEFAULT"
+            )
+
+
+def _candle(lifecycle_id: int, start: datetime, close: int) -> MarketCandle:
+    return MarketCandle(
+        lifecycle_id=lifecycle_id,
+        interval="5m",
+        candle_basis="spot_state",
+        bucket_start=start,
+        close_price_rao=Decimal(close),
+    )
+
+
+def _flow(lifecycle_id: int, start: datetime) -> CapitalFlow:
+    return CapitalFlow(
+        lifecycle_id=lifecycle_id,
+        interval="5m",
+        bucket_start=start,
+        user_buy_tao_rao=Decimal(2),
+        user_sell_tao_rao=Decimal(1),
+        user_net_tao_rao=Decimal(1),
+    )
+
+
+def _bars(history) -> set[tuple[int, datetime, int]]:
+    return {
+        (lifecycle_id, start, int(row.close_price_rao))
+        for lifecycle_id, rows in history.candles.items()
+        for start, row in rows.items()
+    }
+
+
+def test_a_bar_closed_after_the_decision_matches_a_full_read(monkeypatch) -> None:
+    monkeypatch.setattr("app.strategy.publish.latest_snapshots", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(OpeningReserveCache, "get", lambda self, session, ids, block: {})
+    with isolated_schemas(_url(), [Base.metadata]) as (engine, schemas):
+        with engine.begin() as connection:
+            _partitions(connection, schemas["btis"])
+        with Session(engine) as session:
+            lives = []
+            for netuid in (1, 2):
+                life = SubnetLifecycle(
+                    netuid=netuid, registered_at_block=1, mechanism=1,
+                    market_kind="alpha_amm", first_seen_block=1,
+                )
+                session.add(life)
+                lives.append(life)
+            session.flush()
+            first = Block(
+                block_number=10, block_hash="history-a", block_time=WHEN + BAR + timedelta(seconds=10), source="live",
+            )
+            second = Block(
+                block_number=20, block_hash="history-b", parent_hash="history-a",
+                block_time=WHEN + 2 * BAR + timedelta(seconds=10), source="live",
+            )
+            session.add_all([first, second])
+            for life in lives:
+                session.add(_candle(life.id, WHEN, 100))
+                session.add(_flow(life.id, WHEN))
+            session.commit()
+            ids = [life.id for life in lives]
+            warm = HistoryCache()
+            _load_history(session, ids, session.get(Block, 10), history_cache=warm)
+            # The next bar started before the first decision. It is written afterward.
+            session.add(_candle(ids[0], WHEN + BAR, 200))
+            session.add(_flow(ids[0], WHEN + BAR))
+            session.commit()
+            _load_history(session, [ids[0]], session.get(Block, 20), history_cache=warm)
+            session.add(_candle(ids[1], WHEN + BAR, 300))
+            session.add(_flow(ids[1], WHEN + BAR))
+            session.commit()
+            incremental = _load_history(session, ids, session.get(Block, 20), history_cache=warm)
+            full = _load_history(session, ids, session.get(Block, 20), history_cache=HistoryCache())
+            assert _bars(incremental) == _bars(full)
+            assert len(_bars(full)) == 4
+            assert {start for _life, start, _close in _bars(incremental)} == {WHEN, WHEN + BAR}

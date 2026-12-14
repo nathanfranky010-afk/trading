@@ -85,7 +85,7 @@ btas:
   alerts:
     telegram:
       enabled: true
-  schedule_seconds: 300
+  schedule_seconds: 60
   indicators:
     version: btas-indicators-v1
     interval: 5m
