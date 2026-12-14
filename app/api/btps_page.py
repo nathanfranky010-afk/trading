@@ -332,6 +332,16 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
     requested = layout.tao_amount(worker.requested_rao)
     if requested == requested.to_integral_value():
         fields["order_size_tao"] = str(int(requested))
+    if worker.capital_policy is None:
+        from app.paper.policy import service_policy
+
+        shown = service_policy(worker)
+        fields["sizing_mode"] = "percentage"
+        fields["capital_version"] = shown.version
+        fields.update({key: str(value) for key, value in shown.capital.document().items()})
+        fields["allow_scale_in"] = "on" if shown.capital.allow_scale_in else "off"
+        fields["risk_budget"] = format(shown.risk_budget, "f")
+        fields["stop_distance"] = format(shown.stop_distance, "f")
     if worker.capital_policy is not None:
         policy = stored_policy(worker)
         fields["sizing_mode"] = "percentage"
@@ -359,7 +369,10 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
 
 
 def _capital_fields(values: dict[str, str]) -> str:
-    percentage = values.get("sizing_mode") == "percentage"
+    from app.paper.policy import CONSERVATIVE_LIMITS
+
+    percentage = values.get("sizing_mode") != "fixed"
+    defaults = CONSERVATIVE_LIMITS.document()
     caps = {
         "reserve_fraction": "Protected reserve / opening capital",
         "purchase_fraction": "Purchase target / current equity",
@@ -371,18 +384,19 @@ def _capital_fields(values: dict[str, str]) -> str:
         "max_drawdown_fraction": "Halt new BUYs at this drawdown from peak equity",
     }
     inputs = "".join(
-        f'<label>{label}<input name="{key}" inputmode="decimal" value="{html.escape(values.get(key, ""))}"></label>'
+        f'<label>{label}<input name="{key}" inputmode="decimal" value="{html.escape(values.get(key) or defaults[key])}"></label>'
         for key, label in caps.items()
     )
     return (
-        '<label>BUY sizing<select name="sizing_mode"><option value="fixed">Fixed TAO</option>'
-        f'<option value="percentage"{" selected" if percentage else ""}>Percentage of equity</option></select></label>'
+        '<label>BUY sizing<select name="sizing_mode">'
+        f'<option value="percentage"{" selected" if percentage else ""}>Percentage of equity</option>'
+        f'<option value="fixed"{" selected" if not percentage else ""}>Fixed TAO</option></select></label>'
         f'<details{" open" if percentage else ""}><summary>Percentage capital policy</summary>'
         '<p>Set every limit for percentage sizing. Enter fractions: 0.10 means 10%. '
         'The protected reserve stays tied to opening capital. Risk budget and stop distance are entered separately below.</p>'
         + inputs
         + '<label>Maximum simultaneous positions<input name="max_positions" inputmode="numeric" '
-        f'value="{html.escape(values.get("max_positions", ""))}"></label>'
+        f'value="{html.escape(values.get("max_positions") or str(defaults["max_positions"]))}"></label>'
         '<label>Equity valuation<select name="valuation"><option value="spot">Spot</option>'
         f'<option value="net_liquidation"{" selected" if values.get("valuation") == "net_liquidation" else ""}>'
         'Full-position net liquidation</option></select></label>'

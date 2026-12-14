@@ -24,6 +24,7 @@ class MeanReversionStrategy:
         self.exit_z = Decimal("-0.25")
         self.invalidate_z = Decimal("-3")
         self.exit_policy = RECOVERY_EXIT
+        self.stop_enabled = False
 
     @property
     def lookback(self) -> int:
@@ -35,8 +36,11 @@ class MeanReversionStrategy:
         exit_z = Decimal(str(config.get("exit_z", _DEFAULTS["exit_z"])))
         invalidate = Decimal(str(config.get("invalidate_z", _DEFAULTS["invalidate_z"])))
         exit_policy = config.get("exit_policy", RECOVERY_EXIT)
+        stop_enabled = config.get("stop_enabled", False)
         if exit_policy not in (RECOVERY_EXIT, INVALIDATION_EXIT):
             raise ConfigError("unknown mean-reversion exit_policy")
+        if not isinstance(stop_enabled, bool):
+            raise ConfigError("stop_enabled must be a boolean")
         if window < 2 or not invalidate < entry < exit_z:
             raise ConfigError("mean-reversion thresholds must satisfy invalidate < entry < exit")
         self.window = window
@@ -44,6 +48,7 @@ class MeanReversionStrategy:
         self.exit_z = exit_z
         self.invalidate_z = invalidate
         self.exit_policy = exit_policy
+        self.stop_enabled = stop_enabled
         payload = {
             "entry_z": format(entry, "f"),
             "exit_z": format(exit_z, "f"),
@@ -52,20 +57,22 @@ class MeanReversionStrategy:
         }
         if exit_policy != RECOVERY_EXIT:
             payload["exit_policy"] = exit_policy
+        if stop_enabled:
+            payload["stop_enabled"] = True
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
     def required_features(self) -> tuple[str, ...]:
         return ()
 
     def evaluate(self, context: StrategyContext) -> StrategyDecision:
-        invalidation_exit = self.exit_policy == INVALIDATION_EXIT and _long_position(context)
+        held = _long_position(context)
+        invalidation_exit = self.exit_policy == INVALIDATION_EXIT and held
+        stop_exit = self.stop_enabled and held
         entry_gate = None
         if context.regime != "range_bound":
             entry_gate = "regime"
         elif context.net_flow_rao is None:
             entry_gate = "missing:net_flow"
-        if entry_gate and not invalidation_exit:
-            return _blocked(entry_gate)
         closes = context.closes_rao
         if any(value is None for value in closes):
             return _blocked("missing:close")
@@ -74,8 +81,9 @@ class MeanReversionStrategy:
         prior = [int(value) for value in closes[-(self.window + 1) : -1]]
         score = zscore(prior, int(closes[-1]))
         factors = (SignalFactor("z", score, None, None, "closes"),)
-        if invalidation_exit and score is not None and score <= self.invalidate_z:
-            return _decision("SELL", "reversion_invalidated", factors)
+        if score is not None and score <= self.invalidate_z and (invalidation_exit or stop_exit):
+            reason = "reversion_invalidated" if invalidation_exit else "reversion_stop"
+            return _decision("SELL", reason, factors)
         if entry_gate:
             return _blocked(entry_gate)
         if score is None:

@@ -32,7 +32,7 @@ from app.paper.quotes import (
 )
 from app.paper.recheck import within_recheck_window
 from app.paper.pricing import PENDING, planned_markets
-from app.risk.decision import exit_alpha_rao
+from app.risk.decision import Policy, exit_alpha_rao
 from app.paper.signal import propose
 from app.strategy.registry import CONSUMER
 
@@ -127,7 +127,7 @@ def returns_provider(session: Session, signal, cache: dict[tuple[int, int], tupl
     return load
 
 
-def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPass:
+def run_once(session: Session, account_id: int, *, limit: int = 100, policy: Policy | None = None) -> WorkerPass:
     """Process the next eligible signals. A paused or stopped worker posts nothing."""
     row = _worker(session, account_id)
     if row.status != "running":
@@ -137,10 +137,11 @@ def run_once(session: Session, account_id: int, *, limit: int = 100) -> WorkerPa
         return _pause(session, row, "no_strategy_checkpoint")
     settings = load_config(require_database=False)
     risk = settings.paper.risk
-    policy = stored_policy(
-        row,
-        PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version),
-    )
+    if policy is None:
+        policy = stored_policy(
+            row,
+            PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version),
+        )
     processed = 0
     returns_cache: dict[tuple[int, int], tuple | None] = {}
     account = session.get(PaperAccount, account_id)

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
 from app.database.models.btss import Strategy, StrategyParameter, StrategySignal, StrategyVersion
+from app.strategy.mean_reversion import RECOVERY_EXIT
 from app.strategy.schema import Definition, Field, Normalized, definition, normalize
 
 ORIGINS = frozenset({"HUMAN", "AI_ASSISTED", "OPTIMIZER"})
@@ -227,14 +228,18 @@ def _encode(field: Field, value: object) -> tuple[str, str]:
 def _decode(item: Definition, rows: list[StrategyParameter]) -> dict[str, object]:
     by_name = {row.name: row for row in rows}
     expected = {field.key for field in item.fields}
-    # A persisted pre-challenger configuration always meant the original exit.
-    legacy_exit = item.name == "mean_reversion" and set(by_name) == expected - {"exit_policy"}
-    if not legacy_exit and set(by_name) != expected:
+    missing = expected - set(by_name)
+    # A row saved before exit_policy meant recovery. A missing stop stays off,
+    # so an approved configuration does not start selling on its own.
+    optional = {"exit_policy", "stop_enabled"} if item.name == "mean_reversion" else set()
+    if set(by_name) - expected or not missing <= optional:
         raise ConfigError("stored_configuration")
     parameters: dict[str, object] = {}
     for field in item.fields:
-        if legacy_exit and field.key == "exit_policy":
-            parameters[field.key] = field.default
+        if field.key not in by_name and field.key == "exit_policy":
+            parameters[field.key] = RECOVERY_EXIT
+        elif field.key not in by_name and field.key == "stop_enabled":
+            parameters[field.key] = False
         else:
             parameters[field.key] = _decode_value(field, by_name[field.key].value_text)
     return parameters

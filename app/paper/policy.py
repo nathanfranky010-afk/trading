@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.analytics.liquidity import MODEL_VERSION as QUOTE_MODEL
@@ -11,6 +11,23 @@ from app.risk.capital import CAPITAL_VERSION, CapitalLimits
 from app.risk.decision import POLICY_VERSION, Policy
 
 PAPER_POLICY_VERSION = "btrs-paper-policy-v1"
+# A worker with no stored percentage policy. Half of opening capital stays put,
+# and one buy targets 2% of current equity.
+CONSERVATIVE_LIMITS = CapitalLimits(
+    reserve_fraction=Decimal("0.50"),
+    purchase_fraction=Decimal("0.02"),
+    max_subnet_share=Decimal("0.10"),
+    max_total_share=Decimal("0.40"),
+    max_correlated_share=Decimal("0.25"),
+    max_pool_share=Decimal("0.01"),
+    max_price_impact=Decimal("0.01"),
+    max_drawdown_fraction=Decimal("0.15"),
+    max_positions=8,
+    allow_scale_in=False,
+    valuation="spot",
+)
+CONSERVATIVE_RISK = Decimal("0.005")
+CONSERVATIVE_STOP = Decimal("0.05")
 
 
 @dataclass(frozen=True)
@@ -41,6 +58,23 @@ def apply_policy(row, policy: Policy) -> None:
     row.risk_budget = policy.risk_budget
     row.stop_distance = policy.stop_distance
     row.capital_policy = policy.capital_document()
+
+
+def with_conservative_capital(policy: Policy) -> Policy:
+    """Size a buy from equity when the worker has no stored percentage policy."""
+    if policy.capital is not None:
+        return policy
+    return replace(
+        policy,
+        capital=CONSERVATIVE_LIMITS,
+        risk_budget=CONSERVATIVE_RISK if policy.risk_budget is None else policy.risk_budget,
+        stop_distance=CONSERVATIVE_STOP if policy.stop_distance is None else policy.stop_distance,
+    )
+
+
+def service_policy(row, limits: PaperRiskLimits | None = None) -> Policy:
+    """The paper service policy. A missing capital document uses the conservative limits."""
+    return with_conservative_capital(stored_policy(row, limits))
 
 
 def stored_policy(row, limits: PaperRiskLimits | None = None) -> Policy:

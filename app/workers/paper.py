@@ -165,7 +165,7 @@ def _prepare(engine, account_id: int, settings, limit: int) -> None:
         account = session.get(PaperAccount, account_id)
         if account is None:
             return
-        plan = _quote_plan(session, account, settings)
+        plan = _quote_plan(session, account, settings, service=True)
         session.commit()
     if not plan:
         return
@@ -194,7 +194,7 @@ def _prepare(engine, account_id: int, settings, limit: int) -> None:
     )
 
 
-def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
+def _quote_plan(session: Session, account: PaperAccount, settings, *, service: bool = False) -> list:
     if account.mode != "REALTIME_PAPER":
         return []
     from app.database.models.btss import StrategyCheckpoint
@@ -225,12 +225,17 @@ def _quote_plan(session: Session, account: PaperAccount, settings) -> list:
     planned = [markets[s.signal_id] for s in planned if s.signal_id in markets]
     exits = [markets[s.signal_id] for s in exits if s.signal_id in markets]
     current = snapshot(session, account.id)
-    capital = worker.capital_policy is not None
+    from app.paper.policy import PaperRiskLimits, service_policy, stored_policy
+
+    risk = settings.paper.risk
+    limits = PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version)
+    policy = service_policy(worker, limits) if service else None
+    capital = (policy is not None and policy.capital is not None) or (not service and worker.capital_policy is not None)
     if capital:
         from app.paper.capital import assess_purchase
-        from app.paper.policy import stored_policy
 
-        policy = stored_policy(worker)
+        if policy is None:
+            policy = stored_policy(worker, limits)
         buys = []
         for signal in planned:
             _, needed = assess_purchase(session, account.id, signal, policy, current=current)
@@ -303,7 +308,14 @@ def _follow_pass(session: Session, account_id: int, settings, limit: int):
                 skipped.skipped,
                 skipped.reason,
             )
-    return run_once(session, account.id, limit=limit)
+    from app.paper.policy import PaperRiskLimits, service_policy
+
+    worker = session.get(PaperWorker, account.id)
+    policy = None
+    if worker is not None and account.mode == "REALTIME_PAPER":
+        risk = settings.paper.risk
+        policy = service_policy(worker, PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version))
+    return run_once(session, account.id, limit=limit, policy=policy)
 
 
 def _status(engine, account_id: int) -> str:
