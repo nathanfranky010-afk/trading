@@ -2,7 +2,7 @@
 
 ## Strategy history is read once per process — 2026-12-14
 
-Status: a strategy bar keeps the candles, flows, and regimes it has already read and loads only rows after that read. Quotes load the latest block at or before the decision, which is the only block the evaluator uses. A second bar sees the same series as a full reread, including the earlier closes an EMA walks. `btas.schedule_seconds` is 60, so analytics and strategies wait one minute after a pass instead of five. No migration. The config key is unchanged.
+Status: a strategy bar keeps the candles, flows, and regimes it has already read. Each subnet has its own read point, and the next read repeats a short trailing window, so a bar that started before the previous decision is still loaded when it is written later. Quotes load the latest block at or before the decision, which is the only block the evaluator uses. A second load matches a full reread. `btas.schedule_seconds` is 60, so analytics and strategies wait one minute after a pass instead of five. No migration. The config key is unchanged.
 
 - Restart `btis-desktop-analytics.service` and `btis-desktop-strategies.service`.
 

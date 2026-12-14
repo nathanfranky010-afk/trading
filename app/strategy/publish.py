@@ -91,6 +91,10 @@ from app.strategy.whale import WhaleStrategy
 INGESTION_STREAM = "live_blocks"
 INPUT_VERSION = "btss-publish-v5"
 FLOW_WINDOWS = ("15m", "1h")
+# A decision is the first block after a bar ends, so the next bar has already started.
+# Reread that trailing window or a bar closed since the last read is never stored.
+CANDLE_TRAIL = BAR * 3
+FLOW_TRAIL = timedelta(hours=3)
 
 
 def _publisher_settings():
@@ -590,10 +594,10 @@ class HistoryCache:
         self.quotes: dict[int, list[LiquidityEstimate]] = {}
         self.regimes: dict[int, list[MarketRegime]] = {}
         self.seen: set[int] = set()
-        self.candle_through: datetime | None = None
-        self.flow_through: datetime | None = None
+        self.candle_through: dict[int, datetime] = {}
+        self.flow_through: dict[int, datetime] = {}
         self.quote_through: dict[int, int] = {}
-        self.regime_through: int | None = None
+        self.regime_through: dict[int, int] = {}
 
     def keep(self, session: Session | None, row: object) -> None:
         if session is not None and row in session:
@@ -610,7 +614,14 @@ class HistoryCache:
     def add_regime(self, session: Session | None, row: MarketRegime) -> None:
         if row.lifecycle_id is None:
             return
-        self.regimes.setdefault(row.lifecycle_id, []).append(row)
+        key = (row.as_of_block, getattr(row, "model_version", None))
+        kept = [
+            item for item in self.regimes.get(row.lifecycle_id, [])
+            if (item.as_of_block, getattr(item, "model_version", None)) != key
+        ]
+        kept.append(row)
+        kept.sort(key=lambda item: item.as_of_block)
+        self.regimes[row.lifecycle_id] = kept
         self.keep(session, row)
 
     def replace_quotes(self, session: Session | None, lifecycle_id: int, rows: list[LiquidityEstimate]) -> None:
@@ -682,16 +693,19 @@ def _cached_view(cache: HistoryCache, lifecycle_ids: list[int], block: Block):
 
 
 def _read_candles(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
-    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.seen]
-    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.seen]
+    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.candle_through]
+    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.candle_through]
     if new_ids:
         for row in session.scalars(_candle_statement(new_ids, block, None)):
             cache.add_candle(session, row)
-    if old_ids and cache.candle_through is not None:
-        for row in session.scalars(_candle_statement(old_ids, block, cache.candle_through)):
+    if old_ids:
+        after = min(cache.candle_through[lifecycle_id] for lifecycle_id in old_ids) - CANDLE_TRAIL
+        for row in session.scalars(_candle_statement(old_ids, block, after)):
             cache.add_candle(session, row)
-    if cache.candle_through is None or block.block_time > cache.candle_through:
-        cache.candle_through = block.block_time
+    for lifecycle_id in lifecycle_ids:
+        starts = [start for start in cache.candles.get(lifecycle_id, {}) if start <= block.block_time]
+        if starts:
+            cache.candle_through[lifecycle_id] = max(starts)
 
 
 def _candle_statement(lifecycle_ids: list[int], block: Block, after: datetime | None):
@@ -707,16 +721,22 @@ def _candle_statement(lifecycle_ids: list[int], block: Block, after: datetime | 
 
 
 def _read_flows(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
-    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.seen]
-    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.seen]
+    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.flow_through]
+    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.flow_through]
     if new_ids:
         for row in session.scalars(_flow_statement(new_ids, block, None)):
             cache.add_flow(session, row)
-    if old_ids and cache.flow_through is not None:
-        for row in session.scalars(_flow_statement(old_ids, block, cache.flow_through)):
+    if old_ids:
+        after = min(cache.flow_through[lifecycle_id] for lifecycle_id in old_ids) - FLOW_TRAIL
+        for row in session.scalars(_flow_statement(old_ids, block, after)):
             cache.add_flow(session, row)
-    if cache.flow_through is None or block.block_time > cache.flow_through:
-        cache.flow_through = block.block_time
+    for lifecycle_id in lifecycle_ids:
+        starts = [
+            start for (life, _interval), rows in cache.flows.items() if life == lifecycle_id
+            for start in rows if start <= block.block_time
+        ]
+        if starts:
+            cache.flow_through[lifecycle_id] = max(starts)
 
 
 def _flow_statement(lifecycle_ids: list[int], block: Block, after: datetime | None):
@@ -794,16 +814,19 @@ def _latest_quote_rows(session: Session, lifecycle_ids: list[int], block_number:
 
 
 def _read_regimes(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
-    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.seen]
-    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.seen]
+    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.regime_through]
+    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.regime_through]
     if new_ids:
         for row in session.scalars(_regime_statement(new_ids, block, None)):
             cache.add_regime(session, row)
-    if old_ids and cache.regime_through is not None:
-        for row in session.scalars(_regime_statement(old_ids, block, cache.regime_through)):
+    if old_ids:
+        after = min(cache.regime_through[lifecycle_id] for lifecycle_id in old_ids) - 2
+        for row in session.scalars(_regime_statement(old_ids, block, after)):
             cache.add_regime(session, row)
-    if cache.regime_through is None or block.block_number > cache.regime_through:
-        cache.regime_through = block.block_number
+    for lifecycle_id in lifecycle_ids:
+        blocks = [row.as_of_block for row in cache.regimes.get(lifecycle_id, []) if row.as_of_block <= block.block_number]
+        if blocks:
+            cache.regime_through[lifecycle_id] = max(blocks)
 
 
 def _regime_statement(lifecycle_ids: list[int], block: Block, after: int | None):
