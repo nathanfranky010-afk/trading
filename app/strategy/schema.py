@@ -199,8 +199,8 @@ def catalog() -> tuple[Definition, ...]:
                 Field("invalidate_z", "Invalidation z", "decimal", "z", False, mean.invalidate_z, "At or below this z, new entries are blocked. A stored long is sold when the stop is on.", True),
                 Field("exit_policy", "Exit policy", "text", "version", False, RECOVERY_EXIT,
                       "recovery-only-v0 blocks a new entry at invalidation. invalidation-exit-v1 sells a stored long with reason reversion_invalidated.", False),
-                Field("stop_enabled", "Stop", "boolean", "on", False, True,
-                      "When on, a stored long at or below invalidate_z is SELL reversion_stop. Off keeps that long blocked as z_invalidate.", False),
+                Field("stop_enabled", "Stop", "boolean", "on", False, False,
+                      "Opt in to sell a stored long at or below invalidate_z (reversion_stop). Off keeps that long blocked as z_invalidate.", False),
             ),
             (
                 FixedRule("z", "z is (price - mean) / sample standard deviation, divisor n - 1. Zero variance returns no z."),

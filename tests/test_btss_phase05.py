@@ -117,16 +117,16 @@ def test_invalidation_challenger_changes_exits_not_entries_or_historical_config_
         assert candidate.evaluate(_context((11, 12, 13, 10), held=held)).action == "BUY"
     for regime, flow in [("range_bound", 1), ("bearish", -1), (None, None)]:
         context = _context(invalidated, held=2, regime=regime, flow=flow)
-        stopped = original.evaluate(context)
-        assert stopped.action == "SELL" and stopped.reasons == ("reversion_stop",)
+        assert original.evaluate(context).action == "BLOCKED"
         decision = candidate.evaluate(context)
         assert decision.action == "SELL" and decision.reasons == ("reversion_invalidated",)
         assert decision.factors[0].value == Decimal("-3")
-    held_open = MeanReversionStrategy()
-    held_open.validate_config({"lookback": 3, "stop_enabled": False})
-    assert "stop_enabled" in json.loads(held_open.validate_config({"lookback": 3, "stop_enabled": False}))
-    assert held_open.evaluate(_context(invalidated, held=2)).blocked_reason == "z_invalidate"
-    assert held_open.validate_config({"lookback": 3}) == old_hash
+    stopped = MeanReversionStrategy()
+    stopped_hash = stopped.validate_config({"lookback": 3, "stop_enabled": True})
+    assert stopped_hash != old_hash
+    assert json.loads(stopped_hash)["stop_enabled"] is True
+    assert stopped.evaluate(_context(invalidated, held=2)).reasons == ("reversion_stop",)
+    assert "stop_enabled" not in json.loads(old_hash)
     assert candidate.evaluate(_context((11, None, 13, 9), held=2)).action == "BLOCKED"
     assert candidate.evaluate(_context((12, 12, 12, 9), held=2)).action == "NO_SIGNAL"
     assert candidate.evaluate(_context((11, 12, 13, 12), held=2)).reasons == ("reversion_exit",)

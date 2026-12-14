@@ -333,7 +333,15 @@ def _stored_fields(session: Session, account_id: int | None) -> dict[str, str]:
     if requested == requested.to_integral_value():
         fields["order_size_tao"] = str(int(requested))
     if worker.capital_policy is None:
-        fields["sizing_mode"] = "fixed"
+        from app.paper.policy import service_policy
+
+        shown = service_policy(worker)
+        fields["sizing_mode"] = "percentage"
+        fields["capital_version"] = shown.version
+        fields.update({key: str(value) for key, value in shown.capital.document().items()})
+        fields["allow_scale_in"] = "on" if shown.capital.allow_scale_in else "off"
+        fields["risk_budget"] = format(shown.risk_budget, "f")
+        fields["stop_distance"] = format(shown.stop_distance, "f")
     if worker.capital_policy is not None:
         policy = stored_policy(worker)
         fields["sizing_mode"] = "percentage"

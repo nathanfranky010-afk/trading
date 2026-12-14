@@ -558,3 +558,20 @@ def test_settings_http_save_and_readback_use_the_selected_store(engine):
                 assert restarted.scalars(select(PaperAccount.name)).all() == [name]
                 row = restarted.scalars(select(PaperWorker)).one()
                 assert row.status == "paused" and row.execution_enabled is False
+
+
+def test_an_account_without_a_capital_policy_shows_the_limits_in_force(engine):
+    from app.api.btps_page import _capital_fields, _stored_fields
+
+    with Session(engine) as session, session.begin():
+        _seed(session)
+        account = _account(session, sizing_mode="fixed")
+        fields = _stored_fields(session, account)
+        page = _capital_fields(fields)
+    assert fields["sizing_mode"] == "percentage"
+    assert fields["purchase_fraction"] == "0.02"
+    assert fields["reserve_fraction"] == "0.5"
+    assert Decimal(fields["risk_budget"]) == Decimal("0.05")
+    assert 'value="percentage" selected' in page
+    assert 'value="0.02"' in page
+    assert "Fixed TAO" in page and 'value="fixed" selected' not in page

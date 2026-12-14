@@ -24,7 +24,7 @@ class MeanReversionStrategy:
         self.exit_z = Decimal("-0.25")
         self.invalidate_z = Decimal("-3")
         self.exit_policy = RECOVERY_EXIT
-        self.stop_enabled = True
+        self.stop_enabled = False
 
     @property
     def lookback(self) -> int:
@@ -36,7 +36,7 @@ class MeanReversionStrategy:
         exit_z = Decimal(str(config.get("exit_z", _DEFAULTS["exit_z"])))
         invalidate = Decimal(str(config.get("invalidate_z", _DEFAULTS["invalidate_z"])))
         exit_policy = config.get("exit_policy", RECOVERY_EXIT)
-        stop_enabled = config.get("stop_enabled", True)
+        stop_enabled = config.get("stop_enabled", False)
         if exit_policy not in (RECOVERY_EXIT, INVALIDATION_EXIT):
             raise ConfigError("unknown mean-reversion exit_policy")
         if not isinstance(stop_enabled, bool):
@@ -57,8 +57,8 @@ class MeanReversionStrategy:
         }
         if exit_policy != RECOVERY_EXIT:
             payload["exit_policy"] = exit_policy
-        if not stop_enabled:
-            payload["stop_enabled"] = False
+        if stop_enabled:
+            payload["stop_enabled"] = True
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
     def required_features(self) -> tuple[str, ...]:
