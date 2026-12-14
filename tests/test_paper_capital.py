@@ -26,6 +26,29 @@ LIMITS = CapitalLimits(
 POLICY = Policy(capital=LIMITS, risk_budget=D("0.05"), stop_distance=D("0.05"))
 
 
+def test_an_unsaved_worker_buys_two_percent_not_one_tao() -> None:
+    from app.paper.policy import service_policy, with_conservative_capital
+    from app.risk.capital import purchase_plan
+
+    policy = with_conservative_capital(Policy())
+    assert policy.capital.purchase_fraction == D("0.02")
+    assert policy.capital.reserve_fraction == D("0.50")
+    assert policy.risk_budget == D("0.005")
+    plan = purchase_plan(
+        policy.capital, initial_rao=100 * TAO, cash_rao=100 * TAO, reserved_rao=0, values={},
+        pending={}, correlations={}, lifecycle_id=1, pool_rao=10_000 * TAO, peak_rao=100 * TAO,
+        risk=policy.risk_budget, stop=policy.stop_distance,
+    )
+    assert plan.size_rao == 2 * TAO
+    row = SimpleNamespace(
+        capital_policy=None, enforce_reserve=True, require_expiry=True, require_quote=True,
+        require_regime=True, require_correlation=True, require_volatility=True, require_drawdown=True,
+        max_spot_age_blocks=5, max_drawdown_rao=None, risk_budget=None, stop_distance=None,
+        max_open_positions=None, allow_scale_in=None, policy_version=None,
+    )
+    assert service_policy(row).capital.purchase_fraction == D("0.02")
+
+
 def sized(limits=LIMITS, **overrides):
     inputs = dict(initial_rao=120 * TAO, cash_rao=120 * TAO, reserved_rao=0, values={},
                   pending={}, correlations={}, lifecycle_id=1, pool_rao=1000 * TAO,

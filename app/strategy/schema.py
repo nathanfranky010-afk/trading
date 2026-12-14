@@ -196,9 +196,11 @@ def catalog() -> tuple[Definition, ...]:
                 Field("lookback", "Lookback", "integer", "prior closes", False, mean.window, "z uses this many earlier closes. The current close is excluded.", True),
                 Field("entry_z", "Entry z", "decimal", "z", False, mean.entry_z, "BUY when z is at or below this level and net flow is not negative.", True),
                 Field("exit_z", "Exit z", "decimal", "z", False, mean.exit_z, "SELL when z is at or above this level and a long is stored.", True),
-                Field("invalidate_z", "Invalidation z", "decimal", "z", False, mean.invalidate_z, "At or below this z, new entries are blocked. The exit policy governs an existing long.", True),
+                Field("invalidate_z", "Invalidation z", "decimal", "z", False, mean.invalidate_z, "At or below this z, new entries are blocked. A stored long is sold when the stop is on.", True),
                 Field("exit_policy", "Exit policy", "text", "version", False, RECOVERY_EXIT,
-                      "recovery-only-v0 blocks invalidation; invalidation-exit-v1 signals SELL for an observed long.", False),
+                      "recovery-only-v0 blocks a new entry at invalidation. invalidation-exit-v1 sells a stored long with reason reversion_invalidated.", False),
+                Field("stop_enabled", "Stop", "boolean", "on", False, True,
+                      "When on, a stored long at or below invalidate_z is SELL reversion_stop. Off keeps that long blocked as z_invalidate.", False),
             ),
             (
                 FixedRule("z", "z is (price - mean) / sample standard deviation, divisor n - 1. Zero variance returns no z."),
