@@ -305,3 +305,51 @@ def test_a_sell_minutes_after_its_block_fills_on_a_fresh_quote(market):
     state = snapshot(session, account.id)
     assert state.alpha_rao == {}
     assert state.execution_enabled is False
+
+
+def test_a_finalized_head_about_forty_seconds_old_still_fills(market):
+    session, account, life, _, now = market
+    for step in range(4, 7):
+        header = session.get(Block, BLOCK + step)
+        header.block_time = at(10_000 + step)
+    session.flush()
+    receipt(session, request(life, 0), 99 * TAO, at(1))
+    receipt(session, request(life, 3, size=TAO), 99 * TAO, at(76))
+    now[0] = at(76)
+    assert run_once(session, account.id).processed == 0
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+    receipt(session, request(life, 3), 2 * TAO, at(76))
+    assert run_once(session, account.id).processed == 1
+    fill = session.scalars(select(PaperFill)).one()
+    assert fill.block_number == BLOCK + 3
+    assert fill.output_rao == 2 * TAO
+    assert datetime.fromisoformat(fill.execution_evidence["block_time"]) == at(36)
+    assert datetime.fromisoformat(fill.execution_evidence["available_at"]) <= at(36)
+    assert not fill.execution_enabled
+
+
+def test_a_held_sell_fills_when_the_stored_head_is_forty_seconds_old(market):
+    session, account, life, signal, now = market
+    receipt(session, request(life, 3), 2 * TAO, at(37))
+    assert run_once(session, account.id).processed == 1
+    session.commit()
+    later = session.get(Block, BLOCK + 6)
+    later.block_time = at(10_000)
+    session.flush()
+    version = session.get(StrategyVersion, signal.version_id)
+    sell = _signal(session, version, life.id, "forward-sell-finalized", "SELL", at(48), BLOCK + 4, TAO)
+    validate_signal(session, sell.signal_id, "operator", at(4000), at(51))
+    _checkpoint(session, BLOCK + 5)
+    receipt(session, request(life, 4, 2 * TAO, "alpha_to_tao"), 50 * TAO, at(49))
+    now[0] = at(100)
+    fresh = request(life, 5, 2 * TAO, "alpha_to_tao")
+    assert _quote_plan(session, account, load_config(require_database=False)) == [fresh]
+    receipt(session, fresh, 1_050_000_000, now[0], fee=9)
+    assert run_once(session, account.id).processed == 1
+    sold = session.scalars(select(PaperFill).where(PaperFill.direction == "alpha_to_tao")).one()
+    assert sold.block_number == BLOCK + 5
+    assert sold.output_rao == 1_050_000_000
+    assert datetime.fromisoformat(sold.execution_evidence["block_time"]) == at(60)
+    assert datetime.fromisoformat(sold.execution_evidence["available_at"]) >= at(51)
+    assert not sold.execution_enabled
+    assert snapshot(session, account.id).alpha_rao == {}

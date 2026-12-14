@@ -153,7 +153,9 @@ def execution_market(
         return None, "inactive_lifecycle"
     next_header = session.get(Block, header.block_number + 1)
     if delayed:
-        deadline = min(header.block_time + QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1), signal.expires_at)
+        # Finalized blocks are stored tens of seconds after they are produced.
+        # The two-block cap against the stored head is the freshness bound.
+        deadline = signal.expires_at
     else:
         deadline = min(header.block_time + QUOTE_WINDOW, signal.expires_at)
         if next_header is not None and next_header.block_time > header.block_time:
@@ -178,39 +180,63 @@ def fresh_span() -> timedelta:
     return QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1)
 
 
-def admits(session: Session, pin: ExecutionPin, admitted_at: datetime) -> bool:
-    """The admission is still inside the pin, and a delayed pin is within two blocks of the chain head."""
-    if not (pin.observed_at <= admitted_at < pin.deadline):
+def stored_head_lags(session: Session, observed_at: datetime) -> bool:
+    """True when the newest stored header is at least two block-intervals behind wall clock.
+
+    The live collector keeps finalized blocks, so the stored head is normally this old
+    before a quote is fetched. That lag is not a missed fill.
+    """
+    head = session.scalars(
+        select(Block)
+        .where(Block.block_time <= observed_at)
+        .order_by(Block.block_time.desc(), Block.block_number.desc())
+        .limit(1)
+    ).first()
+    if head is None:
         return False
-    if not pin.delayed:
-        return True
+    return observed_at - head.block_time >= fresh_span()
+
+
+def within_stored_head(session: Session, block_number: int, observed_at: datetime) -> bool:
+    """True when `block_number` is the stored head or at most two blocks behind it."""
     head = session.scalar(
         select(Block.block_number)
-        .where(Block.block_time <= admitted_at)
+        .where(Block.block_time <= observed_at)
         .order_by(Block.block_time.desc(), Block.block_number.desc())
         .limit(1)
     )
-    return head is not None and 0 <= int(head) - int(pin.as_of_block) <= QUOTE_BLOCK_TOLERANCE
+    return head is not None and 0 <= int(head) - int(block_number) <= QUOTE_BLOCK_TOLERANCE
 
 
-def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: int) -> ExecutionPin:
-    """Use a stored quote on the evaluation head, or up to two earlier headers that are still after the decision.
+def admits(session: Session, pin: ExecutionPin, admitted_at: datetime) -> bool:
+    """The admission is still inside the pin, and a delayed pin is within two blocks of the stored head."""
+    if admitted_at < pin.observed_at or admitted_at >= pin.deadline:
+        return False
+    if not pin.delayed:
+        return True
+    return within_stored_head(session, pin.as_of_block, admitted_at)
 
-    The newest such header wins. A quote captured before its header, or before the decision, is ignored.
-    A missing quote leaves the head pin unchanged so the collector can fetch that block.
+
+def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: int, size_rao: int | None = None) -> ExecutionPin:
+    """Use a stored quote of this order size on the head, or up to two earlier headers after the decision.
+
+    The newest matching size wins. A different size cannot move the pin. A quote captured
+    before its header, or before the decision, is ignored. A missing quote leaves the head
+    pin unchanged so the collector can fetch that block.
     """
     direction = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao", "REDUCE": "alpha_to_tao"}.get(pin.action)
-    if direction is None or not pin.delayed:
+    if direction is None or not pin.delayed or size_rao is None or int(size_rao) <= 0:
         return pin
     for offset in range(QUOTE_BLOCK_TOLERANCE + 1):
         header = session.get(Block, pin.as_of_block - offset)
-        if header is None or header.block_time < pin.available_at or header.block_time + fresh_span() <= pin.observed_at:
+        if header is None or header.block_time < pin.available_at:
             continue
         quote = session.scalars(
             select(LiquidityEstimate).where(
                 LiquidityEstimate.lifecycle_id == pin.lifecycle_id,
                 LiquidityEstimate.block_number == header.block_number,
                 LiquidityEstimate.direction == direction,
+                LiquidityEstimate.size_rao == int(size_rao),
                 LiquidityEstimate.model_version == MODEL_VERSION,
                 LiquidityEstimate.stale.is_(False),
             ).limit(1)
@@ -231,7 +257,7 @@ def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: in
             as_of=header.block_time,
             block_hash=header.block_hash,
             reference_price_rao=price,
-            deadline=min(header.block_time + fresh_span(), pin.deadline),
+            deadline=pin.deadline,
         )
     return pin
 
