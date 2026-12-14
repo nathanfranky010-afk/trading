@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -19,7 +19,9 @@ from app.strategy.validation import latest_review
 
 CLOCK_VERSION = "paper-forward-quote-v1"
 QUOTE_WINDOW = timedelta(seconds=12)
-HEADER_WAIT = timedelta(seconds=60)
+# A fill may use the evaluation head or a header up to this many blocks earlier.
+# The receipt deadline is that many block-intervals after the fill header, plus the header's own interval.
+QUOTE_BLOCK_TOLERANCE = 2
 
 
 @dataclass(frozen=True)
@@ -101,8 +103,10 @@ def execution_market(
     """Pin by time, before looking for a price. A missing quote cannot move the pin.
 
     A synchronous observation, evaluation and approval at exactly the source header
-    can use a provably contemporaneous quote there. A delayed decision cannot.
-    The caller has already checked validation/approval; missing clock evidence fails closed.
+    can use a provably contemporaneous quote there. A delayed decision uses the
+    newest stored header at or after that decision and at or before paper's
+    observation. It does not reuse the signal block. The caller has already
+    checked validation/approval; missing clock evidence fails closed.
     """
     run = session.get(StrategyRun, signal.run_id)
     source = session.get(Block, signal.as_of_block)
@@ -129,15 +133,16 @@ def execution_market(
     if not spec_status(source.spec_version).supported:
         return None, "unsupported_spec"
     header = source
-    if ready > source.block_time:
+    delayed = ready > source.block_time
+    if delayed:
         header = session.scalar(select(Block).where(
-            Block.block_time > ready, Block.block_time <= min(observed_at, ready + HEADER_WAIT),
+            Block.block_time >= ready, Block.block_time <= observed_at,
             Block.block_number > signal.as_of_block,
-        ).order_by(Block.block_time, Block.block_number).limit(1))
+        ).order_by(Block.block_time.desc(), Block.block_number.desc()).limit(1))
         if header is None:
-            return None, "awaiting_execution_block" if observed_at < ready + HEADER_WAIT else "missing_execution_block"
+            return None, "awaiting_execution_block"
         parent = session.get(Block, header.block_number - 1)
-        if parent is None or parent.block_hash != header.parent_hash or parent.block_time > ready:
+        if parent is None or parent.block_hash != header.parent_hash or parent.block_time >= header.block_time:
             return None, "execution_block_gap"
     if not spec_status(header.spec_version).supported:
         return None, "unsupported_spec"
@@ -147,12 +152,15 @@ def execution_market(
             or (life.ended_block is not None and life.ended_block <= header.block_number)):
         return None, "inactive_lifecycle"
     next_header = session.get(Block, header.block_number + 1)
-    deadline = min(header.block_time + QUOTE_WINDOW, signal.expires_at)
+    if delayed:
+        deadline = min(header.block_time + QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1), signal.expires_at)
+    else:
+        deadline = min(header.block_time + QUOTE_WINDOW, signal.expires_at)
+        if next_header is not None and next_header.block_time > header.block_time:
+            deadline = min(deadline, next_header.block_time)
     if header is not source and next_header is not None and next_header.block_time <= observed_at:
         if next_header.parent_hash != header.block_hash or next_header.block_time <= header.block_time:
             return None, "execution_block_gap"
-    if next_header is not None and next_header.block_time > header.block_time:
-        deadline = min(deadline, next_header.block_time)
     if observed_at >= deadline:
         return None, "missed_execution_window"
     price = whole_rao(signal.reference_price_rao) if header is source else None
@@ -164,6 +172,75 @@ def execution_market(
         run.evaluated_at, activation, review.reviewed_at, ready, header.block_number, header.block_time,
         header.block_hash, price, observed_at, deadline,
     ), None
+
+
+def fresh_span() -> timedelta:
+    return QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1)
+
+
+def admits(session: Session, pin: ExecutionPin, admitted_at: datetime) -> bool:
+    """The admission is still inside the pin, and a delayed pin is within two blocks of the chain head."""
+    if not (pin.observed_at <= admitted_at < pin.deadline):
+        return False
+    if not pin.delayed:
+        return True
+    head = session.scalar(
+        select(Block.block_number)
+        .where(Block.block_time <= admitted_at)
+        .order_by(Block.block_time.desc(), Block.block_number.desc())
+        .limit(1)
+    )
+    return head is not None and 0 <= int(head) - int(pin.as_of_block) <= QUOTE_BLOCK_TOLERANCE
+
+
+def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: int) -> ExecutionPin:
+    """Use a stored quote on the evaluation head, or up to two earlier headers that are still after the decision.
+
+    The newest such header wins. A quote captured before its header, or before the decision, is ignored.
+    A missing quote leaves the head pin unchanged so the collector can fetch that block.
+    """
+    direction = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao", "REDUCE": "alpha_to_tao"}.get(pin.action)
+    if direction is None or not pin.delayed:
+        return pin
+    for offset in range(QUOTE_BLOCK_TOLERANCE + 1):
+        header = session.get(Block, pin.as_of_block - offset)
+        if header is None or header.block_time < pin.available_at or header.block_time + fresh_span() <= pin.observed_at:
+            continue
+        quote = session.scalars(
+            select(LiquidityEstimate).where(
+                LiquidityEstimate.lifecycle_id == pin.lifecycle_id,
+                LiquidityEstimate.block_number == header.block_number,
+                LiquidityEstimate.direction == direction,
+                LiquidityEstimate.model_version == MODEL_VERSION,
+                LiquidityEstimate.stale.is_(False),
+            ).limit(1)
+        ).first()
+        if quote is None or not _captured_on_header(pin, header, quote.quoted_at):
+            continue
+        if header.block_number == pin.as_of_block:
+            return pin
+        price = pin.reference_price_rao
+        if pin.action in {"SELL", "REDUCE"}:
+            spots = observed_spots(session, {pin.lifecycle_id}, header.block_number, max_spot_age)
+            _, spot = spots.get(pin.lifecycle_id, (None, None))
+            if spot is not None:
+                price = spot
+        return replace(
+            pin,
+            as_of_block=header.block_number,
+            as_of=header.block_time,
+            block_hash=header.block_hash,
+            reference_price_rao=price,
+            deadline=min(header.block_time + fresh_span(), pin.deadline),
+        )
+    return pin
+
+
+def _captured_on_header(pin: ExecutionPin, header: Block, captured: datetime | None) -> bool:
+    return (
+        captured is not None and captured.utcoffset() is not None
+        and header.block_time <= captured <= pin.observed_at and captured < pin.deadline
+    )
 
 
 def utc_now() -> datetime:

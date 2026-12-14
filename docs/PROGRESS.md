@@ -1,5 +1,11 @@
 # Progress
 
+## Paper fills at the evaluation head — 2026-12-14
+
+Status: a delayed real-time fill uses the newest stored header at or after the decision and at or before paper evaluates the order. A quote from before that decision is not a fill. The quote may be that header or up to two blocks earlier when the earlier header is still after the decision. Admission can slip by the same two blocks. A sell uses that fresh quote, so an exit is not rejected for arriving minutes after its signal block. No migration. No config schema change. `execution_enabled` stays false.
+
+- Restart only `btis-desktop-paper.service`.
+
 ## Mission 27 recovery tests on a fresh database — 2026-12-11
 
 The recovery tests now supply their own block gap, paused collection job and

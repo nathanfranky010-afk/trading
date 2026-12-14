@@ -114,6 +114,8 @@ def propose(
         market, reason = pricing.execution_market(
             session, account, signal, observed_at=evaluated_at, max_spot_age=policy.max_spot_age_blocks,
         )
+        if market is not None and market.delayed:
+            market = pricing.prefer_stored_quote(session, market, max_spot_age=policy.max_spot_age_blocks)
         if market is None:
             refusal = Proposal(reason, None, 0, policy_version, False)
             if reason == "awaiting_execution_block":
@@ -162,7 +164,7 @@ def propose(
         evaluated_at = pricing.utc_now()  # Admission must still be timely after sizing and risk checks.
     if _filled(session, current.account_id, decision.decision_id):
         proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
-    elif isinstance(market, ExecutionPin) and not market.observed_at <= evaluated_at < market.deadline:
+    elif isinstance(market, ExecutionPin) and not pricing.admits(session, market, evaluated_at):
         _release(session, current.account_id, signal.signal_id, evaluated_at)
         proposal = Proposal("missed_execution_window", decision, 0, decision.policy_version, False)
     elif _expired(signal, evaluated_at):
