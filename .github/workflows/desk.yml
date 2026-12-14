@@ -188,6 +188,8 @@ jobs:
           PYTHONPATH: .
         run: pytest tests/test_import_smoke.py
       - name: Check desktop service units and scripts
+        env:
+          PYTHONPATH: .
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y shellcheck
