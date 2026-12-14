@@ -175,10 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         preflight(settings, service=False, urls=(settings.database_url,))
     alerts = check(settings.database_url, disk_path=args.disk_path)
-    if alerts:
-        from app.monitoring.notify import send_monitor_message
+    from app.monitoring.notify import announce
 
-        send_monitor_message("BTIS health: " + ", ".join(alert.name for alert in alerts))
+    announce("health", [alert.name for alert in alerts], prefix="BTIS health")
     return EXIT_ALERT if alerts else 0
 
 

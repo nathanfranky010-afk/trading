@@ -120,11 +120,31 @@ def _store_periods(store, load_url, periods, account_id, cooldown, observed_at):
         ]
 
 
+def discover_paper_account():
+    """The newest running realtime paper account, or None when none is stored."""
+    from sqlalchemy import select
+
+    from app.database.models.btps import PaperAccount, PaperWorker
+
+    try:
+        url = guarded_url(paper_database_url) or live_read_database_url()
+        with read_session(url) as session:
+            return session.scalar(
+                select(PaperAccount.id)
+                .join(PaperWorker, PaperWorker.account_id == PaperAccount.id)
+                .where(PaperAccount.mode == "REALTIME_PAPER", PaperWorker.status == "running")
+                .order_by(PaperWorker.updated_at.desc(), PaperAccount.id.desc())
+                .limit(1)
+            )
+    except (ConfigError, SQLAlchemyError, ValueError):
+        return None
+
+
 def build_report(day, account_id, directory, *, observed_at, cooldown=REENTRY_COOLDOWN_BLOCKS,
                  turnover_bps=10_000, concentration_bps=2_500):
     if observed_at.tzinfo is None:
         raise ValueError("observation time must be timezone-aware")
-    if account_id < 1 or cooldown < 0 or turnover_bps < 0 or not 0 <= concentration_bps <= 10_000:
+    if (account_id is not None and account_id < 1) or cooldown < 0 or turnover_bps < 0 or not 0 <= concentration_bps <= 10_000:
         raise ValueError("invalid account or monitoring threshold")
     midnight = datetime.combine(day, time.min, timezone.utc)
     if day == date.min or day >= observed_at.astimezone(timezone.utc).date():
@@ -135,8 +155,15 @@ def build_report(day, account_id, directory, *, observed_at, cooldown=REENTRY_CO
     host = host_status()
     logs = {role: service_periods(directory, role, midnight - DAY, midnight, midnight + DAY) for role in UNITS}
     warehouse_info, warehouse = _store_periods("warehouse", live_read_database_url, windows, account_id, cooldown, observed_at)
-    paper_info, paper = _store_periods("paper", lambda: guarded_url(paper_database_url) or live_read_database_url(),
-                                      windows, account_id, cooldown, observed_at)
+    if account_id is None:
+        paper_info = {"status": "skipped", "reason": "no_active_paper_account"}
+        paper = [
+            {"status": "skipped", "metrics": {key: reading(None, "paper: no active account") for key in PAPER_METRICS}}
+            for _ in windows
+        ]
+    else:
+        paper_info, paper = _store_periods("paper", lambda: guarded_url(paper_database_url) or live_read_database_url(),
+                                          windows, account_id, cooldown, observed_at)
     periods = []
     for i, (start, end) in enumerate(windows):
         services = {}
@@ -172,7 +199,8 @@ def build_report(day, account_id, directory, *, observed_at, cooldown=REENTRY_CO
 def save_report(report, directory):
     directory.mkdir(exist_ok=True, parents=True)
     stamp = datetime.fromisoformat(report["generated_at"]).strftime("%Y%m%dT%H%M%S%fZ")
-    target = directory / f"btis-daily-{report['current']['start'][:10]}-account-{report['account_id']}-{stamp}.json"
+    account_label = report["account_id"] if report["account_id"] is not None else "none"
+    target = directory / f"btis-daily-{report['current']['start'][:10]}-account-{account_label}-{stamp}.json"
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as stream:
         temporary = Path(stream.name)
         try:
@@ -200,9 +228,14 @@ def main(argv=None):
     account_id = args.account_id
     if account_id is None:
         raw = os.environ.get("BTIS_PAPER_ACCOUNT_ID", "").strip()
-        if not raw.isdigit():
-            parser.exit(2, "BTIS_PAPER_ACCOUNT_ID is required\n")
-        account_id = int(raw)
+        if raw.isdigit():
+            account_id = int(raw)
+        elif raw:
+            parser.exit(2, "BTIS_PAPER_ACCOUNT_ID is not an account id\n")
+        else:
+            account_id = discover_paper_account()
+            if account_id is None:
+                print("warning: no active paper account; paper checks skipped", file=sys.stderr)
     try:
         report = build_report(args.date, account_id, args.log_dir, observed_at=now, cooldown=args.cooldown_blocks,
                               turnover_bps=args.turnover_alert_bps, concentration_bps=args.concentration_alert_bps)
@@ -211,13 +244,14 @@ def main(argv=None):
         else:
             print(json.dumps(report, indent=2, allow_nan=False))
         triggered = [name for name, row in report["current"]["alerts"].items() if row.get("state") == "triggered"]
-        if triggered:
-            from app.monitoring.notify import send_monitor_message
+        from app.monitoring.notify import announce
 
-            send_monitor_message("BTIS daily: " + ", ".join(sorted(triggered)))
+        announce("daily", triggered, prefix="BTIS daily")
     except (OSError, ValueError) as exc:
         parser.exit(2, f"report unavailable: {exc}\n")
-    return 0 if all(s["status"] == "ok" for s in report["sources"].values()) and report["current"]["paper"]["status"] == "ok" else 1
+    paper_status = report["current"]["paper"]["status"]
+    sources_ok = all(row["status"] in {"ok", "skipped"} for row in report["sources"].values())
+    return 0 if sources_ok and paper_status in {"ok", "skipped"} else 1
 
 
 if __name__ == "__main__":
