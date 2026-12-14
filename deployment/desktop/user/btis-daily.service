@@ -1,0 +1,20 @@
+[Unit]
+Description=BTIS daily monitor with a Telegram alert when a check triggers
+Documentation=file:///home/nathan/Documents/Trading/docs/DESKTOP_SERVICES.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/nathan/Documents/Trading
+EnvironmentFile=/home/nathan/.config/btis/btis.env
+Environment=BTIS_ENV_FILE=/home/nathan/.config/btis/btis.env
+Environment=BTIS_SERVICE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/nathan/Documents/Trading
+ExecStart=/home/nathan/Documents/Trading/.venv/bin/python -m app.monitoring.daily --output-dir /home/nathan/.local/state/btis/daily
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/nathan/.local/state/btis
+PrivateTmp=yes

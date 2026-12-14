@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the BTIS daily monitor each morning
+
+[Timer]
+OnCalendar=*-*-* 06:20:00 UTC
+Persistent=true
+AccuracySec=15min
+Unit=btis-daily.service
+
+[Install]
+WantedBy=timers.target

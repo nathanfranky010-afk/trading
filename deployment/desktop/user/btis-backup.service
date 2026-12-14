@@ -1,0 +1,17 @@
+[Unit]
+Description=Dump the BTIS test databases
+Documentation=file:///home/nathan/Documents/Trading/docs/DESKTOP_SERVICES.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/nathan/Documents/Trading
+EnvironmentFile=/home/nathan/.config/btis/btis.env
+# BTIS_BACKUP_DATABASE_URL is read from that file. It is not stored in this unit.
+ExecStart=/home/nathan/Documents/Trading/scripts/backup_btis.sh
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/nathan/.local/state/btis
+PrivateTmp=yes
