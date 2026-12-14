@@ -41,6 +41,29 @@ class Proposal:
     execution_enabled: bool
 
 
+def _bounded_wait(
+    account_id: int,
+    signal_id: str,
+    reason: str,
+    evaluated_at: datetime,
+    policy_version: str | None,
+    authorization: PaperAuthorization | None,
+    session: Session,
+    signal: StrategySignal,
+    requested_rao: int | None,
+    policy: Policy,
+) -> Proposal:
+    """Hold the queue only until the execution wait expires, then reject."""
+    if not pricing.execution_wait_expired(account_id, signal_id, evaluated_at):
+        return Proposal(reason, None, 0, policy_version, False)
+    _release(session, account_id, signal_id, evaluated_at)
+    return _persist(
+        session, account_id, signal, requested_rao, evaluated_at,
+        Proposal("missed_execution_window", None, 0, policy_version, False),
+        authorization, policy=policy, mark_snapshot=False,
+    )
+
+
 def _quote_size(signal: StrategySignal, requested_rao: int | None, current: AccountSnapshot) -> int | None:
     """The quote size for this order. A capital buy is sized later, so it stays unset."""
     held = int(current.alpha_rao.get(int(signal.lifecycle_id), 0))
@@ -131,12 +154,12 @@ def propose(
                 session, market, max_spot_age=policy.max_spot_age_blocks, size_rao=_quote_size(signal, requested_rao, current),
             )
         if market is None:
-            if reason == "missed_execution_window" and pricing.stored_head_lags(session, evaluated_at):
-                # The stored head is behind wall clock because only finalized blocks are kept.
-                return Proposal("awaiting_execution_quote", None, 0, policy_version, False)
             refusal = Proposal(reason, None, 0, policy_version, False)
             if reason == "awaiting_execution_block":
-                return refusal
+                return _bounded_wait(
+                    account_id, signal_id, reason, evaluated_at, policy_version, authorization,
+                    session, signal, requested_rao, policy,
+                )
             if reason in {"stale", "missed_execution_window"}:
                 _release(session, account_id, signal_id, evaluated_at)
             return _persist(session, account_id, signal, requested_rao, evaluated_at, refusal, authorization,
@@ -187,7 +210,10 @@ def propose(
             waiting = size is not None and order_quote(session, market, size) is None
         if waiting:
             # Do not memoize a rejected risk decision before the quote collector can deliver.
-            return Proposal("awaiting_execution_quote", None, 0, policy_version, False)
+            return _bounded_wait(
+                account_id, signal_id, "awaiting_execution_quote", evaluated_at, policy_version,
+                authorization, session, signal, requested_rao, policy,
+            )
     decision = paper(session, policy, signal.signal_id, book, account_id=account_id)
     receipt = None
     if isinstance(market, ExecutionPin):
@@ -196,8 +222,11 @@ def propose(
         proposal = Proposal(decision.reason, decision, 0, decision.policy_version, False)
     elif isinstance(market, ExecutionPin) and not pricing.admits(session, market, evaluated_at):
         _release(session, current.account_id, signal.signal_id, evaluated_at)
-        if market.delayed and pricing.within_stored_head(session, market.as_of_block, evaluated_at):
-            return Proposal("awaiting_execution_quote", None, 0, policy_version, False)
+        if market.delayed and evaluated_at - market.as_of > pricing.max_fill_age():
+            return _bounded_wait(
+                account_id, signal_id, "awaiting_execution_block", evaluated_at, policy_version,
+                authorization, session, signal, requested_rao, policy,
+            )
         proposal = Proposal("missed_execution_window", decision, 0, decision.policy_version, False)
     elif _expired(signal, evaluated_at):
         _release(session, current.account_id, signal.signal_id, evaluated_at)

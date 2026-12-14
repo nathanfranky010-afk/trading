@@ -33,6 +33,7 @@ def at(seconds):
 
 @pytest.fixture
 def market(monkeypatch):
+    pricing.clear_execution_waits()
     now = [at(37)]
     monkeypatch.setattr(pricing, "utc_now", lambda: now[0])
     monkeypatch.setenv("BTIS_PAPER_MIN_HOLD_BLOCKS", "0")
@@ -353,3 +354,33 @@ def test_a_held_sell_fills_when_the_stored_head_is_forty_seconds_old(market):
     assert datetime.fromisoformat(sold.execution_evidence["available_at"]) >= at(51)
     assert not sold.execution_enabled
     assert snapshot(session, account.id).alpha_rao == {}
+
+
+def test_a_stored_head_ten_minutes_old_does_not_fill(market):
+    session, account, life, _, now = market
+    for step in range(4, 7):
+        session.get(Block, BLOCK + step).block_time = at(20_000 + step)
+    session.flush()
+    now[0] = at(36 + 600)
+    receipt(session, request(life, 3), 2 * TAO, now[0])
+    assert run_once(session, account.id).processed == 0
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+    now[0] = now[0] + timedelta(minutes=10)
+    assert run_once(session, account.id).processed == 1
+    assert session.scalar(select(PaperOrder.reason)) == "missed_execution_window"
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+
+
+def test_a_lagging_head_does_not_stall_a_missed_fill(market, monkeypatch):
+    session, account, _, _, now = market
+    now[0] = at(76)
+
+    def missed(*_args, **_kwargs):
+        return None, "missed_execution_window"
+
+    monkeypatch.setattr("app.paper.signal.pricing.execution_market", missed)
+    result = run_once(session, account.id)
+    assert result.processed == 1
+    assert result.last_block is not None
+    assert session.scalar(select(PaperOrder.reason)) == "missed_execution_window"
+    assert not session.scalar(select(func.count()).select_from(PaperFill))

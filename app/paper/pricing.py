@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
@@ -20,8 +22,11 @@ from app.strategy.validation import latest_review
 CLOCK_VERSION = "paper-forward-quote-v1"
 QUOTE_WINDOW = timedelta(seconds=12)
 # A fill may use the evaluation head or a header up to this many blocks earlier.
-# The receipt deadline is that many block-intervals after the fill header, plus the header's own interval.
 QUOTE_BLOCK_TOLERANCE = 2
+MAX_FILL_AGE_SECONDS = 120
+EXECUTION_WAIT_SECONDS = 600
+log = logging.getLogger("btis.paper.pricing")
+_execution_waits: dict[tuple[int, str], datetime] = {}
 
 
 @dataclass(frozen=True)
@@ -141,6 +146,8 @@ def execution_market(
         ).order_by(Block.block_time.desc(), Block.block_number.desc()).limit(1))
         if header is None:
             return None, "awaiting_execution_block"
+        if observed_at - header.block_time > max_fill_age():
+            return None, "awaiting_execution_block"
         parent = session.get(Block, header.block_number - 1)
         if parent is None or parent.block_hash != header.parent_hash or parent.block_time >= header.block_time:
             return None, "execution_block_gap"
@@ -178,6 +185,48 @@ def execution_market(
 
 def fresh_span() -> timedelta:
     return QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1)
+
+
+def _env_seconds(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        log.warning("%s=%r is not an integer; using %s", name, raw, default)
+        return default
+    if value < 0:
+        log.warning("%s=%s is negative; using %s", name, value, default)
+        return default
+    return value
+
+
+def max_fill_age() -> timedelta:
+    """How old a delayed fill block may be. ``BTIS_PAPER_MAX_FILL_AGE_SECONDS`` overrides 120."""
+    return timedelta(seconds=_env_seconds("BTIS_PAPER_MAX_FILL_AGE_SECONDS", MAX_FILL_AGE_SECONDS))
+
+
+def execution_wait() -> timedelta:
+    """How long an execution wait may hold the queue. ``BTIS_PAPER_EXECUTION_WAIT_SECONDS`` overrides 600."""
+    return timedelta(seconds=_env_seconds("BTIS_PAPER_EXECUTION_WAIT_SECONDS", EXECUTION_WAIT_SECONDS))
+
+
+def clear_execution_waits() -> None:
+    _execution_waits.clear()
+
+
+def execution_wait_expired(account_id: int, signal_id: str, now: datetime) -> bool:
+    """True once this signal has been waiting longer than the bound. The first call starts the clock."""
+    key = (int(account_id), signal_id)
+    started = _execution_waits.get(key)
+    if started is None:
+        _execution_waits[key] = now
+        return False
+    if now - started >= execution_wait():
+        _execution_waits.pop(key, None)
+        return True
+    return False
 
 
 def stored_head_lags(session: Session, observed_at: datetime) -> bool:
@@ -230,6 +279,8 @@ def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: in
     for offset in range(QUOTE_BLOCK_TOLERANCE + 1):
         header = session.get(Block, pin.as_of_block - offset)
         if header is None or header.block_time < pin.available_at:
+            continue
+        if pin.observed_at - header.block_time > max_fill_age():
             continue
         quote = session.scalars(
             select(LiquidityEstimate).where(
