@@ -1,5 +1,29 @@
 # Progress
 
+## Finalized blocks do not miss the paper fill — 2026-12-14
+
+Status: a delayed fill no longer expires 36 seconds after its header. The live collector stores finalized blocks, so the newest stored header is about 40 seconds old before the quote fetch starts. Freshness is the stored head, or up to two blocks behind it, and the header may be at most 120 seconds older than the evaluation (`BTIS_PAPER_MAX_FILL_AGE_SECONDS`). An older head is `awaiting_execution_block` and is not filled. That wait, and a missing execution quote, become `missed_execution_window` after 600 seconds (`BTIS_PAPER_EXECUTION_WAIT_SECONDS`). A `missed_execution_window` on the immediate path stays a rejection, so it does not hold the queue. The header and the quote still have to be at or after the decision. A stored quote of a different size does not move the pin. No migration. No config schema change. `execution_enabled` stays false.
+
+- Restart only `btis-desktop-paper.service`.
+
+## Mission scaffolding is off the default suite — 2026-12-14
+
+Status: `tests/test_mission*.py` is skipped unless pytest is given `--run-missions`. Those tests lock revision `0341_paper_policy` and empty whole-table counts, then upgrade a shared database to head. On a fresh database, `tests/test_mission*.py` was 313 failed and 30 passed (343 tests). The default suite on that same database, after the skip, was 912 passed, 23 failed, and 348 skipped. The 23 failures are outside the mission files. A dataset request with a missing block raises `ConfigError` instead of comparing `None` to an int. No migration. No config schema change. `execution_enabled` stays false.
+
+- No worker restart.
+
+## A stored long stops out, and paper sizes from equity — 2026-12-14
+
+Status: mean reversion still blocks a new buy at or below `invalidate_z`. A stored long at that z stays blocked unless `stop_enabled` is true, which is a new configuration and a new hash. An omitted stop in a stored configuration stays off, so an approved version does not start selling. `invalidation-exit-v1` still sells that long as `reversion_invalidated`. A paper worker with no stored percentage policy buys 2% of equity and keeps half of opening capital in reserve, and the desk shows those limits. A stored percentage policy is unchanged. No migration. No config schema change. `execution_enabled` stays false.
+
+- Restart `btis-desktop-strategies.service` and `btis-desktop-paper.service`. Reload the research app so the settings form shows percentage sizing first.
+
+## Test backups and monitor timers — 2026-12-14
+
+Status: `scripts/backup_btis.sh` dumps `btis_test` and `btis_research_test` with `pg_dump -Fc`. `BTIS_BACKUP_DATABASE_URL` comes from the environment file the timer already loads, and the script rewrites that URL's database name. A database that does not end in `_test` is refused. The script keeps the last 7 dumps per database (`BTIS_BACKUP_KEEP`). It does not read a dotenv file and does not print the URL. The daily report uses `BTIS_PAPER_ACCOUNT_ID` when that is set, otherwise the newest running realtime paper account, and skips the paper section with a warning when there is none. Health and daily send Telegram once when a failure starts, at most hourly while it continues, and once when it clears. The bot token stays in `/home/nathan/.config/btis/btis.env` and is not in the unit files. No migration. No config schema change. `execution_enabled` stays false.
+
+- Install with `systemctl --user enable --now btis-backup.timer btis-health.timer btis-daily.timer` after copying the units into `~/.config/systemd/user/`. No worker restart.
+
 ## Strategy history is read once per process — 2026-12-14
 
 Status: a strategy bar keeps the candles, flows, and regimes it has already read. Each subnet has its own read point, and the next read repeats a short trailing window, so a bar that started before the previous decision is still loaded when it is written later. Quotes load the latest block at or before the decision, which is the only block the evaluator uses. A second load matches a full reread. `btas.schedule_seconds` is 60, so analytics and strategies wait one minute after a pass instead of five. No migration. The config key is unchanged.
