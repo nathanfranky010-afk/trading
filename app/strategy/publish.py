@@ -148,6 +148,7 @@ def publish(
     updated_at: datetime | None = None,
     stop=None,
     catchup: CatchupPolicy | None = None,
+    history_cache: HistoryCache | None = None,
 ) -> PublishResult:
     """Store signals for decisions at or before the analytics checkpoints.
 
@@ -206,6 +207,7 @@ def publish(
     completed: int | None = None
     # The earliest observed reserve stays the opening reserve on later blocks.
     opening_cache = OpeningReserveCache()
+    history = history_cache if history_cache is not None else HistoryCache()
     publisher = _publisher_settings()
     for number in decisions:
         if stop is not None and stop():
@@ -223,6 +225,7 @@ def publish(
             block,
             moment,
             opening_cache=opening_cache,
+            history_cache=history,
             publisher=publisher,
         )
         stored += stored_here
@@ -380,10 +383,11 @@ def _evaluate_block(
     pinned_version_id: int | None = None,
     max_price_impact: Decimal | None = None,
     opening_cache: OpeningReserveCache | None = None,
+    history_cache: HistoryCache | None = None,
     publisher=None,
 ) -> tuple[int, int]:
     lifecycle_ids = [lifecycle.id for lifecycle in lifecycles]
-    history = _load_history(session, lifecycle_ids, block, opening_cache)
+    history = _load_history(session, lifecycle_ids, block, opening_cache, history_cache)
     if publisher is None:
         publisher = _publisher_settings()
     portfolio = load_portfolio(session, block.block_number, publisher.holdings_account or None)
@@ -571,48 +575,239 @@ class _History:
     opening_reserve: dict[int, int | None]
 
 
+class HistoryCache:
+    """History this process has already read.
+
+    The first decision for a lifecycle reads everything at or before that block.
+    A later decision reads only rows after that read. The returned view never
+    includes a row after the decision. Quotes keep the latest block at or
+    before the decision, which is the only block the evaluator reads.
+    """
+
+    def __init__(self) -> None:
+        self.candles: dict[int, dict[datetime, MarketCandle]] = {}
+        self.flows: dict[tuple[int, str], dict[datetime, CapitalFlow]] = {}
+        self.quotes: dict[int, list[LiquidityEstimate]] = {}
+        self.regimes: dict[int, list[MarketRegime]] = {}
+        self.seen: set[int] = set()
+        self.candle_through: datetime | None = None
+        self.flow_through: datetime | None = None
+        self.quote_through: dict[int, int] = {}
+        self.regime_through: int | None = None
+
+    def keep(self, session: Session | None, row: object) -> None:
+        if session is not None and row in session:
+            session.expunge(row)
+
+    def add_candle(self, session: Session | None, row: MarketCandle) -> None:
+        self.candles.setdefault(row.lifecycle_id, {})[row.bucket_start] = row
+        self.keep(session, row)
+
+    def add_flow(self, session: Session | None, row: CapitalFlow) -> None:
+        self.flows.setdefault((row.lifecycle_id, row.interval), {})[row.bucket_start] = row
+        self.keep(session, row)
+
+    def add_regime(self, session: Session | None, row: MarketRegime) -> None:
+        if row.lifecycle_id is None:
+            return
+        self.regimes.setdefault(row.lifecycle_id, []).append(row)
+        self.keep(session, row)
+
+    def replace_quotes(self, session: Session | None, lifecycle_id: int, rows: list[LiquidityEstimate]) -> None:
+        if not rows:
+            return
+        latest = max(row.block_number for row in rows)
+        chosen = [row for row in rows if row.block_number == latest]
+        previous = self.quote_through.get(lifecycle_id)
+        if previous is not None and latest <= previous:
+            return
+        self.quotes[lifecycle_id] = chosen
+        self.quote_through[lifecycle_id] = latest
+        for row in chosen:
+            self.keep(session, row)
+
+
 def _load_history(
     session: Session,
     lifecycle_ids: list[int],
     block: Block,
     opening_cache: OpeningReserveCache | None = None,
+    history_cache: HistoryCache | None = None,
 ) -> _History:
     if not lifecycle_ids:
         return _History({}, {}, {}, {}, {}, {})
-    cache = opening_cache if opening_cache is not None else OpeningReserveCache()
+    opening = opening_cache if opening_cache is not None else OpeningReserveCache()
+    cache = history_cache if history_cache is not None else HistoryCache()
     pools = {
         row.lifecycle_id: row
         for row in latest_snapshots(session, lifecycle_ids, block.block_number)
     }
-    candles: dict[int, dict[datetime, MarketCandle]] = {}
-    for row in session.scalars(
-        select(MarketCandle).where(
-            MarketCandle.lifecycle_id.in_(lifecycle_ids),
-            MarketCandle.interval == BAR_INTERVAL,
-            MarketCandle.candle_basis == "spot_state",
-            MarketCandle.bucket_start <= block.block_time,
-        )
-    ):
-        candles.setdefault(row.lifecycle_id, {})[row.bucket_start] = row
-    flows: dict[tuple[int, str], dict[datetime, CapitalFlow]] = {}
-    for row in session.scalars(
-        select(CapitalFlow).where(
-            CapitalFlow.lifecycle_id.in_(lifecycle_ids),
-            CapitalFlow.interval.in_((BAR_INTERVAL, *FLOW_WINDOWS)),
-            CapitalFlow.bucket_start <= block.block_time,
-        )
-    ):
-        flows.setdefault((row.lifecycle_id, row.interval), {})[row.bucket_start] = row
-    quotes: dict[int, list[LiquidityEstimate]] = {}
+    _read_candles(session, cache, lifecycle_ids, block)
+    _read_flows(session, cache, lifecycle_ids, block)
+    _read_quotes(session, cache, lifecycle_ids, block)
+    _read_regimes(session, cache, lifecycle_ids, block)
+    cache.seen.update(lifecycle_ids)
+    candles, flows, quotes, regimes = _cached_view(cache, lifecycle_ids, block)
+    reserves = {
+        lifecycle_id: _rao(value)
+        for lifecycle_id, (_origin, value) in opening.get(session, lifecycle_ids, block.block_number).items()
+    }
+    return _History(pools, candles, flows, quotes, regimes, reserves)
+
+
+def _cached_view(cache: HistoryCache, lifecycle_ids: list[int], block: Block):
+    """The same rows a full read would return, limited to this decision."""
+    chosen = set(lifecycle_ids)
+    candles = {
+        lifecycle_id: {start: row for start, row in rows.items() if start <= block.block_time}
+        for lifecycle_id, rows in cache.candles.items()
+        if lifecycle_id in chosen
+    }
+    flows = {
+        key: {start: row for start, row in rows.items() if start <= block.block_time}
+        for key, rows in cache.flows.items()
+        if key[0] in chosen
+    }
+    quotes = {}
+    for lifecycle_id in lifecycle_ids:
+        rows = cache.quotes.get(lifecycle_id, [])
+        if rows and rows[0].block_number <= block.block_number:
+            quotes[lifecycle_id] = _quotes(rows, block.block_number)
+    regimes = {
+        lifecycle_id: _regimes([row for row in rows if row.as_of_block <= block.block_number])
+        for lifecycle_id, rows in cache.regimes.items()
+        if lifecycle_id in chosen
+    }
+    return candles, flows, quotes, regimes
+
+
+def _read_candles(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
+    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.seen]
+    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.seen]
+    if new_ids:
+        for row in session.scalars(_candle_statement(new_ids, block, None)):
+            cache.add_candle(session, row)
+    if old_ids and cache.candle_through is not None:
+        for row in session.scalars(_candle_statement(old_ids, block, cache.candle_through)):
+            cache.add_candle(session, row)
+    if cache.candle_through is None or block.block_time > cache.candle_through:
+        cache.candle_through = block.block_time
+
+
+def _candle_statement(lifecycle_ids: list[int], block: Block, after: datetime | None):
+    statement = select(MarketCandle).where(
+        MarketCandle.lifecycle_id.in_(lifecycle_ids),
+        MarketCandle.interval == BAR_INTERVAL,
+        MarketCandle.candle_basis == "spot_state",
+        MarketCandle.bucket_start <= block.block_time,
+    )
+    if after is not None:
+        statement = statement.where(MarketCandle.bucket_start > after)
+    return statement
+
+
+def _read_flows(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
+    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.seen]
+    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.seen]
+    if new_ids:
+        for row in session.scalars(_flow_statement(new_ids, block, None)):
+            cache.add_flow(session, row)
+    if old_ids and cache.flow_through is not None:
+        for row in session.scalars(_flow_statement(old_ids, block, cache.flow_through)):
+            cache.add_flow(session, row)
+    if cache.flow_through is None or block.block_time > cache.flow_through:
+        cache.flow_through = block.block_time
+
+
+def _flow_statement(lifecycle_ids: list[int], block: Block, after: datetime | None):
+    statement = select(CapitalFlow).where(
+        CapitalFlow.lifecycle_id.in_(lifecycle_ids),
+        CapitalFlow.interval.in_((BAR_INTERVAL, *FLOW_WINDOWS)),
+        CapitalFlow.bucket_start <= block.block_time,
+    )
+    if after is not None:
+        statement = statement.where(CapitalFlow.bucket_start > after)
+    return statement
+
+
+def _read_quotes(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
+    fresh = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.quote_through]
+    rewind = [
+        lifecycle_id for lifecycle_id in lifecycle_ids
+        if lifecycle_id in cache.quote_through and cache.quote_through[lifecycle_id] > block.block_number
+    ]
+    for lifecycle_id in rewind:
+        cache.quote_through.pop(lifecycle_id, None)
+        cache.quotes.pop(lifecycle_id, None)
+    if fresh or rewind:
+        grouped: dict[int, list[LiquidityEstimate]] = {}
+        for row in _latest_quote_rows(session, [*fresh, *rewind], block.block_number):
+            grouped.setdefault(row.lifecycle_id, []).append(row)
+        for lifecycle_id, rows in grouped.items():
+            cache.replace_quotes(session, lifecycle_id, rows)
+    held = [
+        lifecycle_id for lifecycle_id in lifecycle_ids
+        if lifecycle_id in cache.quote_through and cache.quote_through[lifecycle_id] <= block.block_number
+    ]
+    if not held:
+        return
+    floor = min(cache.quote_through[lifecycle_id] for lifecycle_id in held)
+    grouped = {}
     for row in session.scalars(
         select(LiquidityEstimate).where(
-            LiquidityEstimate.lifecycle_id.in_(lifecycle_ids),
+            LiquidityEstimate.lifecycle_id.in_(held),
+            LiquidityEstimate.block_number > floor,
             LiquidityEstimate.block_number <= block.block_number,
+            LiquidityEstimate.direction.in_(("tao_to_alpha", "alpha_to_tao")),
         )
     ):
-        quotes.setdefault(row.lifecycle_id, []).append(row)
-    regimes: dict[int, list[MarketRegime]] = {}
-    for row in session.scalars(
+        grouped.setdefault(row.lifecycle_id, []).append(row)
+    for lifecycle_id, rows in grouped.items():
+        cache.replace_quotes(session, lifecycle_id, rows)
+
+
+def _latest_quote_rows(session: Session, lifecycle_ids: list[int], block_number: int) -> list[LiquidityEstimate]:
+    if not lifecycle_ids:
+        return []
+    latest = (
+        select(
+            LiquidityEstimate.lifecycle_id.label("lifecycle_id"),
+            func.max(LiquidityEstimate.block_number).label("block_number"),
+        )
+        .where(
+            LiquidityEstimate.lifecycle_id.in_(lifecycle_ids),
+            LiquidityEstimate.block_number <= block_number,
+            LiquidityEstimate.direction.in_(("tao_to_alpha", "alpha_to_tao")),
+        )
+        .group_by(LiquidityEstimate.lifecycle_id)
+        .subquery()
+    )
+    return list(
+        session.scalars(
+            select(LiquidityEstimate).join(
+                latest,
+                (LiquidityEstimate.lifecycle_id == latest.c.lifecycle_id)
+                & (LiquidityEstimate.block_number == latest.c.block_number),
+            )
+        )
+    )
+
+
+def _read_regimes(session: Session, cache: HistoryCache, lifecycle_ids: list[int], block: Block) -> None:
+    new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.seen]
+    old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.seen]
+    if new_ids:
+        for row in session.scalars(_regime_statement(new_ids, block, None)):
+            cache.add_regime(session, row)
+    if old_ids and cache.regime_through is not None:
+        for row in session.scalars(_regime_statement(old_ids, block, cache.regime_through)):
+            cache.add_regime(session, row)
+    if cache.regime_through is None or block.block_number > cache.regime_through:
+        cache.regime_through = block.block_number
+
+
+def _regime_statement(lifecycle_ids: list[int], block: Block, after: int | None):
+    statement = (
         select(MarketRegime)
         .where(
             MarketRegime.scope == "subnet",
@@ -620,21 +815,10 @@ def _load_history(
             MarketRegime.as_of_block <= block.block_number,
         )
         .order_by(MarketRegime.as_of_block)
-    ):
-        if row.lifecycle_id is not None:
-            regimes.setdefault(row.lifecycle_id, []).append(row)
-    opening = {
-        lifecycle_id: _rao(value)
-        for lifecycle_id, (_origin, value) in cache.get(session, lifecycle_ids, block.block_number).items()
-    }
-    return _History(
-        pools,
-        candles,
-        flows,
-        {lifecycle_id: _quotes(rows, block.block_number) for lifecycle_id, rows in quotes.items()},
-        {lifecycle_id: _regimes(rows) for lifecycle_id, rows in regimes.items()},
-        opening,
     )
+    if after is not None:
+        statement = statement.where(MarketRegime.as_of_block > after)
+    return statement
 
 
 def _subnet_frame(
@@ -1135,6 +1319,7 @@ def evaluate_saved(
     stored = 0
     rejected = 0
     opening_cache = OpeningReserveCache()
+    history = HistoryCache()
     publisher = _publisher_settings()
     for number in range(start, end + 1):
         block = session.get(Block, number)
@@ -1152,6 +1337,7 @@ def evaluate_saved(
             pinned_version_id=version_id,
             max_price_impact=max_price_impact,
             opening_cache=opening_cache,
+            history_cache=history,
             publisher=publisher,
         )
         stored += stored_here

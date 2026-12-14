@@ -9,7 +9,7 @@ python -m app.workers.live
 python -m app.workers.backfill
 ```
 
-`--run` on the analytics and strategy commands opens `BTIS_DATABASE_URL` and commits one pass. `--follow` repeats that pass after `btas.schedule_seconds`, which is 300 seconds, the same gap as `btis-analytics.timer`. The timer unit is not installed. A stop between passes leaves the last committed checkpoint in place.
+`--run` on the analytics and strategy commands opens `BTIS_DATABASE_URL` and commits one pass. `--follow` repeats that pass after `btas.schedule_seconds`, which is 60 seconds. The unused `btis-analytics.timer` unit is still 300 seconds and is not installed. The timer unit is not installed. A stop between passes leaves the last committed checkpoint in place.
 
 ## Telegram alerts
 
