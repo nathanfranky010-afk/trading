@@ -190,20 +190,31 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     now = datetime.now(timezone.utc)
     parser.add_argument("--date", type=date.fromisoformat, default=now.date() - DAY, help="completed UTC day; default yesterday")
-    parser.add_argument("--account-id", type=int, required=True)
+    parser.add_argument("--account-id", type=int, default=None)
     parser.add_argument("--log-dir", type=Path, default=Path.home() / ".local/state/btis")
     parser.add_argument("--output-dir", type=Path, help="write a timestamped JSON file instead of standard output")
     parser.add_argument("--cooldown-blocks", type=int, default=REENTRY_COOLDOWN_BLOCKS)
     parser.add_argument("--turnover-alert-bps", type=int, default=10_000)
     parser.add_argument("--concentration-alert-bps", type=int, default=2_500)
     args = parser.parse_args(argv)
+    account_id = args.account_id
+    if account_id is None:
+        raw = os.environ.get("BTIS_PAPER_ACCOUNT_ID", "").strip()
+        if not raw.isdigit():
+            parser.exit(2, "BTIS_PAPER_ACCOUNT_ID is required\n")
+        account_id = int(raw)
     try:
-        report = build_report(args.date, args.account_id, args.log_dir, observed_at=now, cooldown=args.cooldown_blocks,
+        report = build_report(args.date, account_id, args.log_dir, observed_at=now, cooldown=args.cooldown_blocks,
                               turnover_bps=args.turnover_alert_bps, concentration_bps=args.concentration_alert_bps)
         if args.output_dir:
             print(save_report(report, args.output_dir))
         else:
             print(json.dumps(report, indent=2, allow_nan=False))
+        triggered = [name for name, row in report["current"]["alerts"].items() if row.get("state") == "triggered"]
+        if triggered:
+            from app.monitoring.notify import send_monitor_message
+
+            send_monitor_message("BTIS daily: " + ", ".join(sorted(triggered)))
     except (OSError, ValueError) as exc:
         parser.exit(2, f"report unavailable: {exc}\n")
     return 0 if all(s["status"] == "ok" for s in report["sources"].values()) and report["current"]["paper"]["status"] == "ok" else 1

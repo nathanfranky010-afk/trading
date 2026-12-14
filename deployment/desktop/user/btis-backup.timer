@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly dump of the BTIS test databases
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 UTC
+Persistent=true
+AccuracySec=15min
+Unit=btis-backup.service
+
+[Install]
+WantedBy=timers.target
