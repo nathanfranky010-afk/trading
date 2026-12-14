@@ -58,6 +58,8 @@ def build(session: Session, request: Request, built_at: datetime) -> ResearchDat
     if not request.features:
         raise ConfigError("features")
     features = tuple(sorted(set(request.features)))
+    if type(request.from_block) is not int or type(request.to_block) is not int:
+        raise ConfigError("range")
     if request.from_block > request.to_block:
         return _reject(session, request, features, built_at, "reversed_range", None)
     ceiling, checkpoints = _ceiling(session)
