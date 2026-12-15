@@ -23,7 +23,7 @@ from app.core.errors import ConfigError
 from app.core.logging import configure_logging
 from app.database.models.btps import PaperAccount, PaperWorker
 from app.paper.database import guarded_url, paper_transaction, select_account_url, serialization_failure
-from app.paper.worker import emergency_stop, pause, resume, run_once
+from app.paper.worker import catch_up, emergency_stop, pause, resume, run_once
 from app.workers.cli import build_parser
 from app.workers.schedule import install_stop
 
@@ -315,7 +315,7 @@ def _follow_pass(session: Session, account_id: int, settings, limit: int):
     if worker is not None and account.mode == "REALTIME_PAPER":
         risk = settings.paper.risk
         policy = service_policy(worker, PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version))
-    return run_once(session, account.id, limit=limit, policy=policy)
+    return catch_up(session, account.id, page=limit, policy=policy)
 
 
 def _status(engine, account_id: int) -> str:

@@ -107,7 +107,7 @@ def unvalidated_retries(session: Session, account_id: int, watermark: int | None
             .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
             .where(
                 PaperAttempt.account_id == account_id,
-                PaperAttempt.reason == "unvalidated",
+                PaperAttempt.reason.in_(("unvalidated", *tuple(PENDING), "awaiting_execution_quote")),
                 StrategySignal.validation_status == "VALIDATED",
                 StrategySignal.execution_enabled.is_(False),
                 or_(
@@ -192,7 +192,7 @@ def recheck_unvalidated(
                 PaperAttempt.signal_id == signal.signal_id,
             )
         )
-        if attempt is None or attempt.reason != "unvalidated":
+        if attempt is None or attempt.reason not in {"unvalidated", *PENDING, "awaiting_execution_quote"}:
             continue
         prior = attempt.reason
         attempt.reason = proposal.reason

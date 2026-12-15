@@ -257,7 +257,10 @@ def _oldest_untried_anchor(
 
 
 def oldest_untried_held_exit(session: Session, account_id: int, watermark: int, max_lag_blocks: int) -> tuple[int, str] | None:
-    """Oldest validated SELL or REDUCE on a held lifecycle that this account has not attempted."""
+    """Newest open SELL or REDUCE on a held lifecycle that this account has not attempted.
+
+    Older exits are superseded. The jump stops before this one so it can still fill.
+    """
     if max_lag_blocks < 0:
         return None
     from app.paper.policy_validate import EXIT_ACTIONS, held_lifecycle_ids
@@ -271,17 +274,17 @@ def oldest_untried_held_exit(session: Session, account_id: int, watermark: int, 
         PaperAttempt.signal_id == StrategySignal.signal_id,
     )
     row = session.execute(
-        select(StrategySignal.as_of_block, StrategySignal.signal_id)
+        select(StrategySignal.as_of_block, StrategySignal.signal_id, StrategySignal.validation_status)
         .where(
             StrategySignal.action.in_(EXIT_ACTIONS),
             StrategySignal.lifecycle_id.in_(held),
-            StrategySignal.validation_status == "VALIDATED",
+            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
             StrategySignal.execution_enabled.is_(False),
             StrategySignal.as_of_block >= floor,
             StrategySignal.as_of_block <= int(watermark),
             ~attempted,
         )
-        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+        .order_by(StrategySignal.as_of_block.desc(), StrategySignal.signal_id.desc())
         .limit(1)
     ).first()
     if row is None:
