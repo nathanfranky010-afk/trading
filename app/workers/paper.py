@@ -246,27 +246,50 @@ def _quote_plan(session: Session, account: PaperAccount, settings, *, service: b
     return list(dict.fromkeys([*buys, *sells]))
 
 
+CATCH_UP_PAGES = 40
+
+
 def _running_pass(engine, account_id: int, settings, limit: int) -> None:
+    """Each catch-up page commits before the next one starts.
+
+    One pass used to hold a single transaction for every page. A backlog of
+    several minutes stayed open until the whole walk finished.
+    """
     started = time.perf_counter()
-    result = paper_transaction(engine, lambda session: _follow_pass(session, account_id, settings, limit))
-    if result is None:
+    total = 0
+    last = None
+    for index in range(CATCH_UP_PAGES):
+        prepare = index == 0
+        result = paper_transaction(
+            engine,
+            lambda session, prepare=prepare: _follow_pass(
+                session, account_id, settings, limit, prepare=prepare, pages=1,
+            ),
+        )
+        if result is None:
+            return
+        last = result
+        total += result.processed
+        if result.status != "running" or result.processed == 0:
+            break
+    if last is None:
         return
     log = logging.getLogger("btis.workers")
     log.info(
         "paper pass status=%s processed=%s reason=%s seconds=%.3f execution_enabled=false",
-        result.status,
-        result.processed,
-        result.reason,
+        last.status,
+        total,
+        last.reason,
         time.perf_counter() - started,
     )
 
 
-def _follow_pass(session: Session, account_id: int, settings, limit: int):
+def _follow_pass(session: Session, account_id: int, settings, limit: int, *, prepare: bool = True, pages: int = CATCH_UP_PAGES):
     log = logging.getLogger("btis.workers")
     account = session.get(PaperAccount, account_id)
     if account is None:
         return
-    if account.mode == "REALTIME_PAPER":
+    if prepare and account.mode == "REALTIME_PAPER":
         from app.database.models.btss import StrategyCheckpoint
         from app.paper.policy_validate import apply_new_signal_policy
         from app.strategy.registry import CONSUMER
@@ -315,7 +338,7 @@ def _follow_pass(session: Session, account_id: int, settings, limit: int):
     if worker is not None and account.mode == "REALTIME_PAPER":
         risk = settings.paper.risk
         policy = service_policy(worker, PaperRiskLimits(risk.max_open_positions, risk.allow_scale_in, risk.policy_version))
-    return catch_up(session, account.id, page=limit, policy=policy)
+    return catch_up(session, account.id, page=limit, max_pages=pages, policy=policy)
 
 
 def _status(engine, account_id: int) -> str:
