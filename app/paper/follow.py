@@ -259,11 +259,12 @@ def _oldest_untried_anchor(
 def oldest_untried_held_exit(session: Session, account_id: int, watermark: int, max_lag_blocks: int) -> tuple[int, str] | None:
     """Newest open SELL or REDUCE on a held lifecycle that this account has not attempted.
 
+    A reversion stop from a version that did not open the position is removed before that choice.
     Older exits are superseded. The jump stops before this one so it can still fill.
     """
     if max_lag_blocks < 0:
         return None
-    from app.paper.policy_validate import EXIT_ACTIONS, held_lifecycle_ids
+    from app.paper.policy_validate import EXIT_ACTIONS, held_lifecycle_ids, without_foreign_stops
 
     held = held_lifecycle_ids(session, account_id)
     if not held:
@@ -273,23 +274,25 @@ def oldest_untried_held_exit(session: Session, account_id: int, watermark: int, 
         PaperAttempt.account_id == account_id,
         PaperAttempt.signal_id == StrategySignal.signal_id,
     )
-    row = session.execute(
-        select(StrategySignal.as_of_block, StrategySignal.signal_id, StrategySignal.validation_status)
-        .where(
-            StrategySignal.action.in_(EXIT_ACTIONS),
-            StrategySignal.lifecycle_id.in_(held),
-            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
-            StrategySignal.execution_enabled.is_(False),
-            StrategySignal.as_of_block >= floor,
-            StrategySignal.as_of_block <= int(watermark),
-            ~attempted,
-        )
-        .order_by(StrategySignal.as_of_block.desc(), StrategySignal.signal_id.desc())
-        .limit(1)
-    ).first()
-    if row is None:
+    rows = list(
+        session.scalars(
+            select(StrategySignal)
+            .where(
+                StrategySignal.action.in_(EXIT_ACTIONS),
+                StrategySignal.lifecycle_id.in_(held),
+                StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+                StrategySignal.execution_enabled.is_(False),
+                StrategySignal.as_of_block >= floor,
+                StrategySignal.as_of_block <= int(watermark),
+                ~attempted,
+            )
+            .order_by(StrategySignal.as_of_block.desc(), StrategySignal.signal_id.desc())
+        ).all()
+    )
+    chosen = without_foreign_stops(session, account_id, rows)
+    if not chosen:
         return None
-    return int(row[0]), str(row[1])
+    return int(chosen[0].as_of_block), str(chosen[0].signal_id)
 
 
 def oldest_untried_approved_buy(session: Session, account_id: int, watermark: int, max_lag_blocks: int) -> tuple[int, str] | None:

@@ -174,6 +174,32 @@ def stop_targets_other_family(session: Session, account_id: int, signal: Strateg
     return opened.strategy_id != current.strategy_id
 
 
+def reversion_stop_from_other_version(session: Session, account_id: int, signal: StrategySignal) -> bool:
+    """True when this reversion stop was not published by the version that opened the position.
+
+    v1202's stop is a candidate on a position v1202 opened. On a position opened
+    by v27 or by momentum it is not, even when v1202 is the same strategy as v27.
+    """
+    if signal.action not in EXIT_ACTIONS or "reversion_stop" not in (signal.reasons or []):
+        return False
+    opener = opening_version_id(session, account_id, int(signal.lifecycle_id))
+    if opener is None:
+        return False
+    return int(signal.version_id) != int(opener)
+
+
+def without_foreign_stops(
+    session: Session, account_id: int, signals: list[StrategySignal]
+) -> list[StrategySignal]:
+    """Exit candidates with another version's reversion stop removed.
+
+    The newest remaining signal is the one that can validate or anchor a skip.
+    That stop has to be dropped before the choice. Otherwise it supersedes the
+    opener's sell, the fill rejects it, and the position never exits.
+    """
+    return [signal for signal in signals if not reversion_stop_from_other_version(session, account_id, signal)]
+
+
 def exit_opened_by_approved(session: Session, account_id: int, lifecycle_id: int) -> bool:
     """True when this account holds the lifecycle and the opening version is still APPROVED."""
     if lifecycle_id not in held_lifecycle_ids(session, account_id):
@@ -193,6 +219,8 @@ def validate_held_exits(
 ) -> int:
     """Validate the newest in-window exit for each held lifecycle. Older ones are superseded.
 
+    A reversion stop from a version that did not open the position is removed
+    before that choice, so it cannot supersede the opener's sell.
     The signal must be after auto_validate_since and inside the recheck window.
     One lifecycle contributes at most one validation per pass. The approval is the
     version that opened the current position. execution_enabled stays false.
@@ -229,6 +257,7 @@ def validate_held_exits(
         )
         .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
     ).all()
+    rows = without_foreign_stops(session, account_id, list(rows))
     by_lifecycle: dict[int, list[StrategySignal]] = {}
     for signal in rows:
         by_lifecycle.setdefault(int(signal.lifecycle_id), []).append(signal)
