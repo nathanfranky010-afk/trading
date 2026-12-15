@@ -23,6 +23,8 @@ _CANONICAL = {
 # A conflict on one block keeps the earlier name. Unknown wins over every directional label.
 _PRECEDENCE = ("unknown", "low_liquidity", "high_volatility", "bearish", "range_bound", "bullish")
 _DEFAULTS = {"mean_reversion": ("range_bound",), "momentum": ("bullish",)}
+LABEL_WINDOW_BARS = 64
+BLOCKS_PER_BAR = 25
 
 
 class RegimeFilter:
@@ -33,12 +35,14 @@ class RegimeFilter:
 
     def __init__(self) -> None:
         self.persist = 2
+        self.label_window_bars = LABEL_WINDOW_BARS
         self.allowed = {name: labels for name, labels in _DEFAULTS.items()}
 
     def validate_config(self, config: dict[str, object]) -> str:
         persist = int(config.get("persist", self.persist))  # type: ignore[arg-type]
+        window = int(config.get("label_window_bars", self.label_window_bars))  # type: ignore[arg-type]
         raw = config.get("allowed", {name: list(labels) for name, labels in _DEFAULTS.items()})
-        if persist < 2 or not isinstance(raw, dict):
+        if persist < 2 or window < 1 or not isinstance(raw, dict):
             raise ConfigError("regime persistence must be at least 2 and allowed labels must be a map")
         allowed: dict[str, tuple[str, ...]] = {}
         for name, labels in raw.items():
@@ -49,15 +53,18 @@ class RegimeFilter:
                 raise ConfigError("unknown is not a confirming regime")
             allowed[name] = canonical
         self.persist = persist
+        self.label_window_bars = window
         self.allowed = allowed
         payload = {"allowed": {name: list(labels) for name, labels in sorted(allowed.items())}, "persist": persist}
+        if window != LABEL_WINDOW_BARS:
+            payload["label_window_bars"] = window
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
     def required_features(self) -> tuple[str, ...]:
         return ()
 
     def evaluate(self, context: StrategyContext) -> StrategyDecision:
-        label, confidence = _active(context.regime_history, context.as_of_block, self.persist)
+        label, confidence = _active(context.regime_history, context.as_of_block, self.persist, self.label_window_bars)
         factors = (SignalFactor("confidence", confidence, None, None, "regime"),)
         target = context.target_strategy
         if target not in self.allowed:
@@ -72,9 +79,17 @@ class RegimeFilter:
         return decision.reasons
 
 
-def _active(history: tuple[RegimeObservation, ...], as_of_block: int, persist: int) -> tuple[str, Decimal | None]:
+def _active(
+    history: tuple[RegimeObservation, ...],
+    as_of_block: int,
+    persist: int,
+    window_bars: int = LABEL_WINDOW_BARS,
+) -> tuple[str, Decimal | None]:
+    floor = as_of_block - window_bars * BLOCKS_PER_BAR
     by_block: dict[int, list[RegimeObservation]] = {}
     for observation in history:
+        if observation.block_number < floor:
+            continue
         if observation.block_number > as_of_block:
             continue
         by_block.setdefault(observation.block_number, []).append(observation)
