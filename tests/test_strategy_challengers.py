@@ -39,9 +39,18 @@ def _engine():
     return create_engine(url, poolclass=NullPool)
 
 
-def test_challengers_are_off_unless_the_publisher_opts_in() -> None:
-    settings = _publisher_settings()
-    assert settings.challengers_enabled is False
+def test_yaml_enables_one_challenger() -> None:
+    from pathlib import Path
+
+    from app.config.loader import load_config
+
+    settings = load_config(
+        project_root() / "config" / "base.yaml",
+        require_database=False,
+        environ={},
+        env_file=Path("/tmp/btis-no-such-env-file"),
+    ).strategy_publisher
+    assert settings.challengers_enabled is True
     assert settings.max_challengers == 1
 
 
@@ -54,7 +63,7 @@ def test_challenger_env_overrides_the_yaml_default() -> None:
     path = project_root() / "config" / "base.yaml"
     missing = Path("/tmp/btis-no-such-env-file")
     quiet = load_config(path, require_database=False, environ={}, env_file=missing)
-    assert quiet.strategy_publisher.challengers_enabled is False
+    assert quiet.strategy_publisher.challengers_enabled is True
     assert quiet.strategy_publisher.max_challengers == 1
     enabled = load_config(
         path,
@@ -149,8 +158,18 @@ def test_an_approved_challenger_publishes_its_own_version() -> None:
             assert rejected == 0 and stored == 2 and len(rows) == 2
             assert {row.version_id for row in rows} == {parent.id, child.id}
             assert all(row.execution_enabled is False for row in rows)
-            quiet = _publisher_settings()
-            assert quiet.challengers_enabled is False
+            from pathlib import Path
+
+            from app.config.loader import load_config
+
+            quiet = load_config(
+                project_root() / "config" / "base.yaml",
+                require_database=False,
+                environ={},
+                env_file=Path("/tmp/btis-no-such-env-file"),
+            ).strategy_publisher
+            assert quiet.challengers_enabled is True
+            assert quiet.max_challengers == 1
             transaction.rollback()
     finally:
         engine.dispose()

@@ -239,8 +239,9 @@ strategy_publisher:
   eval_bars: 12
   max_derived_pairs: 5
   reference_size_tao: "1"
-  # Approved child versions publish beside the selected one only when this is on.
-  challengers_enabled: false
+  # mean_reversion's approved child publishes beside the selected version.
+  # BTIS_STRATEGY_CHALLENGERS_ENABLED=false turns this back off.
+  challengers_enabled: true
   max_challengers: 1
 auth:
   session_hours: 12
