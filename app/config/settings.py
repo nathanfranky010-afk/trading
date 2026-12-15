@@ -730,6 +730,8 @@ class StrategyPublisherSettings(BaseModel):
     eval_bars: int = 12
     max_derived_pairs: int = 5
     reference_size_tao: Decimal = Decimal("1")
+    challengers_enabled: bool = False
+    max_challengers: int = 1
 
     @field_validator("pair_min_correlation", "reference_size_tao", "regime_uncertain_max_abs_t", mode="before")
     @classmethod
@@ -756,6 +758,13 @@ class StrategyPublisherSettings(BaseModel):
     def publisher_counts(cls, value: int) -> int:
         if value < 1:
             raise ValueError("strategy_publisher counts must be >= 1")
+        return value
+
+    @field_validator("max_challengers")
+    @classmethod
+    def challenger_cap(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("strategy_publisher.max_challengers must be zero or more")
         return value
 
 

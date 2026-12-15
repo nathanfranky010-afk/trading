@@ -83,6 +83,7 @@ from app.strategy.momentum import MomentumStrategy
 from app.strategy.regime import RegimeFilter
 from app.strategy.configuration import load_version
 from app.strategy.lineage import selected_configuration
+from app.strategy.validation import approved_version_ids
 from app.strategy.registry import CONSUMER, Registry
 from app.strategy.relative_value import RelativeValueStrategy
 from app.strategy.rotation import RotationStrategy
@@ -430,76 +431,79 @@ def _evaluate_block(
         resolved = _resolved(session, strategy.name, pinned_version_id)
         if resolved is None:
             continue
-        parameters, version_id = resolved
-        try:
-            config_hash = strategy.validate_config(parameters)
-        except ConfigError:
-            rejected += 1
-            log.warning("strategy %s rejected at block %s: ConfigError", strategy.name, block.block_number)
-            continue
-        for lifecycle in lifecycles:
-            pool = history.pools.get(lifecycle.id)
-            if pool is None:
+        versions = [resolved]
+        if publisher.challengers_enabled and pinned_version_id is None:
+            versions.extend(_challengers(session, strategy.name, resolved[1], publisher.max_challengers))
+        for parameters, version_id in versions:
+            try:
+                config_hash = strategy.validate_config(parameters)
+            except ConfigError:
+                rejected += 1
+                log.warning("strategy %s rejected at block %s: ConfigError", strategy.name, block.block_number)
                 continue
-            context = _decision_context(
-                lifecycle,
-                block,
-                pool,
-                config_hash,
-                history,
-                input_version=input_version,
-                portfolio=portfolio,
-                whale_rows=whales.get(lifecycle.id, ()),
-                market_trades=market_trades,
-                fusion_rows=_with_technical(fusion.get(lifecycle.id, ()), technical.get(lifecycle.id)),
-                rotation=rotation,
-                universe=lifecycles,
-                regime_map=publisher.regime_map,
-                regime_map_enabled=publisher.regime_map_enabled,
-                regime_uncertain_max_abs_t=publisher.regime_uncertain_max_abs_t,
-                frame=frames[lifecycle.id],
-                rotation_candidates=rotation_rows,
-            )
-            if strategy.name in {"momentum", "mean_reversion"}:
-                lookback = int(getattr(strategy, "lookback", 0) or 0)
-                if lookback > 0:
-                    closes, volumes, bars = contiguous_window(
-                        context.closes_rao, context.volumes_rao, context.candles, lookback
-                    )
-                    context = replace(context, closes_rao=closes, volumes_rao=volumes, candles=bars)
-            if strategy.name == "rotation":
-                context = replace(context, evaluation_interval=strategy.interval)
-            if max_price_impact is not None:
-                context = replace(context, max_price_impact=max_price_impact)
-            if strategy.name == "relative_value":
-                legs = _relative_legs(history, lifecycle.id, pairs, block, publisher, frames)
-                if legs is not None:
-                    context = replace(
-                        context,
-                        training_a=legs[0],
-                        training_b=legs[1],
-                        eval_a=legs[2],
-                        eval_b=legs[3],
-                    )
-            targets: tuple[str | None, ...] = (None,)
-            if strategy.name == "regime":
-                targets = tuple(sorted(getattr(strategy, "allowed", {}))) or (None,)
-            for target in targets:
-                targeted = context if target is None else replace(context, target_strategy=target)
-                stored, rejected = _store_one(
-                    session,
-                    registry,
-                    strategy,
-                    parameters,
-                    config_hash,
-                    targeted,
-                    moment,
-                    version_id,
-                    stored,
-                    rejected,
-                    log,
+            for lifecycle in lifecycles:
+                pool = history.pools.get(lifecycle.id)
+                if pool is None:
+                    continue
+                context = _decision_context(
+                    lifecycle,
                     block,
+                    pool,
+                    config_hash,
+                    history,
+                    input_version=input_version,
+                    portfolio=portfolio,
+                    whale_rows=whales.get(lifecycle.id, ()),
+                    market_trades=market_trades,
+                    fusion_rows=_with_technical(fusion.get(lifecycle.id, ()), technical.get(lifecycle.id)),
+                    rotation=rotation,
+                    universe=lifecycles,
+                    regime_map=publisher.regime_map,
+                    regime_map_enabled=publisher.regime_map_enabled,
+                    regime_uncertain_max_abs_t=publisher.regime_uncertain_max_abs_t,
+                    frame=frames[lifecycle.id],
+                    rotation_candidates=rotation_rows,
                 )
+                if strategy.name in {"momentum", "mean_reversion"}:
+                    lookback = int(getattr(strategy, "lookback", 0) or 0)
+                    if lookback > 0:
+                        closes, volumes, bars = contiguous_window(
+                            context.closes_rao, context.volumes_rao, context.candles, lookback
+                        )
+                        context = replace(context, closes_rao=closes, volumes_rao=volumes, candles=bars)
+                if strategy.name == "rotation":
+                    context = replace(context, evaluation_interval=strategy.interval)
+                if max_price_impact is not None:
+                    context = replace(context, max_price_impact=max_price_impact)
+                if strategy.name == "relative_value":
+                    legs = _relative_legs(history, lifecycle.id, pairs, block, publisher, frames)
+                    if legs is not None:
+                        context = replace(
+                            context,
+                            training_a=legs[0],
+                            training_b=legs[1],
+                            eval_a=legs[2],
+                            eval_b=legs[3],
+                        )
+                targets: tuple[str | None, ...] = (None,)
+                if strategy.name == "regime":
+                    targets = tuple(sorted(getattr(strategy, "allowed", {}))) or (None,)
+                for target in targets:
+                    targeted = context if target is None else replace(context, target_strategy=target)
+                    stored, rejected = _store_one(
+                        session,
+                        registry,
+                        strategy,
+                        parameters,
+                        config_hash,
+                        targeted,
+                        moment,
+                        version_id,
+                        stored,
+                        rejected,
+                        log,
+                        block,
+                    )
     return stored, rejected
 
 
@@ -1368,6 +1372,32 @@ def evaluate_saved(
     _guard_checkpoint(session, before_block)
     status = "evaluated" if stored else "no_signal"
     return ResearchRun(stored, rejected, status, ())
+
+
+def _challengers(session: Session, name: str, selected_id: int | None, limit: int) -> list[tuple[dict[str, object], int]]:
+    """Approved child versions other than the selected one, newest first, capped."""
+    if limit < 1:
+        return []
+    rows = session.scalars(
+        select(StrategyVersion)
+        .where(
+            StrategyVersion.strategy_id == name,
+            StrategyVersion.parent_version_id.is_not(None),
+            StrategyVersion.id.in_(approved_version_ids()),
+        )
+        .order_by(StrategyVersion.id.desc())
+    ).all()
+    found: list[tuple[dict[str, object], int]] = []
+    for row in rows:
+        if selected_id is not None and row.id == selected_id:
+            continue
+        stored = load_version(session, row.id)
+        if stored is None:
+            continue
+        found.append((dict(stored.normalized.parameters), stored.version_id))
+        if len(found) >= limit:
+            break
+    return found
 
 
 def _resolved(session: Session, name: str, pinned_version_id: int | None) -> tuple[dict[str, object], int | None] | None:
