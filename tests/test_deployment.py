@@ -93,28 +93,38 @@ def test_daily_without_an_account_id_skips_paper_with_a_warning(tmp_path, monkey
     assert report["current"]["paper"]["status"] == "skipped"
 
 
+def _pg_dump_stub(path: Path, *, fail: bool = False) -> None:
+    path.write_text(
+        "#!/bin/sh\n"
+        "out=\n"
+        "args=\n"
+        "while [ $# -gt 0 ]; do\n"
+        "  args=\"$args $1\"\n"
+        "  case \"$1\" in\n"
+        "    --file) out=$2; shift 2 ;;\n"
+        "    --file=*) out=${1#--file=}; shift ;;\n"
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        "mark=no-passfile\n"
+        "if [ -n \"${PGPASSFILE:-}\" ] && [ \"$(stat -c %a \"$PGPASSFILE\")\" = \"600\" ]; then\n"
+        "  if grep -q 'do-not-print' \"$PGPASSFILE\"; then mark=passfile-mode-600; fi\n"
+        "fi\n"
+        "case \"$args\" in\n"
+        "  *do-not-print*) mark=argv-leak ;;\n"
+        "esac\n"
+        "printf '%s\\n%s\\n' \"$mark\" \"$args\" > \"$out\"\n"
+        + ("exit 1\n" if fail else ""),
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+
+
 def test_backup_dumps_only_test_databases(tmp_path) -> None:
     script = ROOT / "scripts" / "backup_btis.sh"
     stub = tmp_path / "bin"
     stub.mkdir()
-    dump = stub / "pg_dump"
-    dump.write_text(
-        "#!/bin/sh\n"
-        "out=\n"
-        "db=\n"
-        "while [ $# -gt 0 ]; do\n"
-        "  case \"$1\" in\n"
-        "    --file) out=$2; shift 2 ;;\n"
-        "    --file=*) out=${1#--file=}; shift ;;\n"
-        "    --dbname) db=$2; shift 2 ;;\n"
-        "    --dbname=*) db=${1#--dbname=}; shift ;;\n"
-        "    *) shift ;;\n"
-        "  esac\n"
-        "done\n"
-        "printf '%s\\n' \"$db\" > \"$out\"\n",
-        encoding="utf-8",
-    )
-    dump.chmod(0o755)
+    _pg_dump_stub(stub / "pg_dump")
     backup = tmp_path / "backups"
     for index in range(8):
         old = backup / f"btis_test-2020010{index}T000000Z.dump"
@@ -125,8 +135,10 @@ def test_backup_dumps_only_test_databases(tmp_path) -> None:
         "PATH": f"{stub}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "BTIS_BACKUP_DIR": str(backup),
-        "BTIS_BACKUP_DATABASE_URL": "postgresql://backup:do-not-print@127.0.0.1/ignored",
+        "BTIS_BACKUP_DATABASE_URL": "postgresql+psycopg://backup:do-not-print@127.0.0.1:5432/ignored",
+        "XDG_RUNTIME_DIR": str(tmp_path / "run"),
     }
+    (tmp_path / "run").mkdir()
     missing = subprocess.run([str(script), "btis_test"], check=False, capture_output=True, text=True,
                              env={key: value for key, value in env.items() if key != "BTIS_BACKUP_DATABASE_URL"})
     assert missing.returncode == 2
@@ -140,9 +152,18 @@ def test_backup_dumps_only_test_databases(tmp_path) -> None:
     assert result.returncode == 0, result.stderr
     assert "do-not-print" not in result.stdout and "do-not-print" not in result.stderr
     written = Path(result.stdout.strip())
-    assert written.name.startswith("btis_test-")
-    recorded = written.read_text(encoding="utf-8").strip()
-    assert recorded.endswith("/btis_test")
+    assert written.name.startswith("btis_test-") and written.suffix == ".dump"
+    recorded = written.read_text(encoding="utf-8")
+    assert "passfile-mode-600" in recorded
+    assert "--dbname btis_test" in recorded
+    assert "--host 127.0.0.1" in recorded
+    assert "--port 5432" in recorded
+    assert "--username backup" in recorded
+    assert "do-not-print" not in recorded
+    assert "postgresql" not in recorded
+    assert (written.stat().st_mode & 0o777) == 0o600
+    assert list(backup.glob("*.partial")) == []
+    assert list((tmp_path / "run").glob("btis-backup-pgpass.*")) == []
     kept = sorted(backup.glob("btis_test-*.dump"))
     assert len(kept) == 7
     assert written in kept
@@ -154,3 +175,21 @@ def test_backup_dumps_only_test_databases(tmp_path) -> None:
         assert "password" not in text.lower()
         units += text
     assert "EnvironmentFile=/home/nathan/.config/btis/btis.env" in units
+
+
+def test_a_failed_dump_leaves_no_partial_file(tmp_path) -> None:
+    script = ROOT / "scripts" / "backup_btis.sh"
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    _pg_dump_stub(stub / "pg_dump", fail=True)
+    backup = tmp_path / "backups"
+    env = {
+        "PATH": f"{stub}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "BTIS_BACKUP_DIR": str(backup),
+        "BTIS_BACKUP_DATABASE_URL": "postgresql://backup:do-not-print@127.0.0.1/btis_test",
+    }
+    failed = subprocess.run([str(script), "btis_test"], check=False, capture_output=True, text=True, env=env)
+    assert failed.returncode != 0
+    assert "do-not-print" not in failed.stdout and "do-not-print" not in failed.stderr
+    assert list(backup.glob("*")) == []
