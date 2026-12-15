@@ -553,6 +553,8 @@ def _store_one(session, registry, strategy, parameters, config_hash, context, mo
         return stored, rejected
     if signal is None:
         return stored, rejected
+    if not _entry_allowed(session, strategy.name, strategy.version, version_id, signal.decision.action):
+        return stored, rejected
     if _store_signal(session, strategy.name, strategy.version, config_hash, signal, context, moment, version_id):
         stored += 1
     return stored, rejected
@@ -1474,6 +1476,41 @@ def evaluate_saved(
     _guard_checkpoint(session, before_block)
     status = "evaluated" if stored else "no_signal"
     return ResearchRun(stored, rejected, status, ())
+
+
+def _written_version(session: Session, name: str, version: str, version_id: int | None) -> StrategyVersion | None:
+    """The row `_store_signal` will attach, without creating one.
+
+    A selected or pinned id is that row. With no selection the publisher writes
+    strategy name plus version "0". A missing row is left for `_store_signal` to create.
+    """
+    if version_id is not None:
+        row = session.get(StrategyVersion, version_id)
+        if row is None or row.strategy_id != name:
+            return None
+        return row
+    return session.scalars(
+        select(StrategyVersion).where(StrategyVersion.strategy_id == name, StrategyVersion.version == version)
+    ).first()
+
+
+def _entry_allowed(session: Session, name: str, version: str, version_id: int | None, action: str) -> bool:
+    """A revoked version does not open positions. An exit still publishes.
+
+    The check uses the version row this publish writes, not the absence of a
+    selection. A missing row, or a row with no review, does not block a BUY.
+    """
+    from app.strategy.validation import latest_review
+
+    if action != "BUY":
+        return True
+    row = _written_version(session, name, version, version_id)
+    if row is None:
+        return True
+    review = latest_review(session, row.id)
+    if review is None:
+        return True
+    return review.status == "APPROVED"
 
 
 def _challengers(session: Session, name: str, selected_id: int | None, limit: int) -> list[tuple[dict[str, object], int]]:
