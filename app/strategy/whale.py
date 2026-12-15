@@ -8,6 +8,8 @@ from decimal import Decimal
 from app.core.errors import ConfigError
 from app.strategy.contracts import SignalFactor, StrategyContext, StrategyDecision, WhaleTrade
 
+PRICE_WINDOW_BARS = 64
+
 
 class WhaleStrategy:
     name = "whale"
@@ -18,15 +20,20 @@ class WhaleStrategy:
     def __init__(self) -> None:
         self.reserve_fraction = Decimal("0.01")
         self.repeated = 2
+        self.price_window_bars = PRICE_WINDOW_BARS
 
     def validate_config(self, config: dict[str, object]) -> str:
         fraction = Decimal(str(config.get("reserve_fraction", self.reserve_fraction)))
         repeated = int(config.get("repeated", self.repeated))  # type: ignore[arg-type]
-        if fraction <= 0 or fraction > 1 or repeated < 2:
+        window = int(config.get("price_window_bars", self.price_window_bars))  # type: ignore[arg-type]
+        if fraction <= 0 or fraction > 1 or repeated < 2 or window < 2:
             raise ConfigError("whale fraction must be in (0, 1] and repeated observations must be at least 2")
         self.reserve_fraction = fraction
         self.repeated = repeated
+        self.price_window_bars = window
         payload = {"repeated": repeated, "reserve_fraction": format(fraction, "f")}
+        if window != PRICE_WINDOW_BARS:
+            payload["price_window_bars"] = window
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
     def required_features(self) -> tuple[str, ...]:
@@ -51,8 +58,9 @@ class WhaleStrategy:
             SignalFactor("unique_wallets", Decimal(len(wallets)), None, None, "coldkey"),
             SignalFactor("accumulator_wallets", Decimal(len(accumulators)), None, None, "coldkey"),
         )
-        price_up = _price_rose(context.closes_rao)
-        price_down = _price_fell(context.closes_rao)
+        priced = _priced_closes(context.closes_rao, self.price_window_bars)
+        price_up = _price_rose(priced)
+        price_down = _price_fell(priced)
         flow_up = context.net_flow_rao is not None and context.net_flow_rao > 0
         flow_down = context.net_flow_rao is not None and context.net_flow_rao < 0
         if accumulators and (flow_up or price_up is True):
@@ -105,6 +113,13 @@ def _sells(rows: list[WhaleTrade]) -> int:
 
 def _sized(rows: list[WhaleTrade], threshold: Decimal) -> bool:
     return any(row.kind == "alpha_buy" and Decimal(row.tao_gross_rao or 0) >= threshold for row in rows)
+
+
+def _priced_closes(closes: tuple[int | None, ...], bars: int) -> tuple[int | None, ...]:
+    """Current close against the close `bars` back. The cache's oldest bar is not the window."""
+    if bars < 1 or len(closes) <= bars:
+        return closes
+    return closes[-bars:]
 
 
 def _price_rose(closes: tuple[int | None, ...]) -> bool | None:

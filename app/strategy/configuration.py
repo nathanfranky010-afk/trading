@@ -231,7 +231,14 @@ def _decode(item: Definition, rows: list[StrategyParameter]) -> dict[str, object
     missing = expected - set(by_name)
     # A row saved before exit_policy meant recovery. A missing stop stays off,
     # so an approved configuration does not start selling on its own.
-    optional = {"exit_policy", "stop_enabled"} if item.name == "mean_reversion" else set()
+    if item.name == "mean_reversion":
+        optional = {"exit_policy", "stop_enabled"}
+    elif item.name == "whale":
+        optional = {"price_window_bars"}
+    elif item.name == "regime":
+        optional = {"label_window_bars"}
+    else:
+        optional = set()
     if set(by_name) - expected or not missing <= optional:
         raise ConfigError("stored_configuration")
     parameters: dict[str, object] = {}
@@ -240,6 +247,10 @@ def _decode(item: Definition, rows: list[StrategyParameter]) -> dict[str, object
             parameters[field.key] = RECOVERY_EXIT
         elif field.key not in by_name and field.key == "stop_enabled":
             parameters[field.key] = False
+        elif field.key not in by_name and field.key == "price_window_bars":
+            parameters[field.key] = 64
+        elif field.key not in by_name and field.key == "label_window_bars":
+            parameters[field.key] = 64
         else:
             parameters[field.key] = _decode_value(field, by_name[field.key].value_text)
     return parameters

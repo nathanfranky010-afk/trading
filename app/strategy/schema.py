@@ -255,6 +255,16 @@ def catalog() -> tuple[Definition, ...]:
                     True,
                 ),
                 Field("repeated", "Repeated trades", "integer", "trades", False, whale.repeated, "Successful buys, or successful sells, of at least this count.", True),
+                Field(
+                    "price_window_bars",
+                    "Price window",
+                    "integer",
+                    "bars",
+                    False,
+                    whale.price_window_bars,
+                    "Compare the current close with the close this many bars back. The cache's oldest bar is not the window.",
+                    True,
+                ),
             ),
             (
                 FixedRule("size", "A buy qualifies when its gross TAO is at least opening reserve times the fraction."),
@@ -353,6 +363,16 @@ def catalog() -> tuple[Definition, ...]:
             regime.version,
             (
                 Field("persist", "Confirmations", "integer", "labels", False, regime.persist, "A label must appear at least twice before it replaces the previous label.", True),
+                Field(
+                    "label_window_bars",
+                    "Label window",
+                    "integer",
+                    "bars",
+                    False,
+                    regime.label_window_bars,
+                    "Labels older than this many five-minute bars are outside the confirmation. The cache's oldest label is not the window.",
+                    True,
+                ),
                 Field(
                     "allowed",
                     "Allowed labels",

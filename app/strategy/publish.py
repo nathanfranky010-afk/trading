@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
@@ -82,7 +83,7 @@ from app.strategy.mean_reversion import MeanReversionStrategy
 from app.strategy.ml import MachineLearningStrategy
 from app.strategy.momentum import MomentumStrategy
 from app.strategy.regime import RegimeFilter
-from app.strategy.configuration import load_version
+from app.strategy.configuration import load_configuration, load_version
 from app.strategy.lineage import selected_configuration
 from app.strategy.validation import approved_version_ids
 from app.strategy.registry import CONSUMER, Registry
@@ -100,6 +101,8 @@ FLOW_TRAIL = timedelta(hours=3)
 REFRESH_SECONDS = 6 * 60 * 60
 REFRESH_PASSES = 360
 BLOCK_SECONDS = 12
+HISTORY_FLOOR_BARS = 64
+_WINDOW_NAMES = ("momentum", "mean_reversion", "breakout", "whale", "regime", "relative_value")
 
 
 def _positive_env(name: str, default: int) -> int:
@@ -109,24 +112,88 @@ def _positive_env(name: str, default: int) -> int:
     return default
 
 
-def history_retention() -> timedelta:
-    """Bars still inside the longest default strategy window stay in the cache.
+def history_bar_count(session: Session | None = None, publisher=None) -> int:
+    """Bars the cache keeps. The floor matches the backtest history window.
 
-    Momentum, mean reversion, and breakout read a short close window. Relative
-    value reads the publisher training window plus the evaluation window.
-    Flows keep at least their three-hour reread. `BTIS_STRATEGY_HISTORY_RETENTION_SECONDS`
-    replaces that span when a stored configuration needs a longer one.
+    Built-in defaults, saved version 0 or the selected version, and enabled
+    challengers all count. Relative value adds the publisher training and
+    evaluation windows. `BTIS_STRATEGY_HISTORY_RETENTION_SECONDS` still replaces
+    the resulting span in `history_retention`.
     """
-    from app.strategy.breakout import BreakoutStrategy
-
+    training = 48 if publisher is None else int(publisher.training_bars)
+    evaluation = 12 if publisher is None else int(publisher.eval_bars)
     bars = max(
+        HISTORY_FLOOR_BARS,
         MomentumStrategy().lookback,
         MeanReversionStrategy().lookback,
         BreakoutStrategy().lookback,
-        48 + 12,
+        WhaleStrategy().price_window_bars,
+        RegimeFilter().label_window_bars,
+        training + evaluation,
     )
-    span = max(BAR * (bars + 1), FLOW_TRAIL)
+    if session is not None:
+        bars = max(bars, _saved_strategy_bars(session, publisher))
+    return bars
+
+
+def history_retention(session: Session | None = None, publisher=None) -> timedelta:
+    """How long a bar stays in the cache. The first read uses the same cutoff."""
+    span = max(BAR * (history_bar_count(session, publisher) + 1), FLOW_TRAIL)
     return timedelta(seconds=_positive_env("BTIS_STRATEGY_HISTORY_RETENTION_SECONDS", int(span.total_seconds())))
+
+
+def _saved_strategy_bars(session: Session, publisher) -> int:
+    try:
+        with session.begin_nested():
+            return _saved_strategy_bars_from(session, publisher)
+    except SQLAlchemyError:
+        return 0
+
+
+def _saved_strategy_bars_from(session: Session, publisher) -> int:
+    best = 0
+    enabled = publisher is not None and bool(publisher.challengers_enabled)
+    limit = 0 if publisher is None else int(publisher.max_challengers)
+    for name in _WINDOW_NAMES:
+        try:
+            selected = selected_configuration(session, name)
+        except ConfigError:
+            selected = None
+        selected_id = None
+        if selected is not None:
+            selected_id = selected.version_id
+            best = max(best, _bars_for(name, dict(selected.normalized.parameters)))
+        else:
+            try:
+                stored = load_configuration(session, name)
+            except ConfigError:
+                stored = None
+            if stored is not None:
+                best = max(best, _bars_for(name, dict(stored.normalized.parameters)))
+        if enabled:
+            for parameters, _version_id in _challengers(session, name, selected_id, limit):
+                best = max(best, _bars_for(name, parameters))
+    return best
+
+
+def _bars_for(name: str, parameters: dict[str, object]) -> int:
+    strategy = {
+        "momentum": MomentumStrategy,
+        "mean_reversion": MeanReversionStrategy,
+        "breakout": BreakoutStrategy,
+        "whale": WhaleStrategy,
+        "regime": RegimeFilter,
+        "relative_value": RelativeValueStrategy,
+    }[name]()
+    try:
+        strategy.validate_config(parameters)
+    except (ConfigError, TypeError, ValueError):
+        return 0
+    return max(
+        int(getattr(strategy, "lookback", 0) or 0),
+        int(getattr(strategy, "price_window_bars", 0) or 0),
+        int(getattr(strategy, "label_window_bars", 0) or 0),
+    )
 
 
 def _publisher_settings():
@@ -423,10 +490,10 @@ def _evaluate_block(
     history_cache: HistoryCache | None = None,
     publisher=None,
 ) -> tuple[int, int]:
-    lifecycle_ids = [lifecycle.id for lifecycle in lifecycles]
-    history = _load_history(session, lifecycle_ids, block, opening_cache, history_cache)
     if publisher is None:
         publisher = _publisher_settings()
+    lifecycle_ids = [lifecycle.id for lifecycle in lifecycles]
+    history = _load_history(session, lifecycle_ids, block, opening_cache, history_cache, publisher)
     portfolio = load_portfolio(session, block.block_number, publisher.holdings_account or None)
     whales = load_whales(session, lifecycle_ids, block.block_number)
     market_trades = load_market_trades(
@@ -620,7 +687,7 @@ class _History:
 class HistoryCache:
     """History this process has already read.
 
-    The first decision for a lifecycle reads everything at or before that block.
+    The first decision for a lifecycle reads bars inside the retention window.
     A later decision reads only rows after that read. The returned view never
     includes a row after the decision. Quotes keep the latest block at or
     before the decision, which is the only block the evaluator reads.
@@ -640,6 +707,7 @@ class HistoryCache:
         self.passes = 0
         self.refresh_seconds = _positive_env("BTIS_STRATEGY_HISTORY_REFRESH_SECONDS", REFRESH_SECONDS)
         self.refresh_passes = _positive_env("BTIS_STRATEGY_HISTORY_REFRESH_PASSES", REFRESH_PASSES)
+        self.retention = history_retention()
 
     def note_pass(self, now: datetime) -> bool:
         """Drop the cache when this process has been reading for 6 hours or N passes."""
@@ -668,8 +736,9 @@ class HistoryCache:
 
     def evict(self, block: Block) -> None:
         """Drop bars older than the strategy retention window."""
-        cutoff = block.block_time - history_retention()
-        block_cutoff = block.block_number - max(1, int(history_retention().total_seconds() // BLOCK_SECONDS))
+        span = self.retention
+        cutoff = block.block_time - span
+        block_cutoff = block.block_number - max(1, int(span.total_seconds() // BLOCK_SECONDS))
         for lifecycle_id, rows in list(self.candles.items()):
             kept = {start: row for start, row in rows.items() if start >= cutoff}
             if kept:
@@ -751,11 +820,13 @@ def _load_history(
     block: Block,
     opening_cache: OpeningReserveCache | None = None,
     history_cache: HistoryCache | None = None,
+    publisher=None,
 ) -> _History:
     if not lifecycle_ids:
         return _History({}, {}, {}, {}, {}, {})
     opening = opening_cache if opening_cache is not None else OpeningReserveCache()
     cache = history_cache if history_cache is not None else HistoryCache()
+    cache.retention = history_retention(session, publisher)
     pools = {
         row.lifecycle_id: row
         for row in latest_snapshots(session, lifecycle_ids, block.block_number)
@@ -804,7 +875,7 @@ def _read_candles(session: Session, cache: HistoryCache, lifecycle_ids: list[int
     new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.candle_through]
     old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.candle_through]
     if new_ids:
-        for row in session.scalars(_candle_statement(new_ids, block, None)):
+        for row in session.scalars(_candle_statement(new_ids, block, None, block.block_time - cache.retention)):
             cache.add_candle(session, row)
     if old_ids:
         after = min(cache.candle_through[lifecycle_id] for lifecycle_id in old_ids) - CANDLE_TRAIL
@@ -816,13 +887,15 @@ def _read_candles(session: Session, cache: HistoryCache, lifecycle_ids: list[int
             cache.candle_through[lifecycle_id] = max(starts)
 
 
-def _candle_statement(lifecycle_ids: list[int], block: Block, after: datetime | None):
+def _candle_statement(lifecycle_ids: list[int], block: Block, after: datetime | None, not_before: datetime | None = None):
     statement = select(MarketCandle).where(
         MarketCandle.lifecycle_id.in_(lifecycle_ids),
         MarketCandle.interval == BAR_INTERVAL,
         MarketCandle.candle_basis == "spot_state",
         MarketCandle.bucket_start <= block.block_time,
     )
+    if not_before is not None:
+        statement = statement.where(MarketCandle.bucket_start >= not_before)
     if after is not None:
         statement = statement.where(MarketCandle.bucket_start > after)
     return statement
@@ -832,7 +905,7 @@ def _read_flows(session: Session, cache: HistoryCache, lifecycle_ids: list[int],
     new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.flow_through]
     old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.flow_through]
     if new_ids:
-        for row in session.scalars(_flow_statement(new_ids, block, None)):
+        for row in session.scalars(_flow_statement(new_ids, block, None, block.block_time - cache.retention)):
             cache.add_flow(session, row)
     if old_ids:
         after = min(cache.flow_through[lifecycle_id] for lifecycle_id in old_ids) - FLOW_TRAIL
@@ -847,12 +920,14 @@ def _read_flows(session: Session, cache: HistoryCache, lifecycle_ids: list[int],
             cache.flow_through[lifecycle_id] = max(starts)
 
 
-def _flow_statement(lifecycle_ids: list[int], block: Block, after: datetime | None):
+def _flow_statement(lifecycle_ids: list[int], block: Block, after: datetime | None, not_before: datetime | None = None):
     statement = select(CapitalFlow).where(
         CapitalFlow.lifecycle_id.in_(lifecycle_ids),
         CapitalFlow.interval.in_((BAR_INTERVAL, *FLOW_WINDOWS)),
         CapitalFlow.bucket_start <= block.block_time,
     )
+    if not_before is not None:
+        statement = statement.where(CapitalFlow.bucket_start >= not_before)
     if after is not None:
         statement = statement.where(CapitalFlow.bucket_start > after)
     return statement
@@ -925,7 +1000,8 @@ def _read_regimes(session: Session, cache: HistoryCache, lifecycle_ids: list[int
     new_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id not in cache.regime_through]
     old_ids = [lifecycle_id for lifecycle_id in lifecycle_ids if lifecycle_id in cache.regime_through]
     if new_ids:
-        for row in session.scalars(_regime_statement(new_ids, block, None)):
+        floor = block.block_number - max(1, int(cache.retention.total_seconds() // BLOCK_SECONDS))
+        for row in session.scalars(_regime_statement(new_ids, block, None, floor)):
             cache.add_regime(session, row)
     if old_ids:
         after = min(cache.regime_through[lifecycle_id] for lifecycle_id in old_ids) - 2
@@ -937,7 +1013,7 @@ def _read_regimes(session: Session, cache: HistoryCache, lifecycle_ids: list[int
             cache.regime_through[lifecycle_id] = max(blocks)
 
 
-def _regime_statement(lifecycle_ids: list[int], block: Block, after: int | None):
+def _regime_statement(lifecycle_ids: list[int], block: Block, after: int | None, not_before: int | None = None):
     statement = (
         select(MarketRegime)
         .where(
@@ -947,6 +1023,8 @@ def _regime_statement(lifecycle_ids: list[int], block: Block, after: int | None)
         )
         .order_by(MarketRegime.as_of_block)
     )
+    if not_before is not None:
+        statement = statement.where(MarketRegime.as_of_block >= not_before)
     if after is not None:
         statement = statement.where(MarketRegime.as_of_block > after)
     return statement

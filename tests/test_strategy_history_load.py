@@ -115,9 +115,31 @@ def _prepare(monkeypatch):
     monkeypatch.setattr(OpeningReserveCache, "get", lambda self, session, ids, block: {})
 
 
+def test_the_first_read_stops_at_the_history_window(monkeypatch) -> None:
+    _prepare(monkeypatch)
+    decision = WHEN + timedelta(minutes=5 * 200)
+    recent = decision - timedelta(minutes=50)
+    ancient = decision - timedelta(minutes=5 * 200)
+    with isolated_schemas(_url(), [Base.metadata]) as (engine, schemas):
+        with engine.begin() as connection:
+            _partitions(connection, schemas["btis"])
+        with Session(engine) as session:
+            life = SubnetLifecycle(
+                netuid=1, registered_at_block=1, mechanism=1, market_kind="alpha_amm", first_seen_block=1,
+            )
+            session.add(life)
+            session.flush()
+            session.add(Block(block_number=10, block_hash="window", block_time=decision, source="live"))
+            session.add(_candle(life.id, ancient, 1))
+            session.add(_candle(life.id, recent, 2))
+            session.commit()
+            loaded = _load_history(session, [life.id], session.get(Block, 10), history_cache=HistoryCache())
+            assert _bars(loaded) == {(life.id, recent, 2)}
+
+
 def test_bars_older_than_the_strategy_window_match_a_full_read(monkeypatch) -> None:
     _prepare(monkeypatch)
-    monkeypatch.setattr("app.strategy.publish.history_retention", lambda: timedelta(minutes=30))
+    monkeypatch.setattr("app.strategy.publish.history_retention", lambda *_args, **_kwargs: timedelta(minutes=30))
     decision = WHEN + timedelta(hours=3)
     kept = decision - timedelta(minutes=10)
     with isolated_schemas(_url(), [Base.metadata]) as (engine, schemas):
