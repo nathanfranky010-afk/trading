@@ -45,6 +45,42 @@ def test_challengers_are_off_unless_the_publisher_opts_in() -> None:
     assert settings.max_challengers == 1
 
 
+def test_challenger_env_overrides_the_yaml_default() -> None:
+    from pathlib import Path
+
+    from app.config.loader import load_config
+    from app.core.errors import ConfigError
+
+    path = project_root() / "config" / "base.yaml"
+    missing = Path("/tmp/btis-no-such-env-file")
+    quiet = load_config(path, require_database=False, environ={}, env_file=missing)
+    assert quiet.strategy_publisher.challengers_enabled is False
+    assert quiet.strategy_publisher.max_challengers == 1
+    enabled = load_config(
+        path,
+        require_database=False,
+        environ={"BTIS_STRATEGY_CHALLENGERS_ENABLED": "true", "BTIS_STRATEGY_MAX_CHALLENGERS": "2"},
+        env_file=missing,
+    )
+    assert enabled.strategy_publisher.challengers_enabled is True
+    assert enabled.strategy_publisher.max_challengers == 2
+    off = load_config(
+        path,
+        require_database=False,
+        environ={"BTIS_STRATEGY_CHALLENGERS_ENABLED": "false"},
+        env_file=missing,
+    )
+    assert off.strategy_publisher.challengers_enabled is False
+    with pytest.raises(ConfigError):
+        load_config(
+            path, require_database=False, environ={"BTIS_STRATEGY_MAX_CHALLENGERS": "nope"}, env_file=missing,
+        )
+    with pytest.raises(ConfigError):
+        load_config(
+            path, require_database=False, environ={"BTIS_STRATEGY_CHALLENGERS_ENABLED": "maybe"}, env_file=missing,
+        )
+
+
 def test_an_open_position_blocks_a_buy_from_either_version() -> None:
     policy = Policy(version="challenger-cap", max_open_positions=8, allow_scale_in=False)
     request = RiskRequest(

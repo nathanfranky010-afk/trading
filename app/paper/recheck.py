@@ -20,7 +20,13 @@ from app.database.models.base import whole_rao
 from app.database.models.btps import PaperAccount, PaperAlert, PaperAttempt
 from app.database.models.btss import StrategySignal
 from app.paper.churn import exit_waiting
-from app.paper.policy_validate import EXIT_ACTIONS, _supersede, approved_exit_lifecycle_ids, validate_held_exits
+from app.paper.policy_validate import (
+    EXIT_ACTIONS,
+    _supersede,
+    approved_exit_lifecycle_ids,
+    validate_held_exits,
+    without_foreign_stops,
+)
 from app.paper.quotes import (
     buy_waits_for_quote,
     clear_quote_hold,
@@ -324,7 +330,7 @@ def _deferred_exits(session: Session, account_id: int, watermark: int, limit: in
     )
     if not candidates:
         return []
-    newest = _newest_approved_exit(session, approved, int(watermark))
+    newest = _newest_approved_exit(session, account_id, approved, int(watermark))
     kept = []
     now = _now()
     for signal in candidates:
@@ -337,23 +343,29 @@ def _deferred_exits(session: Session, account_id: int, watermark: int, limit: in
     return kept[: int(limit)]
 
 
-def _newest_approved_exit(session: Session, lifecycles: set[int], watermark: int) -> dict[int, StrategySignal]:
+def _newest_approved_exit(
+    session: Session, account_id: int, lifecycles: set[int], watermark: int
+) -> dict[int, StrategySignal]:
     """Newest SELL or REDUCE per lifecycle at or before the watermark.
 
-    Same ordering as ``held_exits_to_quote``. The lag floor is not applied, so
+    A reversion stop from a version that did not open the position is removed
+    first, matching ``held_exits_to_quote``. The lag floor is not applied, so
     a deferred exit below that floor is compared with a newer one inside it.
     """
-    rows = session.scalars(
-        select(StrategySignal)
-        .where(
-            StrategySignal.action.in_(EXIT_ACTIONS),
-            StrategySignal.lifecycle_id.in_(lifecycles),
-            StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
-            StrategySignal.execution_enabled.is_(False),
-            StrategySignal.as_of_block <= int(watermark),
-        )
-        .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
-    ).all()
+    rows = list(
+        session.scalars(
+            select(StrategySignal)
+            .where(
+                StrategySignal.action.in_(EXIT_ACTIONS),
+                StrategySignal.lifecycle_id.in_(lifecycles),
+                StrategySignal.validation_status.in_(("UNVALIDATED", "VALIDATION_PENDING", "VALIDATED")),
+                StrategySignal.execution_enabled.is_(False),
+                StrategySignal.as_of_block <= int(watermark),
+            )
+            .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+        ).all()
+    )
+    rows = without_foreign_stops(session, account_id, rows)
     newest: dict[int, StrategySignal] = {}
     for row in rows:
         current = newest.get(int(row.lifecycle_id))

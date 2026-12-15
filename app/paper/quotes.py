@@ -128,7 +128,12 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
     """
     if watermark is None or max_lag_blocks < 0:
         return []
-    from app.paper.policy_validate import EXIT_ACTIONS, approved_exit_lifecycle_ids, held_lifecycle_ids
+    from app.paper.policy_validate import (
+        EXIT_ACTIONS,
+        approved_exit_lifecycle_ids,
+        held_lifecycle_ids,
+        without_foreign_stops,
+    )
 
     held = held_lifecycle_ids(session, account_id)
     if not held:
@@ -149,6 +154,7 @@ def held_exits_to_quote(session: Session, account_id: int, watermark: int | None
         ).all()
     )
     rows.extend(_deferred_exits_past_the_lag_floor(session, account_id, int(watermark), int(max_lag_blocks), held, floor))
+    rows = without_foreign_stops(session, account_id, rows)
     approved = approved_exit_lifecycle_ids(session, account_id)
     newest: dict[int, StrategySignal] = {}
     for row in rows:
