@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import resource
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -96,6 +97,36 @@ FLOW_WINDOWS = ("15m", "1h")
 # Reread that trailing window or a bar closed since the last read is never stored.
 CANDLE_TRAIL = BAR * 3
 FLOW_TRAIL = timedelta(hours=3)
+REFRESH_SECONDS = 6 * 60 * 60
+REFRESH_PASSES = 360
+BLOCK_SECONDS = 12
+
+
+def _positive_env(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if raw.isdigit() and int(raw) >= 1:
+        return int(raw)
+    return default
+
+
+def history_retention() -> timedelta:
+    """Bars still inside the longest default strategy window stay in the cache.
+
+    Momentum, mean reversion, and breakout read a short close window. Relative
+    value reads the publisher training window plus the evaluation window.
+    Flows keep at least their three-hour reread. `BTIS_STRATEGY_HISTORY_RETENTION_SECONDS`
+    replaces that span when a stored configuration needs a longer one.
+    """
+    from app.strategy.breakout import BreakoutStrategy
+
+    bars = max(
+        MomentumStrategy().lookback,
+        MeanReversionStrategy().lookback,
+        BreakoutStrategy().lookback,
+        48 + 12,
+    )
+    span = max(BAR * (bars + 1), FLOW_TRAIL)
+    return timedelta(seconds=_positive_env("BTIS_STRATEGY_HISTORY_RETENTION_SECONDS", int(span.total_seconds())))
 
 
 def _publisher_settings():
@@ -213,6 +244,7 @@ def publish(
     # The earliest observed reserve stays the opening reserve on later blocks.
     opening_cache = OpeningReserveCache()
     history = history_cache if history_cache is not None else HistoryCache()
+    history.note_pass(moment)
     publisher = _publisher_settings()
     for number in decisions:
         if stop is not None and stop():
@@ -602,6 +634,75 @@ class HistoryCache:
         self.flow_through: dict[int, datetime] = {}
         self.quote_through: dict[int, int] = {}
         self.regime_through: dict[int, int] = {}
+        self.loaded_at: datetime | None = None
+        self.passes = 0
+        self.refresh_seconds = _positive_env("BTIS_STRATEGY_HISTORY_REFRESH_SECONDS", REFRESH_SECONDS)
+        self.refresh_passes = _positive_env("BTIS_STRATEGY_HISTORY_REFRESH_PASSES", REFRESH_PASSES)
+
+    def note_pass(self, now: datetime) -> bool:
+        """Drop the cache when this process has been reading for 6 hours or N passes."""
+        due = self.loaded_at is not None and (
+            self.passes + 1 >= self.refresh_passes or now - self.loaded_at >= timedelta(seconds=self.refresh_seconds)
+        )
+        if due:
+            self.clear()
+        if self.loaded_at is None:
+            self.loaded_at = now
+        self.passes += 1
+        return due
+
+    def clear(self) -> None:
+        self.candles.clear()
+        self.flows.clear()
+        self.quotes.clear()
+        self.regimes.clear()
+        self.seen.clear()
+        self.candle_through.clear()
+        self.flow_through.clear()
+        self.quote_through.clear()
+        self.regime_through.clear()
+        self.loaded_at = None
+        self.passes = 0
+
+    def evict(self, block: Block) -> None:
+        """Drop bars older than the strategy retention window."""
+        cutoff = block.block_time - history_retention()
+        block_cutoff = block.block_number - max(1, int(history_retention().total_seconds() // BLOCK_SECONDS))
+        for lifecycle_id, rows in list(self.candles.items()):
+            kept = {start: row for start, row in rows.items() if start >= cutoff}
+            if kept:
+                self.candles[lifecycle_id] = kept
+                visible = [start for start in kept if start <= block.block_time]
+                self.candle_through[lifecycle_id] = max(visible or list(kept))
+            else:
+                self.candles.pop(lifecycle_id, None)
+                self.candle_through.pop(lifecycle_id, None)
+        for key, rows in list(self.flows.items()):
+            kept = {start: row for start, row in rows.items() if start >= cutoff}
+            if kept:
+                self.flows[key] = kept
+            else:
+                self.flows.pop(key, None)
+        for lifecycle_id, rows in list(self.regimes.items()):
+            kept = [row for row in rows if row.as_of_block >= block_cutoff]
+            if kept:
+                self.regimes[lifecycle_id] = kept
+                self.regime_through[lifecycle_id] = max(row.as_of_block for row in kept)
+            else:
+                self.regimes.pop(lifecycle_id, None)
+                self.regime_through.pop(lifecycle_id, None)
+        for lifecycle_id in list(self.flow_through):
+            starts = [
+                start
+                for (life, _interval), rows in self.flows.items()
+                if life == lifecycle_id
+                for start in rows
+                if start <= block.block_time
+            ]
+            if starts:
+                self.flow_through[lifecycle_id] = max(starts)
+            else:
+                self.flow_through.pop(lifecycle_id, None)
 
     def keep(self, session: Session | None, row: object) -> None:
         if session is not None and row in session:
@@ -661,6 +762,7 @@ def _load_history(
     _read_flows(session, cache, lifecycle_ids, block)
     _read_quotes(session, cache, lifecycle_ids, block)
     _read_regimes(session, cache, lifecycle_ids, block)
+    cache.evict(block)
     cache.seen.update(lifecycle_ids)
     candles, flows, quotes, regimes = _cached_view(cache, lifecycle_ids, block)
     reserves = {
