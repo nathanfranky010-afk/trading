@@ -108,3 +108,66 @@ def test_a_bar_closed_after_the_decision_matches_a_full_read(monkeypatch) -> Non
             assert _bars(incremental) == _bars(full)
             assert len(_bars(full)) == 4
             assert {start for _life, start, _close in _bars(incremental)} == {WHEN, WHEN + BAR}
+
+
+def _prepare(monkeypatch):
+    monkeypatch.setattr("app.strategy.publish.latest_snapshots", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(OpeningReserveCache, "get", lambda self, session, ids, block: {})
+
+
+def test_bars_older_than_the_strategy_window_match_a_full_read(monkeypatch) -> None:
+    _prepare(monkeypatch)
+    monkeypatch.setattr("app.strategy.publish.history_retention", lambda: timedelta(minutes=30))
+    decision = WHEN + timedelta(hours=3)
+    kept = decision - timedelta(minutes=10)
+    with isolated_schemas(_url(), [Base.metadata]) as (engine, schemas):
+        with engine.begin() as connection:
+            _partitions(connection, schemas["btis"])
+        with Session(engine) as session:
+            life = SubnetLifecycle(
+                netuid=1, registered_at_block=1, mechanism=1, market_kind="alpha_amm", first_seen_block=1,
+            )
+            session.add(life)
+            session.flush()
+            session.add(Block(block_number=10, block_hash="evict", block_time=decision, source="live"))
+            session.add(_candle(life.id, WHEN, 1))
+            session.add(_candle(life.id, kept, 2))
+            session.add(_flow(life.id, WHEN))
+            session.add(_flow(life.id, kept))
+            session.commit()
+            warm = _load_history(session, [life.id], session.get(Block, 10), history_cache=HistoryCache())
+            full = _load_history(session, [life.id], session.get(Block, 10), history_cache=HistoryCache())
+            assert _bars(warm) == _bars(full) == {(life.id, kept, 2)}
+            assert {start for rows in warm.flows.values() for start in rows} == {kept}
+
+
+def test_a_refresh_loads_a_bar_outside_the_trailing_window(monkeypatch) -> None:
+    _prepare(monkeypatch)
+    decision = WHEN + timedelta(hours=2)
+    near = decision - timedelta(minutes=1)
+    missed = decision - timedelta(hours=1)
+    with isolated_schemas(_url(), [Base.metadata]) as (engine, schemas):
+        with engine.begin() as connection:
+            _partitions(connection, schemas["btis"])
+        with Session(engine) as session:
+            life = SubnetLifecycle(
+                netuid=1, registered_at_block=1, mechanism=1, market_kind="alpha_amm", first_seen_block=1,
+            )
+            session.add(life)
+            session.flush()
+            session.add(Block(block_number=10, block_hash="refresh", block_time=decision, source="live"))
+            session.add(_candle(life.id, near, 5))
+            session.commit()
+            cache = HistoryCache()
+            cache.refresh_passes = 1
+            assert cache.note_pass(decision) is False
+            _load_history(session, [life.id], session.get(Block, 10), history_cache=cache)
+            session.add(_candle(life.id, missed, 9))
+            session.commit()
+            stale = _load_history(session, [life.id], session.get(Block, 10), history_cache=cache)
+            assert (life.id, missed, 9) not in _bars(stale)
+            assert cache.note_pass(decision) is True
+            refreshed = _load_history(session, [life.id], session.get(Block, 10), history_cache=cache)
+            full = _load_history(session, [life.id], session.get(Block, 10), history_cache=HistoryCache())
+            assert _bars(refreshed) == _bars(full)
+            assert {(life.id, near, 5), (life.id, missed, 9)} <= _bars(refreshed)
