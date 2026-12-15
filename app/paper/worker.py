@@ -328,12 +328,15 @@ def catch_up(
     page: int = 100,
     max_pages: int = 40,
     policy: Policy | None = None,
+    after_page=None,
 ) -> WorkerPass:
     """Walk every unfinished bar, parking signals that are more than one bar behind.
 
     A quote wait or a missing execution block on the current bar still stops the
     page. Older signals are recorded and the cursor moves, so one follow cycle
     keeps up instead of sitting at processed 0 until skip-ahead jumps.
+    ``after_page`` runs after a page that moved the cursor and before the next page,
+    so a signal that arrives while this pass is behind is still visible.
     """
     last = run_once(session, account_id, limit=page, policy=policy, release_backlog=True)
     total = last.processed
@@ -348,6 +351,8 @@ def catch_up(
             and int(last.last_block) >= int(checkpoint.watermark_block)
         ):
             break
+        if after_page is not None:
+            after_page(session, last)
         last = run_once(session, account_id, limit=page, policy=policy, release_backlog=True)
         total += last.processed
     return WorkerPass(last.status, total, last.reason, last.last_block, last.last_signal_id, False)
