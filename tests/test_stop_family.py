@@ -1,4 +1,4 @@
-"""A reversion stop sells only the family that opened the position."""
+"""A reversion stop sells only the version that opened the position."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database.models.btss import StrategyRun, StrategyVersion
 from app.paper.account import open_account
-from app.paper.policy_validate import stop_targets_other_family
+from app.paper.policy_validate import reversion_stop_from_other_version
 from app.paper.signal import _blocked
 from tests.test_paper_exit_gates import (
     TAO,
@@ -37,13 +37,16 @@ def test_a_reversion_stop_does_not_close_another_strategy() -> None:
                 _open(session, account.account_id, opener, lifecycle, f"open-{tag}")
                 _checkpoint(session, 20)
                 foreign = _stop(session, other, lifecycle, f"foreign-{tag}")
-                same = _stop(session, challenger, lifecycle, f"same-{tag}")
+                other_version = _stop(session, challenger, lifecycle, f"other-version-{tag}")
+                own = _stop(session, opener, lifecycle, f"own-{tag}")
                 recovery = _stop(session, other, lifecycle, f"recovery-{tag}", reason="reversion_exit")
-                assert stop_targets_other_family(session, account.account_id, foreign) is True
-                assert stop_targets_other_family(session, account.account_id, same) is False
-                assert stop_targets_other_family(session, account.account_id, recovery) is False
+                assert reversion_stop_from_other_version(session, account.account_id, foreign) is True
+                assert reversion_stop_from_other_version(session, account.account_id, other_version) is True
+                assert reversion_stop_from_other_version(session, account.account_id, own) is False
+                assert reversion_stop_from_other_version(session, account.account_id, recovery) is False
                 assert _blocked(session, foreign, account.account_id) == "other_strategy_stop"
-                assert _blocked(session, same, account.account_id) != "other_strategy_stop"
+                assert _blocked(session, other_version, account.account_id) == "other_strategy_stop"
+                assert _blocked(session, own, account.account_id) != "other_strategy_stop"
                 assert foreign.execution_enabled is False
             finally:
                 transaction.rollback()

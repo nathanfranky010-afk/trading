@@ -297,9 +297,9 @@ def _blocked(session: Session, signal: StrategySignal | None, account_id: int | 
     if signal.action in {"SELL", "REDUCE"} and account_id is not None and not _still_held(session, account_id, signal):
         return "position_closed"
     if account_id is not None:
-        from app.paper.policy_validate import stop_targets_other_family
+        from app.paper.policy_validate import reversion_stop_from_other_version
 
-        if stop_targets_other_family(session, account_id, signal):
+        if reversion_stop_from_other_version(session, account_id, signal):
             return "other_strategy_stop"
     version = session.get(StrategyVersion, signal.version_id)
     if version is None:
