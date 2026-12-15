@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConfigError
 from app.database.models.btps import PaperAttempt, PaperEntry, PaperOrder, PaperWorker
-from app.database.models.btss import SignalHistory, StrategySignal
+from app.database.models.btss import SignalHistory, StrategySignal, StrategyVersion
 from app.paper.account import snapshot
 from app.strategy.validation import approved_version_ids, strategy_allows, validate_signal
 
@@ -153,6 +153,25 @@ def _current_open_ref(session: Session, account_id: int, lifecycle_id: int) -> s
     if balance <= 0:
         return None
     return opener
+
+
+def stop_targets_other_family(session: Session, account_id: int, signal: StrategySignal) -> bool:
+    """A reversion stop closes only a position its own strategy family opened.
+
+    Exits are otherwise account-wide per lifecycle. v1202's stop must not sell
+    alpha that momentum, buy-and-hold, or another family bought. Two versions
+    of mean reversion are the same family.
+    """
+    if signal.action not in EXIT_ACTIONS or "reversion_stop" not in (signal.reasons or []):
+        return False
+    opener = opening_version_id(session, account_id, int(signal.lifecycle_id))
+    if opener is None:
+        return False
+    opened = session.get(StrategyVersion, opener)
+    current = session.get(StrategyVersion, signal.version_id)
+    if opened is None or current is None:
+        return False
+    return opened.strategy_id != current.strategy_id
 
 
 def exit_opened_by_approved(session: Session, account_id: int, lifecycle_id: int) -> bool:
