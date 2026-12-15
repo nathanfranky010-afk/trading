@@ -127,7 +127,17 @@ def returns_provider(session: Session, signal, cache: dict[tuple[int, int], tupl
     return load
 
 
-def run_once(session: Session, account_id: int, *, limit: int = 100, policy: Policy | None = None) -> WorkerPass:
+BAR_LAG_BLOCKS = 25
+
+
+def run_once(
+    session: Session,
+    account_id: int,
+    *,
+    limit: int = 100,
+    policy: Policy | None = None,
+    release_backlog: bool = False,
+) -> WorkerPass:
     """Process the next eligible signals. A paused or stopped worker posts nothing."""
     row = _worker(session, account_id)
     if row.status != "running":
@@ -210,6 +220,10 @@ def run_once(session: Session, account_id: int, *, limit: int = 100, policy: Pol
                     signal.as_of_block,
                     signal.lifecycle_id,
                 )
+                if release_backlog and _backlog(signal, int(checkpoint.watermark_block)):
+                    _park(session, row, account_id, signal, "awaiting_execution_quote")
+                    processed += 1
+                    continue
                 break
             clear_quote_hold(account_id, signal.signal_id)
             logging.getLogger("btis.workers").info(
@@ -238,6 +252,10 @@ def run_once(session: Session, account_id: int, *, limit: int = 100, policy: Pol
                     signal.as_of_block,
                     signal.lifecycle_id,
                 )
+                if release_backlog and _backlog(signal, int(checkpoint.watermark_block)):
+                    _park(session, row, account_id, signal, "awaiting_execution_quote")
+                    processed += 1
+                    continue
                 break
             clear_quote_hold(account_id, signal.signal_id)
             if decision == "release":
@@ -268,6 +286,10 @@ def run_once(session: Session, account_id: int, *, limit: int = 100, policy: Pol
                 reason = str(exc)
                 decision_id = None
             if reason in PENDING:
+                if release_backlog and _backlog(signal, int(checkpoint.watermark_block)):
+                    _park(session, row, account_id, signal, reason)
+                    processed += 1
+                    continue
                 break
             session.add(
                 PaperAttempt(
@@ -297,6 +319,61 @@ def run_once(session: Session, account_id: int, *, limit: int = 100, policy: Pol
             returns_for=returns_provider,
         )
     return WorkerPass("running", processed, None, row.last_block, row.last_signal_id, False)
+
+
+def catch_up(
+    session: Session,
+    account_id: int,
+    *,
+    page: int = 100,
+    max_pages: int = 40,
+    policy: Policy | None = None,
+) -> WorkerPass:
+    """Walk every unfinished bar, parking signals that are more than one bar behind.
+
+    A quote wait or a missing execution block on the current bar still stops the
+    page. Older signals are recorded and the cursor moves, so one follow cycle
+    keeps up instead of sitting at processed 0 until skip-ahead jumps.
+    """
+    last = run_once(session, account_id, limit=page, policy=policy, release_backlog=True)
+    total = last.processed
+    for _ in range(max(0, max_pages - 1)):
+        if last.status != "running" or last.processed == 0:
+            break
+        checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+        if (
+            checkpoint is not None
+            and checkpoint.watermark_block is not None
+            and last.last_block is not None
+            and int(last.last_block) >= int(checkpoint.watermark_block)
+        ):
+            break
+        last = run_once(session, account_id, limit=page, policy=policy, release_backlog=True)
+        total += last.processed
+    return WorkerPass(last.status, total, last.reason, last.last_block, last.last_signal_id, False)
+
+
+def _backlog(signal: StrategySignal, watermark: int) -> bool:
+    return int(watermark) - int(signal.as_of_block) > BAR_LAG_BLOCKS
+
+
+def _park(session: Session, row: PaperWorker, account_id: int, signal: StrategySignal, reason: str) -> None:
+    existing = session.scalar(
+        select(PaperAttempt).where(PaperAttempt.account_id == account_id, PaperAttempt.signal_id == signal.signal_id)
+    )
+    if existing is None:
+        session.add(
+            PaperAttempt(
+                account_id=account_id,
+                signal_id=signal.signal_id,
+                block_number=signal.as_of_block,
+                reason=reason,
+            )
+        )
+    row.last_block = signal.as_of_block
+    row.last_signal_id = signal.signal_id
+    row.updated_at = datetime.now(timezone.utc)
+    session.flush()
 
 
 def _pause(session: Session, row: PaperWorker, reason: str) -> WorkerPass:
