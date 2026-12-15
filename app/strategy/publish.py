@@ -1573,10 +1573,12 @@ def _written_version(session: Session, name: str, version: str, version_id: int 
 
 
 def _entry_allowed(session: Session, name: str, version: str, version_id: int | None, action: str) -> bool:
-    """A revoked version does not open positions. An exit still publishes.
+    """A version whose latest review is not APPROVED does not open positions.
 
-    The check uses the version row this publish writes, not the absence of a
-    selection. A missing row, or a row with no review, does not block a BUY.
+    REVOKED is one such review. Any other non-APPROVED status is dropped the
+    same way. An exit still publishes. The check uses the version row this
+    publish writes, not the absence of a selection. A missing row, or a row
+    with no review, does not block a BUY.
     """
     from app.strategy.validation import latest_review
 
