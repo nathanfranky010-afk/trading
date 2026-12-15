@@ -303,7 +303,9 @@ def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
     regime = env.get("BTIS_REGIME_MAP_ENABLED", "").strip()
     derive = env.get("BTIS_DERIVE_PAIRS", "").strip()
     trend = env.get("BTIS_REGIME_UNCERTAIN_MAX_ABS_T", "").strip()
-    if not account and not regime and not derive and not trend:
+    challengers = env.get("BTIS_STRATEGY_CHALLENGERS_ENABLED", "").strip()
+    maximum = env.get("BTIS_STRATEGY_MAX_CHALLENGERS", "").strip()
+    if not account and not regime and not derive and not trend and not challengers and not maximum:
         return
     section = raw.setdefault("strategy_publisher", {})
     if not isinstance(section, dict):
@@ -316,6 +318,16 @@ def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
         section["derive_pairs"] = _bool_text(derive)
     if trend:
         section["regime_uncertain_max_abs_t"] = trend
+    if challengers:
+        try:
+            section["challengers_enabled"] = _bool_text(challengers)
+        except ValueError as exc:
+            raise ConfigError("BTIS_STRATEGY_CHALLENGERS_ENABLED must be true or false") from exc
+    if maximum:
+        try:
+            section["max_challengers"] = int(maximum)
+        except ValueError as exc:
+            raise ConfigError("BTIS_STRATEGY_MAX_CHALLENGERS must be an integer") from exc
 
 
 def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:

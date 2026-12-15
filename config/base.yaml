@@ -239,6 +239,9 @@ strategy_publisher:
   eval_bars: 12
   max_derived_pairs: 5
   reference_size_tao: "1"
+  # Approved child versions publish beside the selected one only when this is on.
+  challengers_enabled: false
+  max_challengers: 1
 auth:
   session_hours: 12
   secure_cookie: false
