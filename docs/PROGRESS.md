@@ -1,5 +1,17 @@
 # Progress
 
+## Backup passwords stay off the pg_dump command line — 2026-12-15
+
+Status: `scripts/backup_btis.sh` parses `BTIS_BACKUP_DATABASE_URL`, including a `postgresql+psycopg://` scheme, and passes host, port, user, and database as separate arguments. The password is written to a mode-600 passfile and removed on exit. A dump is written to a partial file, renamed after success, and stored mode 600. A failed dump deletes the partial. Targets stay `*_test` databases. No migration. No config schema change. `execution_enabled` stays false.
+
+- No worker restart. The backup timer uses the script on its next run.
+
+## Strategy history refreshes and drops old bars — 2026-12-15
+
+Status: the strategy history cache reloads from scratch after 6 hours or 360 passes. Bars older than the longest default strategy window, 61 five-minute bars, are dropped. A warm cache still matches a full read of the bars that window keeps. `BTIS_STRATEGY_HISTORY_REFRESH_SECONDS`, `BTIS_STRATEGY_HISTORY_REFRESH_PASSES`, and `BTIS_STRATEGY_HISTORY_RETENTION_SECONDS` override those defaults. No migration. No config schema change. `execution_enabled` stays false.
+
+- Restart `btis-desktop-strategies.service`.
+
 ## Finalized blocks do not miss the paper fill — 2026-12-14
 
 Status: a delayed fill no longer expires 36 seconds after its header. The live collector stores finalized blocks, so the newest stored header is about 40 seconds old before the quote fetch starts. Freshness is the stored head, or up to two blocks behind it, and the header may be at most 120 seconds older than the evaluation (`BTIS_PAPER_MAX_FILL_AGE_SECONDS`). An older head is `awaiting_execution_block` and is not filled. That wait, and a missing execution quote, become `missed_execution_window` after 600 seconds (`BTIS_PAPER_EXECUTION_WAIT_SECONDS`). A `missed_execution_window` on the immediate path stays a rejection, so it does not hold the queue. The header and the quote still have to be at or after the decision. A stored quote of a different size does not move the pin. No migration. No config schema change. `execution_enabled` stays false.
