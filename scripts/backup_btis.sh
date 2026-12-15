@@ -5,6 +5,7 @@
 # the URL. The password is written to a mode-600 passfile and is not a pg_dump
 # argument. BTIS_BACKUP_KEEP (default 7) is how many dumps to retain per database.
 set -eu
+umask 077
 
 dir=${BTIS_BACKUP_DIR:-"$HOME/.local/state/btis/backups"}
 keep=${BTIS_BACKUP_KEEP:-7}
@@ -14,7 +15,18 @@ passfile=
 partial=
 final=
 
+dump_child=
+
+stop_dump() {
+  if [ -n "$dump_child" ]; then
+    kill "$dump_child" 2>/dev/null || true
+    wait "$dump_child" 2>/dev/null || true
+    dump_child=
+  fi
+}
+
 cleanup() {
+  stop_dump
   if [ -n "$passfile" ]; then
     rm -f "$passfile"
   fi
@@ -23,6 +35,21 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+trap 'cleanup; exit 1' INT TERM
+
+run_dump() {
+  # Poll so INT/TERM can run during the dump. A foreground pg_dump would
+  # hold the shell until the child exited, and the partial would stay behind.
+  "$@" &
+  dump_child=$!
+  while kill -0 "$dump_child" 2>/dev/null; do
+    sleep 0.2
+  done
+  wait "$dump_child"
+  status=$?
+  dump_child=
+  return "$status"
+}
 
 case "$keep" in
   *[!0-9]*|'')
@@ -116,9 +143,9 @@ print(sslmode)
   final="$dir/${database}-${stamp}.dump"
   rm -f "$partial"
   if [ -n "$host" ]; then
-    pg_dump -Fc --host "$host" --port "$port" --username "$user" --dbname "$database" --file "$partial"
+    run_dump pg_dump -Fc --host "$host" --port "$port" --username "$user" --dbname "$database" --file "$partial"
   else
-    pg_dump -Fc --port "$port" --username "$user" --dbname "$database" --file "$partial"
+    run_dump pg_dump -Fc --port "$port" --username "$user" --dbname "$database" --file "$partial"
   fi
   chmod 600 "$partial"
   mv "$partial" "$final"

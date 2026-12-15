@@ -2,7 +2,9 @@
 
 import json
 import os
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,6 +116,7 @@ def _pg_dump_stub(path: Path, *, fail: bool = False) -> None:
         "  *do-not-print*) mark=argv-leak ;;\n"
         "esac\n"
         "printf '%s\\n%s\\n' \"$mark\" \"$args\" > \"$out\"\n"
+        "printf 'during-dump-mode-%s\\n' \"$(stat -c %a \"$out\")\" >> \"$out\"\n"
         + ("exit 1\n" if fail else ""),
         encoding="utf-8",
     )
@@ -155,6 +158,7 @@ def test_backup_dumps_only_test_databases(tmp_path) -> None:
     assert written.name.startswith("btis_test-") and written.suffix == ".dump"
     recorded = written.read_text(encoding="utf-8")
     assert "passfile-mode-600" in recorded
+    assert "during-dump-mode-600" in recorded
     assert "--dbname btis_test" in recorded
     assert "--host 127.0.0.1" in recorded
     assert "--port 5432" in recorded
@@ -193,3 +197,54 @@ def test_a_failed_dump_leaves_no_partial_file(tmp_path) -> None:
     assert failed.returncode != 0
     assert "do-not-print" not in failed.stdout and "do-not-print" not in failed.stderr
     assert list(backup.glob("*")) == []
+
+
+def test_backup_signal_removes_the_partial_and_the_passfile(tmp_path) -> None:
+    script = ROOT / "scripts" / "backup_btis.sh"
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    dump = stub / "pg_dump"
+    dump.write_text(
+        "#!/bin/sh\n"
+        "out=\n"
+        "while [ $# -gt 0 ]; do\n"
+        "  case \"$1\" in\n"
+        "    --file) out=$2; shift 2 ;;\n"
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        "printf x > \"$out\"\n"
+        "printf '%s\\n' \"$PGPASSFILE\" > \"$BTIS_BACKUP_DIR/pass\"\n"
+        "printf '%s\\n' \"$out\" > \"$BTIS_BACKUP_DIR/partial\"\n"
+        "sleep 30\n",
+        encoding="utf-8",
+    )
+    dump.chmod(0o755)
+    backup = tmp_path / "backups"
+    runtime = tmp_path / "run"
+    runtime.mkdir()
+    env = {
+        "PATH": f"{stub}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "BTIS_BACKUP_DIR": str(backup),
+        "BTIS_BACKUP_DATABASE_URL": "postgresql://backup:do-not-print@127.0.0.1/btis_test",
+        "XDG_RUNTIME_DIR": str(runtime),
+    }
+    proc = subprocess.Popen([str(script), "btis_test"], env=env)
+    partial = None
+    passfile = None
+    for _ in range(50):
+        marker = backup / "partial"
+        if marker.is_file() and (backup / "pass").is_file():
+            partial = Path(marker.read_text(encoding="utf-8").strip())
+            passfile = Path((backup / "pass").read_text(encoding="utf-8").strip())
+            break
+        time.sleep(0.05)
+    assert partial is not None and partial.is_file()
+    assert passfile is not None and passfile.is_file()
+    proc.send_signal(signal.SIGTERM)
+    proc.wait(timeout=5)
+    assert proc.returncode != 0
+    assert not partial.exists()
+    assert not passfile.exists()
+    assert "do-not-print" not in partial.name
