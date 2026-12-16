@@ -147,6 +147,30 @@ def test_a_later_block_is_not_visible_at_an_earlier_decision() -> None:
     assert early[0]["close"] != later[-1]["close"]
 
 
+def test_a_redis_error_runs_the_scheduled_pass_and_stays_up() -> None:
+    class Pub:
+        def get_message(self, timeout=None):
+            raise ConnectionError("redis down")
+
+    calls = {"fallback": 0}
+    flags = {"stop": False}
+
+    def fallback():
+        calls["fallback"] += 1
+        flags["stop"] = True
+
+    listen(
+        Pub(),
+        stop=lambda: flags["stop"],
+        on_bar=lambda _number: None,
+        on_block=lambda _number: None,
+        fallback=fallback,
+        timeout=60,
+        clock=lambda: 0,
+    )
+    assert calls["fallback"] == 1
+
+
 def test_strategy_on_block_defaults_off() -> None:
     from pathlib import Path
 

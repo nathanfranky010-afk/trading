@@ -142,23 +142,20 @@ def _follow_blocks(settings, engine, fallback) -> int:
     pubsub = client.pubsub(ignore_subscribe_messages=True)
     pubsub.subscribe(CHANNEL)
 
-    def on_bar(number: int) -> None:
-        _record(engine, store, number, bar=True, log=log)
-
-    def on_block(number: int) -> None:
-        _record(engine, store, number, bar=False, log=log)
+    def on_notice(number: int) -> None:
+        _record(engine, store, number, log=log)
 
     return listen(
         pubsub,
         stop=lambda: _stop,
-        on_bar=on_bar,
-        on_block=on_block,
+        on_bar=on_notice,
+        on_block=on_notice,
         fallback=fallback,
         timeout=float(settings.btas.schedule_seconds or 60),
     )
 
 
-def _record(engine, store, number: int, *, bar: bool, log) -> None:
+def _record(engine, store, number: int, *, log) -> None:
     from sqlalchemy.orm import Session
 
     from app.realtime.decide import record_from_store
@@ -166,12 +163,11 @@ def _record(engine, store, number: int, *, bar: bool, log) -> None:
     started = time.perf_counter()
     try:
         with Session(engine) as session:
-            stored = record_from_store(session, store, number, bar=bar)
+            stored = record_from_store(session, store, number, bar=False)
             session.commit()
         log.info(
-            "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",
+            "realtime strategy notice=%s stored=%s seconds=%.3f",
             number,
-            bar,
             stored,
             time.perf_counter() - started,
         )
