@@ -2,13 +2,32 @@
 
 from __future__ import annotations
 
+import logging
+import random
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
-import fakeredis
+import pytest
+
+fakeredis = pytest.importorskip("fakeredis")
+
 from app.config.loader import load_config
 from app.realtime.facts import BlockFacts, SubnetFact, aggregate_block, flow_legs, price_change
-from app.realtime.store import BLOCKS_PER_BAR, FeatureStore
-from app.realtime.sync import shadow_sync
+from app.realtime.store import BLOCKS_PER_BAR, FeatureStore, WatchError
+from app.realtime.sync import _load_redis, shadow_sync
+
+
+@contextmanager
+def _realtime_logs():
+    """Schema tests disable existing loggers. Turn this one back on for the assertion."""
+    logger = logging.getLogger("btis.realtime")
+    was_disabled = logger.disabled
+    logger.disabled = False
+    try:
+        yield
+    finally:
+        logger.disabled = was_disabled
 
 
 def _store(**kwargs) -> FeatureStore:
@@ -164,6 +183,211 @@ def test_enabled_without_a_url_does_not_connect(monkeypatch) -> None:
     assert settings.realtime.enabled is True
     assert settings.realtime.redis_url is None
     shadow_sync(None, settings)
+
+
+def test_replacing_a_block_with_an_empty_one_clears_the_bar_spot() -> None:
+    store = _store(block_window=5, bar_window=4)
+    store.apply(_block(0, "priced", {7: _fact(5, 5, 100)}))
+    store.apply(_block(1, "later", {}))
+    store.apply(_block(0, "empty", {}))
+    view = store.read(7)
+    bars = store.read_bars(7)
+    assert view.volume_rao == 0
+    assert view.price_change_rao is None
+    assert bars.volume_rao == 0
+    assert bars.price_change_rao is None
+    assert all(close is None for close in bars.closes_rao)
+    assert 100 not in bars.closes_rao
+
+
+def test_a_later_spot_survives_when_the_earlier_block_drops_the_netuid() -> None:
+    store = _store(block_window=5, bar_window=4)
+    store.apply(_block(0, "open", {7: _fact(5, 5, 100)}))
+    store.apply(_block(1, "keep", {7: _fact(2, 2, 140)}))
+    store.apply(_block(0, "gone", {}))
+    assert store.read(7).volume_rao == 2
+    assert store.read(7).price_change_rao == 0
+    bars = store.read_bars(7)
+    assert bars.closes_rao == (140,)
+    assert bars.volume_rao == 2
+
+
+def test_replacements_that_drop_netuids_match_a_brute_force_sum() -> None:
+    rng = random.Random(0)
+    store = _store(block_window=5, bar_window=3)
+    applied: dict[int, dict[int, SubnetFact]] = {}
+    for step in range(50):
+        number = rng.randrange(0, 40)
+        subnets = {}
+        for netuid in range(4):
+            if rng.random() < 0.45:
+                continue
+            subnets[netuid] = _fact(
+                rng.randint(0, 9),
+                rng.choice((-3, -1, 0, 2, 4)),
+                None if rng.random() < 0.2 else 100 + rng.randint(0, 30),
+                whale_buy=rng.randint(0, 5),
+                whale_sell=rng.randint(0, 5),
+                events=rng.randint(0, 2),
+            )
+        store.apply(_block(number, f"{number}-{step}", subnets))
+        applied[number] = subnets
+        for netuid in range(4):
+            expected = _oracle(applied, block_window=5, bar_window=3, netuid=netuid)
+            view = store.read(netuid)
+            bars = store.read_bars(netuid)
+            brute = store.brute_force(netuid)
+            assert view.volume_rao == brute["volume_rao"] == expected["volume_rao"]
+            assert view.net_flow_rao == brute["net_flow_rao"] == expected["net_flow_rao"]
+            assert view.whale_buy_rao == brute["whale_buy_rao"] == expected["whale_buy_rao"]
+            assert view.whale_sell_rao == brute["whale_sell_rao"] == expected["whale_sell_rao"]
+            assert view.price_change_rao == brute["price_change_rao"] == expected["price_change_rao"]
+            assert bars.volume_rao == expected["bar_volume_rao"]
+            assert bars.net_flow_rao == expected["bar_net_flow_rao"]
+            assert bars.price_change_rao == price_change(list(expected["closes"]))
+            if bars.closes_rao:
+                assert bars.closes_rao == expected["closes"]
+            else:
+                assert all(close is None for close in expected["closes"])
+
+
+def test_exhausted_watch_retries_log_a_warning(caplog) -> None:
+    store = _store()
+
+    def busy(_facts):
+        raise WatchError("busy")
+
+    store._apply_once = busy
+    with _realtime_logs(), caplog.at_level(logging.WARNING, logger="btis.realtime"):
+        assert store.apply(_block(1, "h", {7: _fact(1, 1, 10)})) == "failed"
+    assert "dropped after 8 watch retries" in caplog.text
+    assert store.read(7).volume_rao == 0
+
+
+def test_a_block_update_is_not_logged_at_info(caplog) -> None:
+    store = _store()
+    with _realtime_logs(), caplog.at_level(logging.DEBUG, logger="btis.realtime"):
+        store.apply(_block(1, "h", {7: _fact(1, 1, 10)}))
+        store.read(7)
+    assert any(record.levelno == logging.DEBUG and "block=1" in record.message for record in caplog.records)
+    assert not any(record.levelno == logging.INFO for record in caplog.records)
+
+
+def test_a_missing_redis_client_warns_and_returns(monkeypatch, caplog) -> None:
+    def missing():
+        raise ImportError("no redis")
+
+    monkeypatch.setattr("app.realtime.sync._load_redis", missing)
+    settings = load_config(
+        require_database=False,
+        environ={"BTIS_REALTIME_ENABLED": "true", "BTIS_REDIS_URL": "redis://127.0.0.1:6379/0"},
+        env_file=Path("/tmp/btis-no-such-env-file"),
+    )
+    with _realtime_logs(), caplog.at_level(logging.WARNING, logger="btis.realtime"):
+        shadow_sync(None, settings)
+    assert "btis[realtime]" in caplog.text
+
+
+def test_an_unreachable_redis_gives_up_quickly() -> None:
+    redis = _load_redis()
+    from app.realtime.sync import connect
+
+    client = connect(redis, "redis://192.0.2.1:6379/0")
+    started = time.perf_counter()
+    with pytest.raises(Exception):
+        client.ping()
+    assert time.perf_counter() - started < 1.0
+
+
+def test_a_full_horizon_update_stays_small(tmp_path) -> None:
+    netuids = 129
+    horizon = BLOCKS_PER_BAR * 64
+    rows = []
+    for number in range(horizon):
+        subnets = {
+            netuid: _fact(1, 1 if netuid % 2 == 0 else -1, 1_000 + number)
+            for netuid in range(netuids)
+        }
+        rows.append(_block(number, f"h{number}", subnets))
+    store = _store(block_window=25, bar_window=64)
+    started = time.perf_counter()
+    assert store.hydrate(rows) == horizon
+    hydrate_s = time.perf_counter() - started
+    fresh = {netuid: _fact(2, -2, 5_000 + netuid) for netuid in range(netuids)}
+    started = time.perf_counter()
+    assert store.apply(_block(horizon, "tip", fresh)) == "inserted"
+    warm_ms = (time.perf_counter() - started) * 1000
+    cold = FeatureStore(store.client, block_window=25, bar_window=64)
+    started = time.perf_counter()
+    assert cold.apply(_block(horizon + 1, "cold", fresh)) == "inserted"
+    apply_ms = (time.perf_counter() - started) * 1000
+    started = time.perf_counter()
+    view = cold.read(7)
+    read_ms = (time.perf_counter() - started) * 1000
+    started = time.perf_counter()
+    snap = cold.snapshot()
+    parity_ms = (time.perf_counter() - started) * 1000
+    brute = cold.brute_force(7)
+    assert view.blocks == 25
+    assert view.volume_rao == brute["volume_rao"]
+    assert len(snap) == netuids
+    text = (
+        f"hydrate_s={hydrate_s:.3f} warm_apply_ms={warm_ms:.2f} apply_ms={apply_ms:.2f} "
+        f"read_ms={read_ms:.3f} parity_ms={parity_ms:.2f} netuids={len(snap)} blocks={horizon}\n"
+    )
+    Path("/opt/cursor/artifacts").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "realtime-benchmark.txt").write_text(text)
+    Path("/opt/cursor/artifacts/realtime-benchmark.txt").write_text(text)
+    print(text)
+    assert apply_ms < 50
+    assert read_ms < 5
+    assert parity_ms < 1000
+    assert hydrate_s < 30
+
+
+def _oracle(applied: dict[int, dict[int, SubnetFact]], *, block_window: int, bar_window: int, netuid: int) -> dict:
+    bar_ids = sorted({number // BLOCKS_PER_BAR for number in applied})
+    kept = bar_ids[-bar_window:]
+    kept_set = set(kept)
+    retained = sorted(number for number in applied if number // BLOCKS_PER_BAR in kept_set)
+    short = retained[-block_window:]
+    volume = net = buy = sell = 0
+    spots: list[int | None] = []
+    for number in short:
+        fact = applied[number].get(netuid)
+        if fact is None:
+            spots.append(None)
+            continue
+        volume += fact.volume_rao
+        net += fact.net_flow_rao
+        buy += fact.whale_buy_rao
+        sell += fact.whale_sell_rao
+        spots.append(fact.spot_rao)
+    closes: list[int | None] = []
+    bar_volume = bar_net = 0
+    for bar in kept:
+        blocks = [number for number in retained if number // BLOCKS_PER_BAR == bar]
+        series = []
+        for number in blocks:
+            fact = applied[number].get(netuid)
+            if fact is None:
+                series.append(None)
+                continue
+            bar_volume += fact.volume_rao
+            bar_net += fact.net_flow_rao
+            series.append(fact.spot_rao)
+        seen = [spot for spot in series if spot is not None]
+        closes.append(seen[-1] if seen else None)
+    return {
+        "volume_rao": volume,
+        "net_flow_rao": net,
+        "whale_buy_rao": buy,
+        "whale_sell_rao": sell,
+        "price_change_rao": price_change(spots),
+        "bar_volume_rao": bar_volume,
+        "bar_net_flow_rao": bar_net,
+        "closes": tuple(closes),
+    }
 
 
 def test_aggregate_matches_flow_and_whale_definitions() -> None:

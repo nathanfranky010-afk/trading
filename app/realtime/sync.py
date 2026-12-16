@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -11,6 +12,8 @@ from app.database.models import Block, MarketTransaction, SubnetLifecycle, Subne
 from app.realtime.facts import BlockFacts, aggregate_block, flow_legs, price_change
 
 log = logging.getLogger("btis.realtime")
+
+_CONNECT_TIMEOUT = 0.2
 
 
 def shadow_sync(session: Session, settings) -> None:
@@ -22,14 +25,15 @@ def shadow_sync(session: Session, settings) -> None:
         log.warning("realtime enabled without BTIS_REDIS_URL; store skipped")
         return
     try:
-        import redis
-
-        from app.realtime.store import FeatureStore
+        redis = _load_redis()
     except ImportError:
-        log.warning("realtime store skipped: Redis client is not installed")
+        log.warning("realtime store skipped: Redis client is not installed; pip install 'btis[realtime]'")
         return
+    started = time.perf_counter()
     try:
-        client = redis.Redis.from_url(realtime.redis_url, socket_timeout=0.5)
+        from app.realtime.store import FeatureStore
+
+        client = connect(redis, realtime.redis_url)
         store = FeatureStore(client, block_window=realtime.block_window, bar_window=realtime.bar_window)
         span = int(realtime.block_window) * max(int(realtime.bar_window), 1)
         newest = session.scalar(select(func.max(Block.block_number)))
@@ -37,13 +41,37 @@ def shadow_sync(session: Session, settings) -> None:
             return
         tip = store.tip() if store.ready() else None
         if tip is None or int(newest) - int(tip) > span:
-            store.hydrate(load_blocks(session, limit=span))
+            blocks = store.hydrate(load_blocks(session, limit=span))
         else:
-            for row in load_blocks(session, after=tip, limit=span, stamp=True):
+            rows = load_blocks(session, after=tip, limit=span, stamp=True)
+            for row in rows:
                 store.apply(row)
-        _log_parity(session, store)
+            blocks = len(rows)
+        parity = _log_parity(session, store)
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        log.info("realtime pass blocks=%s update_ms=%.1f parity=%s", blocks, elapsed_ms, parity)
     except Exception as exc:
         log.warning("realtime store skipped: %s", type(exc).__name__)
+
+
+def _load_redis():
+    import redis
+
+    return redis
+
+
+def connect(redis, url: str):
+    """One attempt, short socket timeouts. An unreachable host fails in well under a second."""
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
+
+    return redis.Redis.from_url(
+        url,
+        socket_connect_timeout=_CONNECT_TIMEOUT,
+        socket_timeout=_CONNECT_TIMEOUT,
+        retry_on_timeout=False,
+        retry=Retry(NoBackoff(), 0),
+    )
 
 
 def load_blocks(
@@ -140,15 +168,16 @@ def _spots(session: Session, numbers: list[int], netuids: dict[int, int]) -> dic
     return found
 
 
-def _log_parity(session: Session, store) -> None:
-    """Compare store totals with a fresh sum of the same blocks.
+def _log_parity(session: Session, store) -> str:
+    """Compare one snapshot of the store with a fresh sum of the same blocks.
 
     The sum uses the capital-flow and whale formulas. A clock-aligned 5-minute
     capital-flow row is a different window, so it is not the comparison.
     """
     numbers = store.short_blocks()
     if not numbers:
-        return
+        return "empty"
+    live = store.snapshot()
     rows = {row.block_number: row for row in load_blocks(session, numbers=numbers)}
     netuids = {netuid for row in rows.values() for netuid in row.subnets}
     bad = False
@@ -167,7 +196,7 @@ def _log_parity(session: Session, store) -> None:
             sell += slot.whale_sell_rao
             events += slot.whale_events
             spots.append(slot.spot_rao)
-        live = store.read(netuid)
+        actual = live.get(netuid)
         expected = {
             "volume_rao": volume,
             "net_flow_rao": net,
@@ -177,12 +206,11 @@ def _log_parity(session: Session, store) -> None:
             "price_change_rao": price_change(spots),
         }
         for name, value in expected.items():
-            actual = getattr(live, name)
-            if actual != value:
+            found = None if actual is None else actual.get(name)
+            if found != value:
                 bad = True
-                log.warning("realtime parity netuid=%s %s store=%s recompute=%s", netuid, name, actual, value)
-    if not bad:
-        log.info("realtime parity ok blocks=%s", len(numbers))
+                log.warning("realtime parity netuid=%s %s store=%s recompute=%s", netuid, name, found, value)
+    return "mismatch" if bad else "ok"
 
 
 def _whole(value) -> int | None:
