@@ -176,9 +176,13 @@ def _record(engine, store, settings, number: int, *, bar: bool, log) -> None:
             stored = record_from_store(session, store, number, bar=bar)
             from datetime import datetime, timezone
 
+            from app.database.models.btss import StrategyCheckpoint
             from app.realtime.policy import apply_inline
+            from app.strategy.registry import CONSUMER
 
-            apply_inline(session, settings, datetime.now(timezone.utc), number)
+            checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+            watermark = None if checkpoint is None else checkpoint.watermark_block
+            apply_inline(session, settings, datetime.now(timezone.utc), watermark)
             session.commit()
         log.info(
             "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",

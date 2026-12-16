@@ -49,3 +49,43 @@ def test_inline_uses_the_paper_auto_validate_pass(monkeypatch) -> None:
     with bind_inline(settings):
         assert apply_inline(Session(), settings, moment, 900) == 2
     assert seen == [(7, 900, 40)]
+
+
+def test_a_second_pass_leaves_an_already_validated_signal() -> None:
+    from datetime import timedelta
+
+    from app.core.errors import ConfigError
+    from app.paper.policy_validate import _validate_once
+
+    class Row:
+        validation_status = "VALIDATED"
+
+    class Session:
+        def get(self, _model, _key):
+            return Row()
+
+    assert _validate_once(Session(), "sig", datetime(2026, 12, 16, 1, tzinfo=timezone.utc), datetime(2026, 12, 16, tzinfo=timezone.utc)) is False
+
+    class Open:
+        validation_status = "UNVALIDATED"
+
+    class OpenSession:
+        def get(self, _model, _key):
+            return Open()
+
+    def raise_done(*_args, **_kwargs):
+        raise ConfigError("already_validated")
+
+    import app.paper.policy_validate as policy_validate
+
+    original = policy_validate.validate_signal
+    policy_validate.validate_signal = raise_done
+    try:
+        assert _validate_once(
+            OpenSession(),
+            "sig",
+            datetime(2026, 12, 16, tzinfo=timezone.utc) + timedelta(hours=24),
+            datetime(2026, 12, 16, tzinfo=timezone.utc),
+        ) is False
+    finally:
+        policy_validate.validate_signal = original
