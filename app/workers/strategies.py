@@ -104,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(_RETRY_DELAY_SECONDS)
 
     try:
+        if args.follow and _block_trigger(settings):
+            return _follow_blocks(settings, engine, once)
         return run_scheduled(
             once,
             settings.btas.schedule_seconds if args.follow else None,
@@ -116,6 +118,65 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         restore_stop()
         engine.dispose()
+
+
+def _block_trigger(settings) -> bool:
+    realtime = getattr(settings, "realtime", None)
+    return bool(
+        realtime is not None
+        and realtime.enabled
+        and getattr(realtime, "strategy_on_block", False)
+        and realtime.redis_url
+    )
+
+
+def _follow_blocks(settings, engine, fallback) -> int:
+    """Evaluate on each stored block. A quiet minute still runs the existing pass."""
+    from app.realtime.decide import listen
+    from app.realtime.sync import CHANNEL, _load_redis, connect
+    from app.realtime.store import FeatureStore
+
+    log = logging.getLogger("btis.workers")
+    client = connect(_load_redis(), settings.realtime.redis_url)
+    store = FeatureStore(client, block_window=settings.realtime.block_window, bar_window=settings.realtime.bar_window)
+    pubsub = client.pubsub(ignore_subscribe_messages=True)
+    pubsub.subscribe(CHANNEL)
+
+    def on_bar(number: int) -> None:
+        _record(engine, store, number, bar=True, log=log)
+
+    def on_block(number: int) -> None:
+        _record(engine, store, number, bar=False, log=log)
+
+    return listen(
+        pubsub,
+        stop=lambda: _stop,
+        on_bar=on_bar,
+        on_block=on_block,
+        fallback=fallback,
+        timeout=float(settings.btas.schedule_seconds or 60),
+    )
+
+
+def _record(engine, store, number: int, *, bar: bool, log) -> None:
+    from sqlalchemy.orm import Session
+
+    from app.realtime.decide import record_from_store
+
+    started = time.perf_counter()
+    try:
+        with Session(engine) as session:
+            stored = record_from_store(session, store, number, bar=bar)
+            session.commit()
+        log.info(
+            "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",
+            number,
+            bar,
+            stored,
+            time.perf_counter() - started,
+        )
+    except Exception as exc:
+        log.warning("realtime strategy skipped: %s", type(exc).__name__)
 
 
 def _install_stop_handlers():

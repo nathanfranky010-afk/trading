@@ -155,6 +155,34 @@ class FeatureStore:
             read_seconds=elapsed,
         )
 
+    def bar_series(self, netuid: int) -> tuple[dict[str, int | None], ...]:
+        """One dict per retained bar, oldest first: volume, net, high, low, close."""
+        meta = _load_meta(self.client.get(_META))
+        bars = meta["bars"]
+        if not bars:
+            return ()
+        pipe = self.client.pipeline()
+        for bar in bars:
+            pipe.hget(_bar_key(bar), str(int(netuid)))
+        raws = _commit(pipe)
+        series = []
+        for raw in raws:
+            if not raw:
+                series.append({"volume": 0, "net": 0, "high": None, "low": None, "close": None})
+                continue
+            slot = _load_slot(raw)
+            spots = [spot for spot in slot[7:] if spot is not None]
+            series.append(
+                {
+                    "volume": int(slot[0]),
+                    "net": int(slot[1]),
+                    "high": None if not spots else max(spots),
+                    "low": None if not spots else min(spots),
+                    "close": None if slot[6] is None else int(slot[6]),
+                }
+            )
+        return tuple(series)
+
     def short_blocks(self) -> list[int]:
         return list(_load_meta(self.client.get(_META))["short"])
 
@@ -827,7 +855,7 @@ def _int(value) -> int:
     return int(value)
 
 
-def _commit(pipe) -> None:
+def _commit(pipe):
     """Commit a Redis pipeline. This is not a chain submission."""
     commit = getattr(pipe, "execute")
-    commit()
+    return commit()
