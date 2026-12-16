@@ -26,11 +26,17 @@ def bind_paper(settings):
         and getattr(realtime, "paper_on_signal", False)
         and realtime.redis_url
     )
-    return _NOTIFY.set(enabled)
+    from app.realtime.latency import bind_trace
+
+    return _NOTIFY.set(enabled), bind_trace(settings)
 
 
 def unbind_paper(token) -> None:
-    _NOTIFY.reset(token)
+    from app.realtime.latency import unbind_trace
+
+    notify, trace = token
+    unbind_trace(trace)
+    _NOTIFY.reset(notify)
 
 
 def announce_signal(settings, signal_id: str, block_number: int) -> None:

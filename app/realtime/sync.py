@@ -95,6 +95,7 @@ def intake_sync(session: Session, settings, numbers: list[int], arrived_at: floa
             outcome = store.apply(row)
             if getattr(realtime, "strategy_on_block", False) and outcome in {"inserted", "replaced"}:
                 announce(client, row, outcome)
+            _trace_intake(session, settings, row, stamp)
         elapsed_ms = (time.perf_counter() - started) * 1000
         latency_ms = max(0.0, time.time() - stamp) * 1000
         log.info(
@@ -110,6 +111,17 @@ def intake_sync(session: Session, settings, numbers: list[int], arrived_at: floa
 def reconcile_notifies(outcome: str, realtime) -> bool:
     """A refresh of blocks already stored does not wake listeners. A new block does, when that flag is on."""
     return outcome == "inserted" and bool(getattr(realtime, "strategy_on_block", False))
+
+
+def _trace_intake(session, settings, facts: BlockFacts, stamp: float) -> None:
+    from app.realtime.latency import mark_stage
+
+    header = session.get(Block, facts.block_number)
+    if header is not None:
+        mark_stage(settings, facts.block_number, "produced", at=header.block_time.timestamp())
+        if header.inserted_at is not None:
+            mark_stage(settings, facts.block_number, "stored", at=header.inserted_at.timestamp())
+    mark_stage(settings, facts.block_number, "store_updated", at=stamp)
 
 
 def announce(client, facts: BlockFacts, outcome: str) -> None:

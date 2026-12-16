@@ -51,6 +51,50 @@ def test_inline_uses_the_paper_auto_validate_pass(monkeypatch) -> None:
     assert seen == [(7, 900, 40)]
 
 
+def test_actionable_is_recorded_on_the_signal_block(monkeypatch) -> None:
+    noted = []
+    monkeypatch.setattr("app.realtime.latency.note", lambda block, stage: noted.append((block, stage)))
+    monkeypatch.setattr("app.paper.policy_validate.apply_new_signal_policy", lambda *_args, **_kwargs: 1)
+    settings = load_config(
+        require_database=False,
+        environ={"BTIS_REALTIME_INLINE_POLICY": "true"},
+        env_file=Path("/tmp/btis-no-such-env-file"),
+    )
+
+    from app.database.models.btss import StrategySignal
+
+    signal = StrategySignal(
+        signal_id="sig",
+        run_id=1,
+        version_id=1,
+        lifecycle_id=1,
+        netuid=1,
+        action="BUY",
+        score_is_probability=False,
+        as_of_block=113,
+        as_of=datetime(2026, 12, 16, tzinfo=timezone.utc),
+        data_quality="complete",
+        validation_status="VALIDATED",
+        execution_enabled=False,
+        input_version="btss-publish-v5",
+    )
+
+    class Session:
+        new = ()
+        dirty = (signal,)
+
+        def scalars(self, _statement):
+            class Result:
+                def all(self):
+                    return []
+
+            return Result()
+
+    with bind_inline(settings):
+        apply_inline(Session(), settings, datetime(2026, 12, 16, tzinfo=timezone.utc), 124)
+    assert noted == [(113, "actionable")]
+
+
 def test_a_second_pass_leaves_an_already_validated_signal() -> None:
     from datetime import timedelta
 
