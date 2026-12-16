@@ -29,6 +29,7 @@ class BlockFacts:
     block_hash: str
     arrived_at: float | None = None
     subnets: dict[int, SubnetFact] = field(default_factory=dict)
+    whales_provisional: bool = False
 
 
 def flow_legs(tx_type: str, tao_rao, fee_rao, tao_gross_rao) -> tuple[int | None, int | None] | None:

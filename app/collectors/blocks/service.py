@@ -76,7 +76,9 @@ async def serve(
         if catch_up_first:
             await _guarded(
                 engine,
-                lambda: catch_up(reader, engine, market, progress=beat, after_commit=after_commit, **pace),
+                lambda: catch_up(
+                    reader, engine, market, progress=beat, after_commit=after_commit, on_stored=_on_stored(settings), **pace
+                ),
                 reader,
             )
         block_time = await reader.block_time()
@@ -99,7 +101,9 @@ async def serve(
             if _missing(engine, header.number) > MAX_GAP:
                 await _guarded(
                     engine,
-                    lambda: catch_up(reader, engine, market, progress=beat, after_commit=after_commit, **pace),
+                    lambda: catch_up(
+                        reader, engine, market, progress=beat, after_commit=after_commit, on_stored=_on_stored(settings), **pace
+                    ),
                     reader,
                 )
                 continue
@@ -111,6 +115,7 @@ async def serve(
                 ensure_block_span(session.connection(), min(heights), max(heights) + 1)
                 ingest(session, bundle, bundles=bundles)
                 session.commit()
+            _stored(settings, engine, [bundle.number, *([] if not bundles else bundles)])
             committed += 1
             heartbeat.maybe_write(engine, header.number)
             filled = [bundles[number] for number in sorted(bundles) if number < bundle.number] if bundles else []
@@ -181,6 +186,23 @@ def _note_retry_failure(engine, exc: BaseException) -> None:
             session.commit()
     except Exception:
         return
+
+
+def _on_stored(settings):
+    def store(engine, number) -> None:
+        _stored(settings, engine, [number])
+
+    return store
+
+
+def _stored(settings, engine, numbers) -> None:
+    """Feature store update. The intake flag off returns before Redis is opened."""
+    try:
+        from app.realtime.sync import maybe_intake
+
+        maybe_intake(engine, settings, numbers, arrived_at=time.time())
+    except Exception as exc:
+        logging.getLogger("btis.collectors").warning("realtime intake skipped: %s", type(exc).__name__)
 
 
 def _missing(engine, number: int) -> int:

@@ -14,6 +14,7 @@ from app.realtime.facts import BlockFacts, aggregate_block, flow_legs, price_cha
 log = logging.getLogger("btis.realtime")
 
 _CONNECT_TIMEOUT = 0.2
+CHANNEL = "btis:rt:block"
 
 
 def shadow_sync(session: Session, settings) -> None:
@@ -43,15 +44,170 @@ def shadow_sync(session: Session, settings) -> None:
         if tip is None or int(newest) - int(tip) > span:
             blocks = store.hydrate(load_blocks(session, limit=span))
         else:
-            rows = load_blocks(session, after=tip, limit=span, stamp=True)
+            floor = max(0, int(tip) - int(realtime.block_window))
+            rows = load_blocks(session, after=floor, limit=span, stamp=True)
             for row in rows:
-                store.apply(row)
+                outcome = store.apply(row, refresh=True)
+                if reconcile_notifies(outcome, realtime):
+                    announce(client, row, outcome)
             blocks = len(rows)
         parity = _log_parity(session, store)
         elapsed_ms = (time.perf_counter() - started) * 1000
         log.info("realtime pass blocks=%s update_ms=%.1f parity=%s", blocks, elapsed_ms, parity)
     except Exception as exc:
         log.warning("realtime store skipped: %s", type(exc).__name__)
+
+
+def maybe_intake(engine, settings, numbers, arrived_at: float | None = None) -> None:
+    """Update the store from blocks just committed. The flag off returns before Redis is opened."""
+    realtime = getattr(settings, "realtime", None)
+    if realtime is None or not realtime.enabled or not getattr(realtime, "intake", False):
+        return
+    if not numbers:
+        return
+    with Session(engine) as session:
+        intake_sync(session, settings, [int(number) for number in numbers], arrived_at=arrived_at)
+
+
+def intake_sync(session: Session, settings, numbers: list[int], arrived_at: float | None = None) -> None:
+    """Apply finalized blocks that just landed. Analytics later reconciles the same hashes."""
+    realtime = getattr(settings, "realtime", None)
+    if realtime is None or not realtime.enabled or not getattr(realtime, "intake", False):
+        return
+    if not realtime.redis_url or not numbers:
+        return
+    try:
+        redis = _load_redis()
+    except ImportError:
+        log.warning("realtime store skipped: Redis client is not installed; pip install 'btis[realtime]'")
+        return
+    started = time.perf_counter()
+    try:
+        from app.realtime.store import FeatureStore
+
+        client = connect(redis, realtime.redis_url)
+        store = FeatureStore(client, block_window=realtime.block_window, bar_window=realtime.bar_window)
+        rows = load_blocks(session, numbers=list(numbers), stamp=False)
+        enrich_unclassified(session, rows, settings)
+        stamp = time.time() if arrived_at is None else float(arrived_at)
+        for row in rows:
+            row.arrived_at = stamp
+            outcome = store.apply(row)
+            if getattr(realtime, "strategy_on_block", False) and outcome in {"inserted", "replaced"}:
+                announce(client, row, outcome)
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        latency_ms = max(0.0, time.time() - stamp) * 1000
+        log.info(
+            "realtime intake blocks=%s update_ms=%.3f arrival_to_store_ms=%.3f",
+            len(rows),
+            elapsed_ms,
+            latency_ms,
+        )
+    except Exception as exc:
+        log.warning("realtime intake skipped: %s", type(exc).__name__)
+
+
+def reconcile_notifies(outcome: str, realtime) -> bool:
+    """A refresh of blocks already stored does not wake listeners. A new block does, when that flag is on."""
+    return outcome == "inserted" and bool(getattr(realtime, "strategy_on_block", False))
+
+
+def announce(client, facts: BlockFacts, outcome: str) -> None:
+    """Tell listeners a block is in the store. An unchanged block is not announced."""
+    if outcome not in {"inserted", "replaced", "refreshed"}:
+        return
+    import json
+
+    from app.realtime.store import BLOCKS_PER_BAR
+
+    closed = int(facts.block_number) % BLOCKS_PER_BAR == BLOCKS_PER_BAR - 1
+    client.publish(
+        CHANNEL,
+        json.dumps(
+            {"block": int(facts.block_number), "hash": facts.block_hash, "bar_closed": closed, "outcome": outcome},
+            separators=(",", ":"),
+        ),
+    )
+
+
+def enrich_unclassified(session: Session, rows: list[BlockFacts], settings) -> None:
+    """Fill flow and whale facts from the block's events when analytics has not classified them yet."""
+    if not rows:
+        return
+    numbers = [row.block_number for row in rows]
+    classified = set(
+        session.scalars(select(MarketTransaction.block_number).where(MarketTransaction.block_number.in_(numbers)))
+    )
+    pending = [row for row in rows if row.block_number not in classified]
+    if not pending:
+        return
+    from app.processing.trades import FEE_RATE, classify_stake
+    from app.processing.wallets import buy_hits, sell_hits
+    from app.realtime.facts import aggregate_block
+
+    whales_settings = getattr(settings, "whales", None)
+    for row in pending:
+        trades, whales = _classified_events(session, row.block_number, whales_settings, FEE_RATE, classify_stake, buy_hits, sell_hits)
+        spots = {netuid: fact.spot_rao for netuid, fact in row.subnets.items()}
+        row.subnets = aggregate_block(trades=trades, whales=whales, spots=spots)
+        row.whales_provisional = True
+
+
+def _classified_events(session, block_number, whales_settings, fee_rate, classify_stake, buy_hits, sell_hits):
+    from app.analytics.pipeline import STAKE_EVENTS, _companion_names, _lifecycle_at
+    from app.database.models import BlockchainEvent, Block, SubnetPoolSnapshot
+
+    header = session.get(Block, int(block_number))
+    spec = 491 if header is None or header.spec_version is None else int(header.spec_version)
+    events = session.scalars(
+        select(BlockchainEvent)
+        .where(BlockchainEvent.block_number == int(block_number))
+        .order_by(BlockchainEvent.event_index)
+    ).all()
+    companions: dict[int | None, set[str]] = {}
+    trades = []
+    whales = []
+    seen_sizes: dict[int, list[int]] = {}
+    for event in events:
+        if event.extrinsic_index not in companions:
+            companions[event.extrinsic_index] = set(_companion_names(session, event.block_number, event.extrinsic_index))
+        if event.module != "SubtensorModule" or event.event_name not in STAKE_EVENTS:
+            continue
+        attributes = event.attributes
+        if not isinstance(attributes, list) or len(attributes) < 6:
+            continue
+        lifecycle = _lifecycle_at(session, int(attributes[4]), event.block_number)
+        if lifecycle is None:
+            continue
+        pool = session.get(SubnetPoolSnapshot, (event.block_number, lifecycle.id))
+        rate = fee_rate if pool is None or pool.fee_rate is None else int(pool.fee_rate)
+        try:
+            trade = classify_stake(
+                event.event_name,
+                attributes,
+                market_kind=lifecycle.market_kind,
+                companion_events=companions[event.extrinsic_index],
+                fee_rate=rate,
+                spec_version=spec,
+            )
+        except Exception:
+            continue
+        if trade is None:
+            continue
+        netuid = int(lifecycle.netuid)
+        trades.append((netuid, trade.tx_type, trade.tao_net_rao, trade.tao_gross_rao))
+        if whales_settings is None:
+            continue
+        reserve = None if pool is None or pool.tao_reserve_rao is None else int(pool.tao_reserve_rao)
+        history = seen_sizes.get(lifecycle.id, [])
+        hits = buy_hits(trade, whales_settings, reserve_tao_rao=reserve, history_tao_rao=history) + sell_hits(
+            trade, whales_settings, reserve_tao_rao=reserve, history_tao_rao=history
+        )
+        if trade.tx_type in {"alpha_buy", "alpha_sell"} and trade.tao_rao is not None:
+            seen_sizes.setdefault(lifecycle.id, []).append(int(trade.tao_rao))
+        for hit in hits:
+            whales.append((netuid, event.event_index, hit.event_type, hit.value_tao_rao))
+    return trades, whales
 
 
 def _load_redis():
