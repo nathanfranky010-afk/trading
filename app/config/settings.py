@@ -841,6 +841,24 @@ class PaperSettings(BaseModel):
     risk: PaperRiskSettings = Field(default_factory=PaperRiskSettings)
 
 
+class RealtimeSettings(BaseModel):
+    """Shadow feature store. Off, Redis is not contacted and decisions are unchanged."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    redis_url: str | None = None
+    block_window: int = 25
+    bar_window: int = 64
+
+    @field_validator("block_window", "bar_window")
+    @classmethod
+    def at_least_one_block(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("realtime windows must be >= 1")
+        return value
+
+
 class Settings(BaseModel):
     """Runtime settings. Secrets stay optional strings and are never logged."""
 
@@ -864,6 +882,7 @@ class Settings(BaseModel):
     research_agent: ResearchAgentSettings = Field(default_factory=ResearchAgentSettings)
     outside_signals: OutsideSignalSettings = Field(default_factory=OutsideSignalSettings)
     paper: PaperSettings = Field(default_factory=PaperSettings)
+    realtime: RealtimeSettings = Field(default_factory=RealtimeSettings)
     strategy_publisher: StrategyPublisherSettings = Field(default_factory=StrategyPublisherSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     auth_secret: str | None = Field(default=None, repr=False)
