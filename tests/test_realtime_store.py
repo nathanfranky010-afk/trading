@@ -335,12 +335,10 @@ def test_a_full_horizon_update_stays_small(tmp_path) -> None:
         f"hydrate_s={hydrate_s:.3f} warm_apply_ms={warm_ms:.2f} apply_ms={apply_ms:.2f} "
         f"read_ms={read_ms:.3f} parity_ms={parity_ms:.2f} netuids={len(snap)} blocks={horizon}\n"
     )
-    Path("/opt/cursor/artifacts").mkdir(parents=True, exist_ok=True)
     (tmp_path / "realtime-benchmark.txt").write_text(text)
-    Path("/opt/cursor/artifacts/realtime-benchmark.txt").write_text(text)
     print(text)
-    assert apply_ms < 50
-    assert read_ms < 5
+    assert apply_ms < 25
+    assert read_ms < 2
     assert parity_ms < 1000
     assert hydrate_s < 30
 
