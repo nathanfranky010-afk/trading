@@ -170,7 +170,7 @@ def test_an_unusable_receipt_never_falls_back_to_another_price(market, bad):
     q = request(life, offset, TAO if bad == "wrong_size" else 1_200_000_000,
                 "alpha_to_tao" if bad == "wrong_direction" else "tao_to_alpha")
     if bad != "missing":
-        receipt(session, q, 0 if bad == "zero_output" else 2*TAO, at({"pre_header": 35, "late": 48}.get(bad, 37)))
+        receipt(session, q, 0 if bad == "zero_output" else 2*TAO, at({"pre_header": 35, "late": 80}.get(bad, 37)))
         row = session.get(LiquidityEstimate, (q.lifecycle_id, q.block_number, q.direction, q.size_rao, MODEL_VERSION))
         if bad == "wrong_model":
             row.model_version = "unverified-fixture-model"
@@ -204,12 +204,12 @@ def test_a_quote_one_block_behind_the_evaluation_head_still_fills(market):
     assert not fill.execution_enabled
 
 
-def test_a_quote_more_than_two_blocks_behind_the_evaluation_does_not_fill(market):
+def test_a_quote_older_than_the_fill_age_does_not_fill(market):
     session, account, life, _, now = market
     receipt(session, request(life, 3), 2*TAO, at(37))
     # A price from before the decision is also present and must not be selected.
     receipt(session, request(life, 0), 99*TAO, at(1))
-    now[0] = at(73)
+    now[0] = at(36 + 121)
     assert run_once(session, account.id).processed == 0
     assert clock_report(session, account.id)["fills"] == 0
     book = snapshot(session, account.id)
@@ -219,11 +219,11 @@ def test_a_quote_more_than_two_blocks_behind_the_evaluation_does_not_fill(market
     fill = session.scalars(select(PaperFill)).one()
     assert fill.block_number == BLOCK + 6
     assert fill.output_rao == 2*TAO
-    assert datetime.fromisoformat(fill.execution_evidence["quoted_at"]) == at(73)
+    assert datetime.fromisoformat(fill.execution_evidence["quoted_at"]) == at(36 + 121)
     assert not fill.execution_enabled
 
 
-def test_a_slip_past_two_blocks_during_risk_does_not_fill(market, monkeypatch):
+def test_a_three_block_slip_inside_the_age_bound_still_fills(market, monkeypatch):
     session, account, life, _, now = market
     receipt(session, request(life, 3), 2*TAO, at(37))
     original = order_service.paper
@@ -235,10 +235,11 @@ def test_a_slip_past_two_blocks_during_risk_does_not_fill(market, monkeypatch):
 
     monkeypatch.setattr(order_service, "paper", delayed_risk)
     assert run_once(session, account.id).processed == 1
-    assert session.scalar(select(PaperOrder.reason)) == "missed_execution_window"
-    assert clock_report(session, account.id)["fills"] == 0
-    book = snapshot(session, account.id)
-    assert (book.available_rao, book.reserved_rao, book.alpha_rao) == (120*TAO, 0, {})
+    fill = session.scalars(select(PaperFill)).one()
+    assert fill.block_number == BLOCK + 3
+    assert fill.output_rao == 2 * TAO
+    assert not fill.execution_enabled
+    assert snapshot(session, account.id).alpha_rao != {}
 
 
 @pytest.mark.parametrize(("case", "reason"), [
@@ -369,6 +370,136 @@ def test_a_stored_head_ten_minutes_old_does_not_fill(market):
     assert run_once(session, account.id).processed == 1
     assert session.scalar(select(PaperOrder.reason)) == "missed_execution_window"
     assert not session.scalar(select(func.count()).select_from(PaperFill))
+
+
+def test_a_delayed_buy_fills_the_quote_from_the_block_that_sized_it(market, monkeypatch):
+    session, account, life, _, now = market
+    head = BLOCK + 6
+    quoted = BLOCK + 3
+
+    def drifted(block: int) -> int:
+        return 1_200_000_000 + 6 * (head - int(block))
+
+    from app.paper.capital import assess_purchase as real_assess
+    from app.paper.capital import quote_evidence
+
+    def sizing(session, account_id, signal, policy, *, current=None, evaluated_at=None):
+        plan, _needed = real_assess(
+            session, account_id, signal, policy, current=current, evaluated_at=evaluated_at,
+        )
+        size = drifted(signal.as_of_block)
+        exact = session.get(LiquidityEstimate, (signal.lifecycle_id, int(signal.as_of_block), "tao_to_alpha", size, MODEL_VERSION))
+        inputs = dict(plan.inputs)
+        if exact is not None and not exact.stale and exact.quoted_at is not None:
+            inputs["quote"] = quote_evidence(exact)
+            inputs["ceiling_quote"] = quote_evidence(exact)
+            return replace(plan, reason=None, size_rao=size, target_rao=size, inputs=inputs), []
+        return replace(plan, reason="no_quote", size_rao=None, target_rao=size), [
+            QuoteRequest(signal.lifecycle_id, signal.netuid, int(signal.as_of_block), "tao_to_alpha", size),
+        ]
+
+    monkeypatch.setattr(order_service, "assess_purchase", sizing)
+    receipt(session, request(life, 3, size=drifted(quoted)), 2 * TAO, at(37))
+    # The head's own size has no quote. A quote of that other size must not be used.
+    receipt(session, request(life, 6, size=drifted(head)), 9 * TAO, at(73))
+    session.get(LiquidityEstimate, (life.id, head, "tao_to_alpha", drifted(head), MODEL_VERSION)).stale = True
+    now[0] = at(73)
+    assert run_once(session, account.id).processed == 1
+    fill = session.scalars(select(PaperFill)).one()
+    assert fill.block_number == quoted
+    assert fill.size_rao == drifted(quoted)
+    assert fill.output_rao == 2 * TAO
+    assert not fill.execution_enabled
+
+
+def test_stale_and_early_quotes_do_not_fill_a_delayed_buy(market):
+    session, account, life, _, now = market
+    receipt(session, request(life, 3), 2 * TAO, at(37))
+    stored = session.get(LiquidityEstimate, (life.id, BLOCK + 3, "tao_to_alpha", 1_200_000_000, MODEL_VERSION))
+    stored.stale = True
+    now[0] = at(73)
+    assert run_once(session, account.id).processed == 0
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+
+    stored.stale = False
+    stored.quoted_at = at(1)
+    assert run_once(session, account.id).processed == 0
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+
+    early = request(life, 1)
+    receipt(session, early, 2 * TAO, at(20))
+    assert run_once(session, account.id).processed == 0
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+    assert snapshot(session, account.id).execution_enabled is False
+
+
+def test_admits_a_pin_several_blocks_behind_the_head_inside_the_age_bound(market, monkeypatch):
+    session, _, life, _, now = market
+    now[0] = at(73)
+
+    def pin(block: int, observed):
+        header = session.get(Block, block)
+        return pricing.ExecutionPin(
+            "admit", "BUY", life.id, life.netuid, BLOCK, WHEN, WHEN, WHEN, at(25),
+            block, header.block_time, header.block_hash, TAO, observed, at(1800),
+        )
+
+    for behind in (3, 8):
+        assert pricing.admits(session, pin(BLOCK + 6 - behind, at(73)), at(73))
+    assert not pricing.admits(session, pin(BLOCK + 3, at(36 + 121)), at(36 + 121))
+    monkeypatch.setenv("BTIS_PAPER_QUOTE_BLOCK_TOLERANCE", "2")
+    assert not pricing.admits(session, pin(BLOCK + 3, at(73)), at(73))
+    assert pricing.admits(session, pin(BLOCK + 5, at(73)), at(73))
+
+
+def test_plan_fetch_then_a_pass_fills_after_the_head_advances_three_blocks(market):
+    session, account, life, _, now = market
+    config = load_config(require_database=False)
+    now[0] = at(37)
+    plan = _quote_plan(session, account, config)
+    assert plan == [request(life, 3)]
+    receipt(session, plan[0], 2 * TAO, now[0])
+    now[0] = at(73)
+    assert run_once(session, account.id).processed == 1
+    fill = session.scalars(select(PaperFill)).one()
+    assert fill.block_number == BLOCK + 3
+    assert fill.size_rao == plan[0].size_rao
+    assert fill.output_rao == 2 * TAO
+    assert not fill.execution_enabled
+
+
+def test_no_quote_for_more_than_600_seconds_is_missed_execution_window(market):
+    session, account, life, _, now = market
+    now[0] = at(36 + 600)
+    receipt(session, request(life, 3), 2 * TAO, now[0])
+    assert run_once(session, account.id).processed == 0
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+    now[0] = now[0] + timedelta(seconds=600)
+    assert run_once(session, account.id).processed == 1
+    assert session.scalar(select(PaperOrder.reason)) == "missed_execution_window"
+    assert not session.scalar(select(func.count()).select_from(PaperFill))
+    assert snapshot(session, account.id).execution_enabled is False
+
+
+def test_a_sell_still_fills_its_held_alpha(market):
+    session, account, life, signal, now = market
+    receipt(session, request(life, 3), 2 * TAO, at(37))
+    assert run_once(session, account.id).processed == 1
+    session.commit()
+    version = session.get(StrategyVersion, signal.version_id)
+    sell = _signal(session, version, life.id, "held-alpha-sell", "SELL", at(48), BLOCK + 4, TAO)
+    validate_signal(session, sell.signal_id, "operator", at(1800), at(51))
+    _checkpoint(session, BLOCK + 4)
+    now[0] = at(62)
+    sell_request = request(life, 5, 2 * TAO, "alpha_to_tao")
+    assert _quote_plan(session, account, load_config(require_database=False)) == [sell_request]
+    receipt(session, sell_request, 1_210_000_000, at(61), fee=11)
+    assert run_once(session, account.id).processed == 1
+    sold = session.scalars(select(PaperFill).where(PaperFill.direction == "alpha_to_tao")).one()
+    assert sold.block_number == BLOCK + 5
+    assert sold.size_rao == 2 * TAO
+    assert not sold.execution_enabled
+    assert snapshot(session, account.id).alpha_rao == {}
 
 
 def test_a_lagging_head_does_not_stall_a_missed_fill(market, monkeypatch):
