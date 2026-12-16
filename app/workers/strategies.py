@@ -66,9 +66,12 @@ def main(argv: list[str] | None = None) -> int:
                 with role_lock(engine, LOCK):
                     with Session(engine) as session:
                         try:
-                            result = publish(
-                                session, research_registry(), stop=lambda: _stop, catchup=catchup, history_cache=history_cache,
-                            )
+                            from app.realtime.policy import bind_inline
+
+                            with bind_inline(settings):
+                                result = publish(
+                                    session, research_registry(), stop=lambda: _stop, catchup=catchup, history_cache=history_cache,
+                                )
                         except StrategyInterrupted:
                             session.rollback()
                             log.info("stopped before commit", extra={"status": "stopped", "exit_code": 0})
@@ -143,7 +146,7 @@ def _follow_blocks(settings, engine, fallback) -> int:
     pubsub.subscribe(CHANNEL)
 
     def on_notice(number: int) -> None:
-        _record(engine, store, number, log=log)
+        _record(engine, store, settings, number, bar=False, log=log)
 
     return listen(
         pubsub,
@@ -155,27 +158,25 @@ def _follow_blocks(settings, engine, fallback) -> int:
     )
 
 
-def _record(engine, store, number: int, *, log) -> None:
+def _record(engine, store, settings, number: int, *, bar: bool, log) -> None:
     from sqlalchemy.orm import Session
 
-    from app.core.errors import LockHeld
-    from app.database.locks import role_lock
     from app.realtime.decide import record_from_store
 
     started = time.perf_counter()
     try:
-        with role_lock(engine, LOCK):
-            with Session(engine) as session:
-                stored = record_from_store(session, store, number, bar=False)
-                session.commit()
+        from app.realtime.policy import bind_inline
+
+        with bind_inline(settings), Session(engine) as session:
+            stored = record_from_store(session, store, number, bar=bar)
+            session.commit()
         log.info(
-            "realtime strategy notice=%s stored=%s seconds=%.3f",
+            "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",
             number,
+            bar,
             stored,
             time.perf_counter() - started,
         )
-    except LockHeld as exc:
-        log.info("%s; this pass is skipped", exc)
     except Exception as exc:
         log.warning("realtime strategy skipped: %s", type(exc).__name__)
 
