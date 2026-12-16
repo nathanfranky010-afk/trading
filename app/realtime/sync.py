@@ -48,7 +48,8 @@ def shadow_sync(session: Session, settings) -> None:
             rows = load_blocks(session, after=floor, limit=span, stamp=True)
             for row in rows:
                 outcome = store.apply(row, refresh=True)
-                announce(client, row, outcome)
+                if reconcile_notifies(outcome, realtime):
+                    announce(client, row, outcome)
             blocks = len(rows)
         parity = _log_parity(session, store)
         elapsed_ms = (time.perf_counter() - started) * 1000
@@ -92,7 +93,8 @@ def intake_sync(session: Session, settings, numbers: list[int], arrived_at: floa
         for row in rows:
             row.arrived_at = stamp
             outcome = store.apply(row)
-            announce(client, row, outcome)
+            if getattr(realtime, "strategy_on_block", False) and outcome in {"inserted", "replaced"}:
+                announce(client, row, outcome)
         elapsed_ms = (time.perf_counter() - started) * 1000
         latency_ms = max(0.0, time.time() - stamp) * 1000
         log.info(
@@ -103,6 +105,11 @@ def intake_sync(session: Session, settings, numbers: list[int], arrived_at: floa
         )
     except Exception as exc:
         log.warning("realtime intake skipped: %s", type(exc).__name__)
+
+
+def reconcile_notifies(outcome: str, realtime) -> bool:
+    """A refresh of blocks already stored does not wake listeners. A new block does, when that flag is on."""
+    return outcome == "inserted" and bool(getattr(realtime, "strategy_on_block", False))
 
 
 def announce(client, facts: BlockFacts, outcome: str) -> None:
@@ -143,6 +150,7 @@ def enrich_unclassified(session: Session, rows: list[BlockFacts], settings) -> N
         trades, whales = _classified_events(session, row.block_number, whales_settings, FEE_RATE, classify_stake, buy_hits, sell_hits)
         spots = {netuid: fact.spot_rao for netuid, fact in row.subnets.items()}
         row.subnets = aggregate_block(trades=trades, whales=whales, spots=spots)
+        row.whales_provisional = True
 
 
 def _classified_events(session, block_number, whales_settings, fee_rate, classify_stake, buy_hits, sell_hits):

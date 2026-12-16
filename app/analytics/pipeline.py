@@ -523,20 +523,10 @@ def _anomalies(session: Session, settings: Settings, start: int, end: int, previ
     anomaly = settings.anomalies
     width = timedelta(seconds=WINDOW_SECONDS["5m"])
     evaluated_until = None if previous is None else session.get(Block, previous).block_time
-    floor = anomaly_candle_floor(evaluated_until, width, anomaly.min_points)
     longest = 0
     evaluated = 0
     for lifecycle in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.market_kind == "alpha_amm")):
-        candle_filter = [
-            MarketCandle.lifecycle_id == lifecycle.id,
-            MarketCandle.candle_basis == "spot_state",
-            MarketCandle.interval == "5m",
-        ]
-        if floor is not None:
-            candle_filter.append(MarketCandle.bucket_start >= floor)
-        candles = session.scalars(
-            select(MarketCandle).where(*candle_filter).order_by(MarketCandle.bucket_start)
-        ).all()
+        candles = _anomaly_candles(session, lifecycle.id, evaluated_until, width, anomaly.min_points)
         returns: list[tuple[datetime, Decimal | None]] = []
         for before, after in zip(candles, candles[1:]):
             adjacent = after.bucket_start - before.bucket_start == width
@@ -592,15 +582,69 @@ def _scores(session: Session, settings: Settings, start: int, end: int, previous
     return Outcome(PROCESSED, result.rows)
 
 
-def anomaly_candle_floor(evaluated_until: datetime | None, width: timedelta, min_points: int) -> datetime | None:
-    """Candles older than this are outside the return window a new block can score.
+def select_anomaly_starts(
+    starts: list[datetime],
+    evaluated_until: datetime | None,
+    width: timedelta,
+    min_points: int,
+) -> list[datetime]:
+    """Keep a suffix that scores the same new buckets as the full history.
 
-    The first pass still reads the stored history. A later pass keeps `min_points`
-    prior returns plus a little slack, instead of every 5-minute candle ever stored.
+    A time window drops the lookback when a gap pushes the last `min_points + 1`
+    candles further back than the clock. Those candles are always kept, plus every
+    candle that can still produce an unscored return.
     """
+    ordered = list(starts)
+    if evaluated_until is None or not ordered:
+        return ordered
+    frontier = evaluated_until - width
+    prior = [start for start in ordered if start <= frontier]
+    recent = [start for start in ordered if start > frontier]
+    return prior[-(int(min_points) + 1) :] + recent
+
+
+def _anomaly_candles(session: Session, lifecycle_id: int, evaluated_until: datetime | None, width: timedelta, min_points: int):
+    base = (
+        MarketCandle.lifecycle_id == lifecycle_id,
+        MarketCandle.candle_basis == "spot_state",
+        MarketCandle.interval == "5m",
+    )
     if evaluated_until is None:
-        return None
-    return evaluated_until - width * (int(min_points) + 2)
+        return session.scalars(select(MarketCandle).where(*base).order_by(MarketCandle.bucket_start)).all()
+    frontier = evaluated_until - width
+    prior = list(
+        session.scalars(
+            select(MarketCandle)
+            .where(*base, MarketCandle.bucket_start <= frontier)
+            .order_by(MarketCandle.bucket_start.desc())
+            .limit(int(min_points) + 1)
+        )
+    )
+    prior.reverse()
+    recent = session.scalars(
+        select(MarketCandle).where(*base, MarketCandle.bucket_start > frontier).order_by(MarketCandle.bucket_start)
+    ).all()
+    return prior + recent
+
+
+def anomaly_scored_buckets(
+    starts: list[datetime],
+    evaluated_until: datetime | None,
+    width: timedelta,
+    min_points: int,
+) -> list[tuple[datetime, tuple]]:
+    """Buckets a pass would score, with None where a pair is not one bar apart."""
+    returns = []
+    for before, after in zip(starts, starts[1:]):
+        returns.append((after, None if after - before != width else 1))
+    scored = []
+    for index in range(int(min_points), len(returns)):
+        bucket = returns[index][0]
+        if evaluated_until is not None and bucket + width <= evaluated_until:
+            continue
+        window = tuple(value for _, value in returns[index - int(min_points) : index + 1])
+        scored.append((bucket, window))
+    return scored
 
 
 def _closed_five_minute(session: Session, end: int, previous: int | None) -> list[tuple[datetime, int]]:

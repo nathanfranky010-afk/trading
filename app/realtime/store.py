@@ -181,9 +181,10 @@ class FeatureStore:
                 continue
             volume += int(slot.volume_rao)
             net += int(slot.net_flow_rao)
-            buy += int(slot.whale_buy_rao)
-            sell += int(slot.whale_sell_rao)
-            events += int(slot.whale_events)
+            if not payload[2]:
+                buy += int(slot.whale_buy_rao)
+                sell += int(slot.whale_sell_rao)
+                events += int(slot.whale_events)
             spots.append(slot.spot_rao)
         return {
             "blocks": len(numbers),
@@ -211,7 +212,7 @@ class FeatureStore:
             cached.reset_dirty()
             return outcome
         previous = _load_block(self.client.get(block_key))
-        if previous is not None and previous[0] == facts.block_hash and not _needs_refresh(previous[1], facts, refresh):
+        if previous is not None and previous[0] == facts.block_hash and not _needs_refresh(previous[1], facts, refresh, previous[2]):
             pipe.unwatch()
             return "unchanged"
         meta = _load_meta(self.client.get(_META))
@@ -290,13 +291,16 @@ class _Image:
         previous = self.blocks.get(number)
         refreshing = False
         if previous is not None and previous[0] == facts.block_hash:
-            if not _needs_refresh(previous[1], facts, refresh):
+            if not _needs_refresh(previous[1], facts, refresh, previous[2]):
                 return "unchanged"
             refreshing = True
+        old_flag = False if previous is None else previous[2]
         old_subnets = {} if previous is None else previous[1]
+        counted_old = _counted_whales(old_subnets, old_flag)
+        counted_new = _counted_whales(facts.subnets, facts.whales_provisional)
         old_short = list(self.meta["short"])
         old_bars = list(self.meta["bars"])
-        self.blocks[number] = (facts.block_hash, dict(facts.subnets))
+        self.blocks[number] = (facts.block_hash, dict(facts.subnets), bool(facts.whales_provisional))
         self.dirty_blocks.add(number)
         self.numbers.add(number)
         retained, short, bars = _window(self.numbers, self.block_window, self.bar_window)
@@ -308,11 +312,11 @@ class _Image:
 
         def stored(block: int) -> dict[int, SubnetFact]:
             if block == number:
-                return facts.subnets
+                return counted_new
             found = self.blocks.get(block)
             if found is None:
                 raise KeyError(block)
-            return found[1]
+            return _counted_whales(found[1], found[2])
 
         for block in old_short:
             if block in short_set:
@@ -327,9 +331,9 @@ class _Image:
                 self._add_short(netuid, fact, 1)
                 affected.add(netuid)
         if number in old_short_set and number in short_set:
-            for netuid, fact in old_subnets.items():
+            for netuid, fact in counted_old.items():
                 self._add_short(netuid, fact, -1)
-            for netuid, fact in facts.subnets.items():
+            for netuid, fact in counted_new.items():
                 self._add_short(netuid, fact, 1)
 
         if short != old_short:
@@ -358,7 +362,7 @@ class _Image:
         pending: dict[int, int | None] = {}
         bar_id = number // BLOCKS_PER_BAR
         if bar_id in bars:
-            self._edit_bar(bar_id, number, old_subnets, facts.subnets, pending)
+            self._edit_bar(bar_id, number, counted_old, counted_new, pending)
         dropped = [bar for bar in old_bars if bar not in bars]
         for bar in dropped:
             for netuid, slot in self.bar_slots.get(bar, {}).items():
@@ -456,10 +460,29 @@ class _Image:
         feat["bws"] += sign * int(fact.whale_sell_rao)
 
 
-def _needs_refresh(stored: dict[int, SubnetFact], facts: BlockFacts, refresh: bool) -> bool:
+def _counted_whales(subnets: dict[int, SubnetFact], provisional: bool) -> dict[int, SubnetFact]:
+    """Provisional whale totals are stored on the block and left out of running totals."""
+    if not provisional:
+        return subnets
+    return {
+        netuid: SubnetFact(
+            volume_rao=fact.volume_rao,
+            net_flow_rao=fact.net_flow_rao,
+            whale_buy_rao=0,
+            whale_sell_rao=0,
+            whale_events=0,
+            spot_rao=fact.spot_rao,
+        )
+        for netuid, fact in subnets.items()
+    }
+
+
+def _needs_refresh(stored: dict[int, SubnetFact], facts: BlockFacts, refresh: bool, stored_provisional: bool = False) -> bool:
     """True when a same-hash block should be rewritten because its facts changed."""
     if not refresh:
         return False
+    if bool(stored_provisional) != bool(facts.whales_provisional):
+        return True
     if set(stored) != set(facts.subnets):
         return True
     for netuid, fact in stored.items():
@@ -632,7 +655,7 @@ def _load_feat(raw) -> dict:
     }
 
 
-def _dump_block(digest: str, subnets: dict[int, SubnetFact]) -> str:
+def _dump_block(digest: str, subnets: dict[int, SubnetFact], provisional: bool = False) -> str:
     rows = [
         [
             int(netuid),
@@ -645,13 +668,15 @@ def _dump_block(digest: str, subnets: dict[int, SubnetFact]) -> str:
         ]
         for netuid, fact in subnets.items()
     ]
-    return json.dumps([digest, rows], separators=(",", ":"))
+    return json.dumps([digest, rows, 1 if provisional else 0], separators=(",", ":"))
 
 
-def _load_block(raw) -> tuple[str, dict[int, SubnetFact]] | None:
+def _load_block(raw) -> tuple[str, dict[int, SubnetFact], bool] | None:
     if not raw:
         return None
-    digest, rows = _loads(raw)
+    parsed = _loads(raw)
+    digest, rows = parsed[0], parsed[1]
+    provisional = bool(parsed[2]) if len(parsed) > 2 else False
     subnets = {
         int(netuid): SubnetFact(
             volume_rao=int(volume),
@@ -663,7 +688,7 @@ def _load_block(raw) -> tuple[str, dict[int, SubnetFact]] | None:
         )
         for netuid, volume, net, buy, sell, events, spot in rows
     }
-    return str(digest), subnets
+    return str(digest), subnets, provisional
 
 
 def _dump_slot(slot: list) -> str:
@@ -719,8 +744,9 @@ def _load_all_slots(mapping) -> dict[int, list]:
 
 def _write_image(pipe, image: _Image) -> None:
     if image.blocks:
-        for number, (digest, subnets) in image.blocks.items():
-            pipe.set(_block_key(number), _dump_block(digest, subnets))
+        for number, payload in image.blocks.items():
+            provisional = payload[2] if len(payload) > 2 else False
+            pipe.set(_block_key(number), _dump_block(payload[0], payload[1], provisional))
     if image.feats:
         pipe.hset(_FEAT, mapping={str(netuid): _dump_feat(feat) for netuid, feat in image.feats.items()})
     for bar_id, slots in image.bar_slots.items():
@@ -741,7 +767,7 @@ def _write_delta(pipe, image: _Image) -> None:
         payload = image.blocks.get(number)
         if payload is None or number not in image.numbers:
             continue
-        pipe.set(_block_key(number), _dump_block(payload[0], payload[1]))
+        pipe.set(_block_key(number), _dump_block(payload[0], payload[1], payload[2] if len(payload) > 2 else False))
     if image.touched_feats:
         pipe.hset(
             _FEAT,
