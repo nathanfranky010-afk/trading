@@ -8,7 +8,7 @@ import pytest
 
 fakeredis = pytest.importorskip("fakeredis")
 
-from app.realtime.decide import context_from_store, decide, handle_block, series_context
+from app.realtime.decide import context_from_store, decide, handle_block, listen, series_context
 from app.realtime.facts import BlockFacts, SubnetFact
 from app.realtime.store import BLOCKS_PER_BAR, FeatureStore
 from app.strategy.breakout import BreakoutStrategy
@@ -89,12 +89,62 @@ def loaded_series(store: FeatureStore):
     return store.bar_series(3)
 
 
-def test_a_bar_notice_evaluates_bar_strategies_and_whale_runs_every_block() -> None:
+def test_a_bar_notice_does_not_also_run_the_mid_bar_path() -> None:
     seen = {"bar": [], "block": []}
     assert handle_block({"block": 24, "bar_closed": False}, on_bar=seen["bar"].append, on_block=seen["block"].append) == "block"
     assert seen == {"bar": [], "block": [24]}
     assert handle_block({"block": 49, "bar_closed": True}, on_bar=seen["bar"].append, on_block=seen["block"].append) == "bar"
-    assert seen == {"bar": [49], "block": [24, 49]}
+    assert seen == {"bar": [49], "block": [24]}
+
+
+def test_notices_do_not_starve_the_scheduled_pass() -> None:
+    class Pub:
+        def get_message(self, timeout=None):
+            return {"type": "message", "data": '{"block": 1, "bar_closed": false}'}
+
+    ticks = {"n": 0}
+
+    def clock():
+        ticks["n"] += 1
+        return ticks["n"]
+
+    calls = {"fallback": 0, "block": 0}
+    flags = {"stop": False}
+
+    def stop():
+        if calls["fallback"] >= 1 and calls["block"] >= 1:
+            flags["stop"] = True
+        return flags["stop"]
+
+    listen(
+        Pub(),
+        stop=stop,
+        on_bar=lambda _number: None,
+        on_block=lambda _number: calls.__setitem__("block", calls["block"] + 1),
+        fallback=lambda: calls.__setitem__("fallback", calls["fallback"] + 1),
+        timeout=3,
+        clock=clock,
+    )
+    assert calls["block"] >= 1
+    assert calls["fallback"] >= 1
+
+
+def test_a_later_block_is_not_visible_at_an_earlier_decision() -> None:
+    store = FeatureStore(fakeredis.FakeRedis(), block_window=25, bar_window=4)
+    for number in range(30):
+        store.apply(
+            BlockFacts(
+                block_number=number,
+                block_hash=f"h{number}",
+                subnets={3: SubnetFact(volume_rao=1, net_flow_rao=1, spot_rao=100 + number)},
+            )
+        )
+    early = store.bar_series(3, as_of_block=24)
+    later = store.bar_series(3, as_of_block=29)
+    assert len(early) == 1
+    assert early[0]["close"] == 100 + 24
+    assert later[-1]["close"] == 100 + 29
+    assert early[0]["close"] != later[-1]["close"]
 
 
 def test_strategy_on_block_defaults_off() -> None:

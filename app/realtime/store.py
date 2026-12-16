@@ -155,10 +155,12 @@ class FeatureStore:
             read_seconds=elapsed,
         )
 
-    def bar_series(self, netuid: int) -> tuple[dict[str, int | None], ...]:
-        """One dict per retained bar, oldest first: volume, net, high, low, close."""
+    def bar_series(self, netuid: int, *, as_of_block: int | None = None) -> tuple[dict[str, int | None], ...]:
+        """One dict per retained bar, oldest first. Blocks after `as_of_block` are excluded."""
         meta = _load_meta(self.client.get(_META))
-        bars = meta["bars"]
+        bars = [int(bar) for bar in meta["bars"]]
+        if as_of_block is not None:
+            bars = [bar for bar in bars if bar * BLOCKS_PER_BAR <= int(as_of_block)]
         if not bars:
             return ()
         pipe = self.client.pipeline()
@@ -166,22 +168,36 @@ class FeatureStore:
             pipe.hget(_bar_key(bar), str(int(netuid)))
         raws = _commit(pipe)
         series = []
-        for raw in raws:
-            if not raw:
-                series.append({"volume": 0, "net": 0, "high": None, "low": None, "close": None})
+        for bar, raw in zip(bars, raws):
+            partial = as_of_block is not None and bar * BLOCKS_PER_BAR + BLOCKS_PER_BAR - 1 > int(as_of_block)
+            if partial:
+                series.append(self._partial_bar(int(netuid), bar, int(as_of_block)))
                 continue
-            slot = _load_slot(raw)
-            spots = [spot for spot in slot[7:] if spot is not None]
-            series.append(
-                {
-                    "volume": int(slot[0]),
-                    "net": int(slot[1]),
-                    "high": None if not spots else max(spots),
-                    "low": None if not spots else min(spots),
-                    "close": None if slot[6] is None else int(slot[6]),
-                }
-            )
+            series.append(_series_point(raw))
         return tuple(series)
+
+    def _partial_bar(self, netuid: int, bar_id: int, as_of_block: int) -> dict[str, int | None]:
+        start = bar_id * BLOCKS_PER_BAR
+        raws = self.client.mget([_block_key(number) for number in range(start, as_of_block + 1)])
+        volume = net = 0
+        spots: list[int | None] = []
+        for raw in raws:
+            payload = _load_block(raw)
+            fact = None if payload is None else payload[1].get(netuid)
+            if fact is None:
+                spots.append(None)
+                continue
+            volume += int(fact.volume_rao)
+            net += int(fact.net_flow_rao)
+            spots.append(fact.spot_rao)
+        seen = [spot for spot in spots if spot is not None]
+        return {
+            "volume": volume,
+            "net": net,
+            "high": None if not seen else max(seen),
+            "low": None if not seen else min(seen),
+            "close": None if not seen else seen[-1],
+        }
 
     def short_blocks(self) -> list[int]:
         return list(_load_meta(self.client.get(_META))["short"])
@@ -486,6 +502,20 @@ class _Image:
         feat["bf"] += sign * int(fact.net_flow_rao)
         feat["bwb"] += sign * int(fact.whale_buy_rao)
         feat["bws"] += sign * int(fact.whale_sell_rao)
+
+
+def _series_point(raw) -> dict[str, int | None]:
+    if not raw:
+        return {"volume": 0, "net": 0, "high": None, "low": None, "close": None}
+    slot = _load_slot(raw)
+    spots = [spot for spot in slot[7:] if spot is not None]
+    return {
+        "volume": int(slot[0]),
+        "net": int(slot[1]),
+        "high": None if not spots else max(spots),
+        "low": None if not spots else min(spots),
+        "close": None if slot[6] is None else int(slot[6]),
+    }
 
 
 def _counted_whales(subnets: dict[int, SubnetFact], provisional: bool) -> dict[int, SubnetFact]:
