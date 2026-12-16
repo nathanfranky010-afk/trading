@@ -169,17 +169,23 @@ def test_a_redis_outage_backs_off_and_warns_once(caplog) -> None:
 
     import logging
 
+    logger = logging.getLogger("btis.realtime")
+    was_disabled = logger.disabled
+    logger.disabled = False
     caplog.set_level(logging.WARNING, logger="btis.realtime")
-    listen(
-        Pub(),
-        stop=lambda: flags["stop"],
-        on_bar=lambda _number: None,
-        on_block=lambda _number: None,
-        fallback=lambda: calls.__setitem__("fallback", calls["fallback"] + 1),
-        timeout=3,
-        clock=clock,
-        sleep=pause,
-    )
+    try:
+        listen(
+            Pub(),
+            stop=lambda: flags["stop"],
+            on_bar=lambda _number: None,
+            on_block=lambda _number: None,
+            fallback=lambda: calls.__setitem__("fallback", calls["fallback"] + 1),
+            timeout=3,
+            clock=clock,
+            sleep=pause,
+        )
+    finally:
+        logger.disabled = was_disabled
     warnings = [record for record in caplog.records if "block notice wait failed" in record.message]
     assert attempts["n"] > 1
     assert calls["fallback"] >= 1
