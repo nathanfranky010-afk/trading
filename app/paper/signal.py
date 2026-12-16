@@ -175,6 +175,12 @@ def propose(
                     session, market, max_spot_age=policy.max_spot_age_blocks,
                     size_rao=_quote_size(signal, requested_rao, current),
                 )
+        if market is not None:
+            from app.realtime.paper_wake import paper_notify_enabled, quote_follows_decision
+
+            if paper_notify_enabled() and not quote_follows_decision(market.as_of_block, signal.as_of_block):
+                market = None
+                reason = "awaiting_execution_block"
         if market is None:
             refusal = Proposal(reason, None, 0, policy_version, False)
             if reason == "awaiting_execution_block":

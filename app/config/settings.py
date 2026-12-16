@@ -853,6 +853,7 @@ class RealtimeSettings(BaseModel):
     intake: bool = False
     strategy_on_block: bool = False
     inline_policy: bool = False
+    paper_on_signal: bool = False
 
     @field_validator("block_window", "bar_window")
     @classmethod
