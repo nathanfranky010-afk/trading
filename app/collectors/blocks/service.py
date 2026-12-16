@@ -81,7 +81,10 @@ async def serve(
             )
         block_time = await reader.block_time()
         subscription = _headers(reader)
+        from app.blockchain.adaptation import refresh_stored_decoders
+
         while deadline is None or time.monotonic() < deadline:
+            refresh_stored_decoders(engine)
             try:
                 header = await next_header(
                     subscription,
