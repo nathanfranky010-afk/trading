@@ -143,7 +143,7 @@ def context_from_store(
         block_number=block_number,
         block_time=block_time or datetime.now(timezone.utc),
         config_hash=config_hash,
-        series=store.bar_series(netuid),
+        series=store.bar_series(netuid, as_of_block=block_number),
         regime=regime,
         held=held,
         opening_reserve_rao=opening_reserve_rao,
@@ -151,21 +151,22 @@ def context_from_store(
     )
 
 
-def record_from_store(session, store: FeatureStore, block_number: int, *, bar: bool) -> int:
-    """Store BUY/SELL/REDUCE from the Redis bars. An existing signal id is left as it is."""
+def record_from_store(session, store: FeatureStore, block_number: int, *, bar: bool, publisher=None) -> int:
+    """Run the publisher's block evaluation. A mid-bar notice evaluates whale only.
+
+    Holdings, challengers, the regime map, RegimeFilter, and input_version come
+    from `_evaluate_block`. The store argument keeps the call site stable; bar
+    reads that do use it pass `as_of_block` so later blocks stay out.
+    """
+    del store
     from sqlalchemy import select
 
-    from app.database.models import Block, MarketRegime, SubnetLifecycle
-    from app.database.pool_lookup import OpeningReserveCache
-    from app.strategy.contracts import signal_from
-    from app.strategy.inputs import load_whales
-    from app.strategy.publish import _resolved, _store_signal, research_registry
+    from app.database.models import Block, SubnetLifecycle
+    from app.strategy.publish import _evaluate_block, research_registry
 
     block = session.get(Block, int(block_number))
     if block is None:
         return 0
-    names = BAR_STRATEGIES if bar else BLOCK_STRATEGIES
-    registry = research_registry()
     lifecycles = list(
         session.scalars(
             select(SubnetLifecycle).where(
@@ -176,58 +177,28 @@ def record_from_store(session, store: FeatureStore, block_number: int, *, bar: b
     )
     if not lifecycles:
         return 0
-    opening = OpeningReserveCache().get(session, [lifecycle.id for lifecycle in lifecycles], block.block_number)
-    whales = load_whales(session, [lifecycle.id for lifecycle in lifecycles], block.block_number)
-    moment = datetime.now(timezone.utc)
-    stored = 0
-    for lifecycle in lifecycles:
-        regime = session.scalar(
-            select(MarketRegime.label)
-            .where(
-                MarketRegime.lifecycle_id == lifecycle.id,
-                MarketRegime.as_of_block <= block.block_number,
-            )
-            .order_by(MarketRegime.as_of_block.desc())
-            .limit(1)
-        )
-        reserve = opening.get(lifecycle.id)
-        opening_rao = None if reserve is None or reserve[1] is None else int(reserve[1])
-        base = context_from_store(
-            store,
-            lifecycle_id=lifecycle.id,
-            netuid=int(lifecycle.netuid),
-            block_number=block.block_number,
-            block_time=block.block_time,
-            regime=None if regime is None else str(regime),
-            opening_reserve_rao=opening_rao,
-            whale_trades=whales.get(lifecycle.id, ()),
-        )
-        for name in sorted(names):
-            entry = registry._entries.get(name)
-            if entry is None:
-                continue
-            resolved = _resolved(session, name, None)
-            if resolved is None or resolved[1] is None:
-                continue
-            parameters, version_id = resolved
-            strategy = entry.strategy
-            try:
-                config_hash = strategy.validate_config(parameters)
-            except Exception:
-                continue
-            context = prepared_context(strategy, replace(base, config_hash=config_hash))
-            decision = strategy.evaluate(context)
-            if decision.action not in {"BUY", "SELL", "REDUCE"}:
-                continue
-            signal = signal_from(strategy.name, strategy.version, context, decision)
-            if _store_signal(session, strategy.name, strategy.version, config_hash, signal, context, moment, version_id):
-                stored += 1
+    stored, _rejected = _evaluate_block(
+        session,
+        research_registry(),
+        lifecycles,
+        block,
+        datetime.now(timezone.utc),
+        only=None if bar else "whale",
+        publisher=publisher,
+    )
     return stored
 
 
-def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float) -> int:
-    """Read block notices. A quiet timeout still runs the existing pass."""
-    waited = 0.0
+def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float, clock=None) -> int:
+    """Read block notices. The scheduled pass still runs on its own clock.
+
+    A block notice arrives about every 12 seconds. That must not postpone the
+    existing publisher pass.
+    """
+    import time
+
+    now = time.monotonic if clock is None else clock
+    next_fallback = now() + float(timeout)
     while not stop():
         message = pubsub.get_message(timeout=1.0)
         if message and message.get("type") == "message":
@@ -235,21 +206,17 @@ def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float) -> int:
             if isinstance(data, bytes):
                 data = data.decode()
             handle_block(json.loads(data), on_bar=on_bar, on_block=on_block)
-            waited = 0.0
-            continue
-        waited += 1.0
-        if waited >= float(timeout):
+        if now() >= next_fallback:
             fallback()
-            waited = 0.0
+            next_fallback = now() + float(timeout)
     return 0
 
 
 def handle_block(payload: dict, *, on_bar, on_block) -> str:
-    """Bar strategies run when the block closes their bar. Whale runs on every block."""
+    """A bar close runs the publisher pass. Any other block runs whale only."""
     number = int(payload["block"])
     if payload.get("bar_closed"):
         on_bar(number)
-        on_block(number)
         return "bar"
     on_block(number)
     return "block"
