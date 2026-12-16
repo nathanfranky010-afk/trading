@@ -200,6 +200,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     _apply_paper_quote_env(raw, env)
     _apply_strategy_publisher_env(raw, env)
     _apply_paper_risk_env(raw, env)
+    _apply_realtime_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -328,6 +329,36 @@ def _apply_strategy_publisher_env(raw: dict, env: Mapping[str, str]) -> None:
             section["max_challengers"] = int(maximum)
         except ValueError as exc:
             raise ConfigError("BTIS_STRATEGY_MAX_CHALLENGERS must be an integer") from exc
+
+
+def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Shadow Redis store. Unset leaves it off, and the process does not open Redis."""
+    enabled = env.get("BTIS_REALTIME_ENABLED", "").strip()
+    url = env.get("BTIS_REDIS_URL", "").strip()
+    blocks = env.get("BTIS_REALTIME_BLOCK_WINDOW", "").strip()
+    bars = env.get("BTIS_REALTIME_BAR_WINDOW", "").strip()
+    if not enabled and not url and not blocks and not bars:
+        return
+    section = raw.setdefault("realtime", {})
+    if not isinstance(section, dict):
+        raise ConfigError("realtime must be a mapping")
+    if enabled:
+        try:
+            section["enabled"] = _bool_text(enabled)
+        except ValueError as exc:
+            raise ConfigError("BTIS_REALTIME_ENABLED must be true or false") from exc
+    if url:
+        section["redis_url"] = url
+    if blocks:
+        try:
+            section["block_window"] = int(blocks)
+        except ValueError as exc:
+            raise ConfigError("BTIS_REALTIME_BLOCK_WINDOW must be an integer") from exc
+    if bars:
+        try:
+            section["bar_window"] = int(bars)
+        except ValueError as exc:
+            raise ConfigError("BTIS_REALTIME_BAR_WINDOW must be an integer") from exc
 
 
 def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:

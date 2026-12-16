@@ -118,6 +118,12 @@ def main(argv: list[str] | None = None) -> int:
                     session.expunge_all()
                     session.commit()
                     try:
+                        from app.realtime.sync import shadow_sync
+
+                        shadow_sync(session, settings)
+                    except Exception as exc:
+                        log.warning("realtime store skipped: %s", type(exc).__name__)
+                    try:
                         safe_deliver(engine, settings)
                     except Exception as exc:
                         log.warning("telegram delivery stopped: %s", type(exc).__name__)
