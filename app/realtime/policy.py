@@ -54,10 +54,4 @@ def apply_inline(session, settings, moment: datetime, watermark: int | None) -> 
         total += int(apply_new_signal_policy(
             session, int(account.id), moment, watermark=watermark, max_lag_blocks=lag,
         ) or 0)
-    from app.database.models.btss import StrategySignal
-    from app.realtime.latency import note
-
-    for obj in (*getattr(session, "new", ()), *getattr(session, "dirty", ())):
-        if isinstance(obj, StrategySignal) and obj.validation_status == "VALIDATED" and obj.as_of_block is not None:
-            note(int(obj.as_of_block), "actionable")
     return total

@@ -271,6 +271,7 @@ def _validate_once(session, signal_id: str, expiry: datetime, now: datetime, app
     current = session.get(StrategySignal, signal_id, with_for_update=True, populate_existing=True)
     if current is None or current.validation_status == "VALIDATED":
         return False
+    decision_block = int(current.as_of_block)
     try:
         validate_signal(
             session,
@@ -284,6 +285,9 @@ def _validate_once(session, signal_id: str, expiry: datetime, now: datetime, app
         if exc.args[:1] != ("already_validated",):
             raise
         return False
+    from app.realtime.latency import note
+
+    note(decision_block, "actionable")
     return True
 
 
