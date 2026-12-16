@@ -123,6 +123,19 @@ def bind_stored_decoders(engine) -> int:
         return load_compatible(session)
 
 
+def refresh_stored_decoders(engine) -> int:
+    """Bind stored COMPATIBLE decoders again. An already-bound spec is left as it is.
+
+    A failure is logged and does not leave the process. The caller continues the pass.
+    """
+    log = logging.getLogger("btis.workers")
+    try:
+        return bind_stored_decoders(engine)
+    except Exception as exc:
+        log.warning("stored decoder bind failed: %s", type(exc).__name__)
+        return 0
+
+
 def load_compatible(session: Session) -> int:
     """Bind stored specs that pass the shared fingerprint rule. Seeded profiles are left as they are.
 

@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.follow:
             return follow_loop(
                 once=lambda: _running_pass(engine, account_id, settings, args.limit),
-                prepare=lambda: _prepare(engine, account_id, settings, args.limit),
+                prepare=lambda: _follow_prepare(engine, account_id, settings, args.limit),
                 status=lambda: _status(engine, account_id),
                 sleep=_sleep,
                 stop=lambda: _stop,
@@ -155,6 +155,14 @@ def locate(name: str) -> tuple[str, int]:
         finally:
             engine.dispose()
     return select_account_url(found, research, paper)
+
+
+def _follow_prepare(engine, account_id: int, settings, limit: int) -> None:
+    """Bind decoders stored since startup, then plan quotes. A bind failure does not skip the pass."""
+    from app.blockchain.adaptation import refresh_stored_decoders
+
+    refresh_stored_decoders(engine)
+    _prepare(engine, account_id, settings, limit)
 
 
 def _prepare(engine, account_id: int, settings, limit: int) -> None:

@@ -56,6 +56,10 @@ def main(argv: list[str] | None = None) -> int:
     bind_stored_decoders(engine)
 
     def once() -> None:
+        if args.follow:
+            from app.blockchain.adaptation import refresh_stored_decoders
+
+            refresh_stored_decoders(engine)
         for attempt in (1, 2):
             started = time.perf_counter()
             try:

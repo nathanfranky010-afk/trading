@@ -41,9 +41,16 @@ def main(argv: list[str] | None = None) -> int:
     from app.blockchain.adaptation import bind_stored_decoders
 
     bind_stored_decoders(engine)
+
+    async def collect():
+        from app.blockchain.adaptation import refresh_stored_decoders
+
+        refresh_stored_decoders(engine)
+        return await serve(settings)
+
     try:
         with role_lock(engine, LOCK):
-            run_until_signal(serve_with_retry(lambda: serve(settings), progress=lambda: live_checkpoint(engine)))
+            run_until_signal(serve_with_retry(collect, progress=lambda: live_checkpoint(engine)))
             return 0
     finally:
         engine.dispose()
