@@ -337,7 +337,8 @@ def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
     url = env.get("BTIS_REDIS_URL", "").strip()
     blocks = env.get("BTIS_REALTIME_BLOCK_WINDOW", "").strip()
     bars = env.get("BTIS_REALTIME_BAR_WINDOW", "").strip()
-    if not enabled and not url and not blocks and not bars:
+    intake = env.get("BTIS_REALTIME_INTAKE", "").strip()
+    if not enabled and not url and not blocks and not bars and not intake:
         return
     section = raw.setdefault("realtime", {})
     if not isinstance(section, dict):
@@ -359,6 +360,11 @@ def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
             section["bar_window"] = int(bars)
         except ValueError as exc:
             raise ConfigError("BTIS_REALTIME_BAR_WINDOW must be an integer") from exc
+    if intake:
+        try:
+            section["intake"] = _bool_text(intake)
+        except ValueError as exc:
+            raise ConfigError("BTIS_REALTIME_INTAKE must be true or false") from exc
 
 
 def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:

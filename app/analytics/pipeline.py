@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
+import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -81,6 +82,7 @@ class ModuleResult:
     last_block: int | None
     rows: int
     detail: str | None = None
+    seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -173,7 +175,9 @@ def _run_pipeline(session: Session, settings: Settings, moment: datetime) -> lis
             _health(session, stream, status, None, detail, moment)
             results[stream] = ModuleResult(stream, status, None, 0, detail)
             continue
-        results[stream] = _run(session, settings, stream, segment, limit, step, moment, marker)
+        started = time.perf_counter()
+        result = _run(session, settings, stream, segment, limit, step, moment, marker)
+        results[stream] = replace(result, seconds=time.perf_counter() - started)
     if _wrote_ingestion(session, marker):
         raise RuntimeError("analytics pipeline changed the ingestion checkpoint")
     return list(results.values())
@@ -519,17 +523,19 @@ def _anomalies(session: Session, settings: Settings, start: int, end: int, previ
     anomaly = settings.anomalies
     width = timedelta(seconds=WINDOW_SECONDS["5m"])
     evaluated_until = None if previous is None else session.get(Block, previous).block_time
+    floor = anomaly_candle_floor(evaluated_until, width, anomaly.min_points)
     longest = 0
     evaluated = 0
     for lifecycle in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.market_kind == "alpha_amm")):
+        candle_filter = [
+            MarketCandle.lifecycle_id == lifecycle.id,
+            MarketCandle.candle_basis == "spot_state",
+            MarketCandle.interval == "5m",
+        ]
+        if floor is not None:
+            candle_filter.append(MarketCandle.bucket_start >= floor)
         candles = session.scalars(
-            select(MarketCandle)
-            .where(
-                MarketCandle.lifecycle_id == lifecycle.id,
-                MarketCandle.candle_basis == "spot_state",
-                MarketCandle.interval == "5m",
-            )
-            .order_by(MarketCandle.bucket_start)
+            select(MarketCandle).where(*candle_filter).order_by(MarketCandle.bucket_start)
         ).all()
         returns: list[tuple[datetime, Decimal | None]] = []
         for before, after in zip(candles, candles[1:]):
@@ -584,6 +590,17 @@ def _scores(session: Session, settings: Settings, start: int, end: int, previous
     if result.evaluated == 0 and previous is None:
         return Outcome(INSUFFICIENT, 0, _short(session, end, scoring.lookback_buckets, scoring.lookback))
     return Outcome(PROCESSED, result.rows)
+
+
+def anomaly_candle_floor(evaluated_until: datetime | None, width: timedelta, min_points: int) -> datetime | None:
+    """Candles older than this are outside the return window a new block can score.
+
+    The first pass still reads the stored history. A later pass keeps `min_points`
+    prior returns plus a little slack, instead of every 5-minute candle ever stored.
+    """
+    if evaluated_until is None:
+        return None
+    return evaluated_until - width * (int(min_points) + 2)
 
 
 def _closed_five_minute(session: Session, end: int, previous: int | None) -> list[tuple[datetime, int]]:

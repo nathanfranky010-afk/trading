@@ -106,13 +106,20 @@ def main(argv: list[str] | None = None) -> int:
                     session.expunge_all()
                     for result in run_pipeline(session, settings, catchup=catchup):
                         log.info(
-                            "%s %s last_block=%s rows=%s %s",
+                            "%s %s last_block=%s rows=%s seconds=%.3f %s",
                             result.stream,
                             result.status,
                             result.last_block,
                             result.rows,
+                            result.seconds,
                             result.detail or "",
-                            extra={"stream": result.stream, "status": result.status, "height": result.last_block, "rows": result.rows},
+                            extra={
+                                "stream": result.stream,
+                                "status": result.status,
+                                "height": result.last_block,
+                                "rows": result.rows,
+                                "seconds": result.seconds,
+                            },
                         )
                     session.flush()
                     session.expunge_all()

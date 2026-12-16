@@ -85,6 +85,7 @@ async def catch_up(
     progress: Callable[[int], object] | None = None,
     sleep: Callable[[float], object] = asyncio.sleep,
     after_commit=None,
+    on_stored=None,
 ) -> int:
     """Fetch up to `batch` heights together, store them in order, and commit each block.
 
@@ -116,7 +117,14 @@ async def catch_up(
                     ensure_block_span(session.connection(), ready[0].number, ready[-1].number + 1)
                     session.commit()
                 stored = _commit_in_order(
-                    engine, ready, source=source, progress=progress, head=head, started=started, stored=stored
+                    engine,
+                    ready,
+                    source=source,
+                    progress=progress,
+                    head=head,
+                    started=started,
+                    stored=stored,
+                    on_stored=on_stored,
                 )
                 if after_commit is not None:
                     await after_commit(ready)
@@ -181,11 +189,13 @@ async def _gather_heights(reader, heights: list[int], market, concurrency: int, 
     return list(await asyncio.gather(*(one(height) for height in heights)))
 
 
-def _commit_in_order(engine, bundles, *, source: str, progress, head: int, started: float, stored: int) -> int:
+def _commit_in_order(engine, bundles, *, source: str, progress, head: int, started: float, stored: int, on_stored=None) -> int:
     for bundle in bundles:
         with Session(engine) as session:
             ingest(session, bundle, source=source)
             session.commit()
+        if on_stored is not None:
+            on_stored(engine, bundle.number)
         stored += 1
         if progress is not None:
             progress(head)

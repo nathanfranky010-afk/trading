@@ -850,6 +850,7 @@ class RealtimeSettings(BaseModel):
     redis_url: str | None = None
     block_window: int = 25
     bar_window: int = 64
+    intake: bool = False
 
     @field_validator("block_window", "bar_window")
     @classmethod

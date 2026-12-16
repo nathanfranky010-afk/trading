@@ -83,12 +83,12 @@ class FeatureStore:
         meta = _load_meta(self.client.get(_META))
         return meta["tip"]
 
-    def apply(self, facts: BlockFacts) -> str:
+    def apply(self, facts: BlockFacts, *, refresh: bool = False) -> str:
         started = time.perf_counter()
         outcome = "failed"
         for _attempt in range(_WATCH_ATTEMPTS):
             try:
-                outcome = self._apply_once(facts)
+                outcome = self._apply_once(facts, refresh=refresh)
                 break
             except WatchError:
                 self._image = None
@@ -195,13 +195,13 @@ class FeatureStore:
             "price_change_rao": price_change(spots),
         }
 
-    def _apply_once(self, facts: BlockFacts) -> str:
+    def _apply_once(self, facts: BlockFacts, *, refresh: bool = False) -> str:
         block_key = _block_key(facts.block_number)
         pipe = self.client.pipeline()
         pipe.watch(_META, block_key)
         cached = self._image
         if cached is not None:
-            outcome = cached.apply(facts)
+            outcome = cached.apply(facts, refresh=refresh)
             if outcome == "unchanged":
                 pipe.unwatch()
                 return outcome
@@ -211,7 +211,7 @@ class FeatureStore:
             cached.reset_dirty()
             return outcome
         previous = _load_block(self.client.get(block_key))
-        if previous is not None and previous[0] == facts.block_hash:
+        if previous is not None and previous[0] == facts.block_hash and not _needs_refresh(previous[1], facts, refresh):
             pipe.unwatch()
             return "unchanged"
         meta = _load_meta(self.client.get(_META))
@@ -250,7 +250,7 @@ class FeatureStore:
             image.bar_slots[bar_id] = _load_slots(self.client.hmget(_bar_key(bar_id), [str(netuid) for netuid in affected]), affected)
         for bar in dropped_bars:
             image.bar_slots[bar] = _load_all_slots(self.client.hgetall(_bar_key(bar)))
-        outcome = image.apply(facts)
+        outcome = image.apply(facts, refresh=refresh)
         pipe.multi()
         _write_delta(pipe, image)
         _commit(pipe)
@@ -285,11 +285,14 @@ class _Image:
         self.dropped_blocks.clear()
         self.dirty_blocks.clear()
 
-    def apply(self, facts: BlockFacts) -> str:
+    def apply(self, facts: BlockFacts, *, refresh: bool = False) -> str:
         number = int(facts.block_number)
         previous = self.blocks.get(number)
+        refreshing = False
         if previous is not None and previous[0] == facts.block_hash:
-            return "unchanged"
+            if not _needs_refresh(previous[1], facts, refresh):
+                return "unchanged"
+            refreshing = True
         old_subnets = {} if previous is None else previous[1]
         old_short = list(self.meta["short"])
         old_bars = list(self.meta["bars"])
@@ -400,6 +403,8 @@ class _Image:
                 self.removed_feats.add(netuid)
                 self.touched_feats.discard(netuid)
         self.meta = {"tip": retained[-1] if retained else None, "short": list(short), "bars": bar_list}
+        if refreshing:
+            return "refreshed"
         return "replaced" if previous is not None else "inserted"
 
     def _feat(self, netuid: int) -> dict:
@@ -449,6 +454,33 @@ class _Image:
         feat["bf"] += sign * int(fact.net_flow_rao)
         feat["bwb"] += sign * int(fact.whale_buy_rao)
         feat["bws"] += sign * int(fact.whale_sell_rao)
+
+
+def _needs_refresh(stored: dict[int, SubnetFact], facts: BlockFacts, refresh: bool) -> bool:
+    """True when a same-hash block should be rewritten because its facts changed."""
+    if not refresh:
+        return False
+    if set(stored) != set(facts.subnets):
+        return True
+    for netuid, fact in stored.items():
+        other = facts.subnets[netuid]
+        if (
+            fact.volume_rao,
+            fact.net_flow_rao,
+            fact.whale_buy_rao,
+            fact.whale_sell_rao,
+            fact.whale_events,
+            fact.spot_rao,
+        ) != (
+            other.volume_rao,
+            other.net_flow_rao,
+            other.whale_buy_rao,
+            other.whale_sell_rao,
+            other.whale_events,
+            other.spot_rao,
+        ):
+            return True
+    return False
 
 
 def _window(numbers: set[int], block_window: int, bar_window: int) -> tuple[list[int], list[int], list[int]]:

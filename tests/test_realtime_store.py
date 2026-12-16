@@ -254,7 +254,7 @@ def test_replacements_that_drop_netuids_match_a_brute_force_sum() -> None:
 def test_exhausted_watch_retries_log_a_warning(caplog) -> None:
     store = _store()
 
-    def busy(_facts):
+    def busy(_facts, refresh=False):
         raise WatchError("busy")
 
     store._apply_once = busy
