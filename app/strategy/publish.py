@@ -626,6 +626,10 @@ def _store_one(session, registry, strategy, parameters, config_hash, context, mo
         return stored, rejected
     if _store_signal(session, strategy.name, strategy.version, config_hash, signal, context, moment, version_id):
         stored += 1
+        from app.realtime.policy import try_inline
+
+        if signal.decision.action in {"BUY", "SELL", "REDUCE"}:
+            try_inline(session, signal.signal_id, version_id, moment)
     return stored, rejected
 
 
