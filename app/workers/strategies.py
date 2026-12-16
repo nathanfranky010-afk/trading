@@ -66,9 +66,17 @@ def main(argv: list[str] | None = None) -> int:
                 with role_lock(engine, LOCK):
                     with Session(engine) as session:
                         try:
-                            result = publish(
-                                session, research_registry(), stop=lambda: _stop, catchup=catchup, history_cache=history_cache,
-                            )
+                            from app.realtime.policy import bind_inline
+
+                            with bind_inline(settings):
+                                result = publish(
+                                    session, research_registry(), stop=lambda: _stop, catchup=catchup, history_cache=history_cache,
+                                )
+                                from datetime import datetime, timezone
+
+                                from app.realtime.policy import apply_inline
+
+                                apply_inline(session, settings, datetime.now(timezone.utc), result.watermark_block)
                         except StrategyInterrupted:
                             session.rollback()
                             log.info("stopped before commit", extra={"status": "stopped", "exit_code": 0})
@@ -143,7 +151,7 @@ def _follow_blocks(settings, engine, fallback) -> int:
     pubsub.subscribe(CHANNEL)
 
     def on_notice(number: int) -> None:
-        _record(engine, store, number, log=log)
+        _record(engine, store, settings, number, bar=False, log=log)
 
     return listen(
         pubsub,
@@ -155,7 +163,7 @@ def _follow_blocks(settings, engine, fallback) -> int:
     )
 
 
-def _record(engine, store, number: int, *, log) -> None:
+def _record(engine, store, settings, number: int, *, bar: bool, log) -> None:
     from sqlalchemy.orm import Session
 
     from app.core.errors import LockHeld
@@ -164,13 +172,24 @@ def _record(engine, store, number: int, *, log) -> None:
 
     started = time.perf_counter()
     try:
-        with role_lock(engine, LOCK):
-            with Session(engine) as session:
-                stored = record_from_store(session, store, number, bar=False)
-                session.commit()
+        from app.realtime.policy import bind_inline
+
+        with role_lock(engine, LOCK), bind_inline(settings), Session(engine) as session:
+            stored = record_from_store(session, store, number, bar=bar)
+            from datetime import datetime, timezone
+
+            from app.database.models.btss import StrategyCheckpoint
+            from app.realtime.policy import apply_inline
+            from app.strategy.registry import CONSUMER
+
+            checkpoint = session.get(StrategyCheckpoint, CONSUMER)
+            watermark = None if checkpoint is None else checkpoint.watermark_block
+            apply_inline(session, settings, datetime.now(timezone.utc), watermark)
+            session.commit()
         log.info(
-            "realtime strategy notice=%s stored=%s seconds=%.3f",
+            "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",
             number,
+            bar,
             stored,
             time.perf_counter() - started,
         )

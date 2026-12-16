@@ -221,10 +221,14 @@ def test_a_notice_holds_the_strategies_lock(monkeypatch) -> None:
         def commit(self):
             order.append("commit")
 
+        def get(self, *_args, **_kwargs):
+            return None
+
     monkeypatch.setattr("app.database.locks.role_lock", lambda _engine, name: Guard())
     monkeypatch.setattr("sqlalchemy.orm.Session", Session)
     monkeypatch.setattr("app.realtime.decide.record_from_store", lambda *_args, **_kwargs: 1)
-    _record(object(), object(), 40, log=type("Log", (), {"info": lambda *a, **k: None, "warning": lambda *a, **k: None})())
+    settings = type("Settings", (), {"realtime": type("Realtime", (), {"inline_policy": False})()})()
+    _record(object(), object(), settings, 40, bar=False, log=type("Log", (), {"info": lambda *a, **k: None, "warning": lambda *a, **k: None})())
     assert order == ["lock", "session", "commit", "unlock"]
 
 
