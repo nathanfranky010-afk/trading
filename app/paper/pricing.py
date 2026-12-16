@@ -21,8 +21,12 @@ from app.strategy.validation import latest_review
 
 CLOCK_VERSION = "paper-forward-quote-v1"
 QUOTE_WINDOW = timedelta(seconds=12)
-# A fill may use the evaluation head or a header up to this many blocks earlier.
-QUOTE_BLOCK_TOLERANCE = 2
+# How far the stored head may lag wall clock before stored_head_lags is true.
+# Quote acceptance uses quote_block_tolerance and max_fill_age instead.
+HEAD_LAG_BLOCKS = 2
+# A delayed fill may use the stored head or a header this many blocks earlier,
+# and the header must still be inside max_fill_age. BTIS_PAPER_QUOTE_BLOCK_TOLERANCE overrides it.
+DEFAULT_QUOTE_BLOCK_TOLERANCE = 10
 MAX_FILL_AGE_SECONDS = 120
 EXECUTION_WAIT_SECONDS = 600
 log = logging.getLogger("btis.paper.pricing")
@@ -184,7 +188,12 @@ def execution_market(
 
 
 def fresh_span() -> timedelta:
-    return QUOTE_WINDOW * (QUOTE_BLOCK_TOLERANCE + 1)
+    return QUOTE_WINDOW * (HEAD_LAG_BLOCKS + 1)
+
+
+def quote_block_tolerance() -> int:
+    """Blocks behind the stored head a delayed fill may use. Default 10."""
+    return _env_seconds("BTIS_PAPER_QUOTE_BLOCK_TOLERANCE", DEFAULT_QUOTE_BLOCK_TOLERANCE)
 
 
 def _env_seconds(name: str, default: int) -> int:
@@ -247,18 +256,26 @@ def stored_head_lags(session: Session, observed_at: datetime) -> bool:
 
 
 def within_stored_head(session: Session, block_number: int, observed_at: datetime) -> bool:
-    """True when `block_number` is the stored head or at most two blocks behind it."""
-    head = session.scalar(
-        select(Block.block_number)
+    """True when `block_number` is the stored head, or behind it inside the age and block bounds."""
+    head = session.scalars(
+        select(Block)
         .where(Block.block_time <= observed_at)
         .order_by(Block.block_time.desc(), Block.block_number.desc())
         .limit(1)
-    )
-    return head is not None and 0 <= int(head) - int(block_number) <= QUOTE_BLOCK_TOLERANCE
+    ).first()
+    if head is None:
+        return False
+    distance = int(head.block_number) - int(block_number)
+    if distance < 0 or distance > quote_block_tolerance():
+        return False
+    header = head if int(head.block_number) == int(block_number) else session.get(Block, int(block_number))
+    if header is None or header.block_time > observed_at:
+        return False
+    return observed_at - header.block_time <= max_fill_age()
 
 
 def admits(session: Session, pin: ExecutionPin, admitted_at: datetime) -> bool:
-    """The admission is still inside the pin, and a delayed pin is within two blocks of the stored head."""
+    """The admission is still inside the pin, and a delayed pin is inside the fill-age bound."""
     if admitted_at < pin.observed_at or admitted_at >= pin.deadline:
         return False
     if not pin.delayed:
@@ -266,8 +283,76 @@ def admits(session: Session, pin: ExecutionPin, admitted_at: datetime) -> bool:
     return within_stored_head(session, pin.as_of_block, admitted_at)
 
 
+def _chain_intact(session: Session, header: Block, observed_at: datetime) -> bool:
+    """The header's parent link is intact, and so is the next header when that header is already visible."""
+    parent = session.get(Block, int(header.block_number) - 1)
+    if parent is None or parent.block_hash != header.parent_hash or parent.block_time >= header.block_time:
+        return False
+    nxt = session.get(Block, int(header.block_number) + 1)
+    if nxt is not None and nxt.block_time <= observed_at:
+        if nxt.parent_hash != header.block_hash or nxt.block_time <= header.block_time:
+            return False
+    return True
+
+
+def _buy_quote(session: Session, pin: ExecutionPin, header: Block, size_rao: int) -> LiquidityEstimate | None:
+    return session.scalars(
+        select(LiquidityEstimate).where(
+            LiquidityEstimate.lifecycle_id == pin.lifecycle_id,
+            LiquidityEstimate.block_number == header.block_number,
+            LiquidityEstimate.direction == "tao_to_alpha",
+            LiquidityEstimate.size_rao == int(size_rao),
+            LiquidityEstimate.model_version == MODEL_VERSION,
+            LiquidityEstimate.stale.is_(False),
+        ).limit(1)
+    ).first()
+
+
+def align_buy_to_stored_quote(session: Session, pin: ExecutionPin, size_at) -> ExecutionPin:
+    """Move a delayed capital buy to the newest header whose own size has a stored quote.
+
+    ``size_at(header)`` is the purchase size at that header. The head pin is unchanged
+    when no header inside the age bound has a quote of its own size.
+    """
+    if pin.action != "BUY" or not pin.delayed:
+        return pin
+    start = int(pin.as_of_block)
+    headers = session.scalars(
+        select(Block)
+        .where(
+            Block.block_number <= start,
+            Block.block_number >= start - quote_block_tolerance(),
+        )
+        .order_by(Block.block_number.desc())
+    ).all()
+    for header in headers:
+        if header.block_time < pin.available_at or header.block_time > pin.observed_at:
+            continue
+        if pin.observed_at - header.block_time > max_fill_age():
+            continue
+        if not _chain_intact(session, header, pin.observed_at):
+            continue
+        size = size_at(header)
+        if size is None or int(size) <= 0:
+            continue
+        quote = _buy_quote(session, pin, header, int(size))
+        if quote is None or quote.quoted_at is None or quote.quoted_at < pin.available_at:
+            continue
+        if not _captured_on_header(pin, header, quote.quoted_at):
+            continue
+        if int(header.block_number) == start:
+            return pin
+        return replace(
+            pin,
+            as_of_block=int(header.block_number),
+            as_of=header.block_time,
+            block_hash=header.block_hash,
+        )
+    return pin
+
+
 def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: int, size_rao: int | None = None) -> ExecutionPin:
-    """Use a stored quote of this order size on the head, or up to two earlier headers after the decision.
+    """Use a stored quote of this order size on the head, or an earlier header inside the fill-age bound.
 
     The newest matching size wins. A different size cannot move the pin. A quote captured
     before its header, or before the decision, is ignored. A missing quote leaves the head
@@ -276,7 +361,7 @@ def prefer_stored_quote(session: Session, pin: ExecutionPin, *, max_spot_age: in
     direction = {"BUY": "tao_to_alpha", "SELL": "alpha_to_tao", "REDUCE": "alpha_to_tao"}.get(pin.action)
     if direction is None or not pin.delayed or size_rao is None or int(size_rao) <= 0:
         return pin
-    for offset in range(QUOTE_BLOCK_TOLERANCE + 1):
+    for offset in range(quote_block_tolerance() + 1):
         header = session.get(Block, pin.as_of_block - offset)
         if header is None or header.block_time < pin.available_at:
             continue

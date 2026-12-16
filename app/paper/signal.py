@@ -150,9 +150,31 @@ def propose(
             session, account, signal, observed_at=evaluated_at, max_spot_age=policy.max_spot_age_blocks,
         )
         if market is not None and market.delayed:
-            market = pricing.prefer_stored_quote(
-                session, market, max_spot_age=policy.max_spot_age_blocks, size_rao=_quote_size(signal, requested_rao, current),
-            )
+            if signal.action == "BUY" and valuation is not None:
+                pinned = market
+
+                def size_at(header, pinned=pinned):
+                    moved = replace(
+                        pinned,
+                        as_of_block=int(header.block_number),
+                        as_of=header.block_time,
+                        block_hash=header.block_hash,
+                    )
+                    plan, needed = assess_purchase(
+                        session, account_id, moved, policy, current=current, evaluated_at=evaluated_at,
+                    )
+                    if plan.size_rao:
+                        return int(plan.size_rao)
+                    if needed:
+                        return int(needed[0].size_rao)
+                    return None
+
+                market = pricing.align_buy_to_stored_quote(session, pinned, size_at)
+            else:
+                market = pricing.prefer_stored_quote(
+                    session, market, max_spot_age=policy.max_spot_age_blocks,
+                    size_rao=_quote_size(signal, requested_rao, current),
+                )
         if market is None:
             refusal = Proposal(reason, None, 0, policy_version, False)
             if reason == "awaiting_execution_block":
@@ -187,19 +209,6 @@ def propose(
         None if returns is not None else returns_provider,
         policy,
     )
-    if (
-        isinstance(market, ExecutionPin) and market.delayed and book.capital_plan is not None
-        and book.capital_plan.reason == "no_quote" and book.requested_rao
-    ):
-        aligned = pricing.prefer_stored_quote(
-            session, market, max_spot_age=policy.max_spot_age_blocks, size_rao=int(book.requested_rao),
-        )
-        if aligned.as_of_block != market.as_of_block:
-            market = aligned
-            book = _book(
-                session, current, int(account.initial_tao_rao), market, evaluated_at, requested_rao, returns,
-                None if returns is not None else returns_provider, policy,
-            )
     if isinstance(market, ExecutionPin) and market.delayed:
         if book.capital_plan is not None:
             waiting = book.capital_plan.reason in {"no_quote", "missing_mark"}
