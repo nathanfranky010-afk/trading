@@ -152,55 +152,38 @@ def context_from_store(
 
 
 def record_from_store(session, store: FeatureStore, block_number: int, *, bar: bool, publisher=None) -> int:
-    """Run the publisher's block evaluation. A mid-bar notice evaluates whale only.
+    """Wake `publish` for the decisions it would make now.
 
-    Holdings, challengers, the regime map, RegimeFilter, and input_version come
-    from `_evaluate_block`. The store argument keeps the call site stable; bar
-    reads that do use it pass `as_of_block` so later blocks stay out.
+    The notice block is not a decision block. Coverage, the closed 5-minute
+    bar, and the decision block are the publisher's, so this cannot write a
+    signal at a block the scheduled pass would skip.
     """
-    del store
-    from sqlalchemy import select
+    del store, block_number, bar
+    from app.strategy.publish import publish, research_registry
 
-    from app.database.models import Block, SubnetLifecycle
-    from app.strategy.publish import _evaluate_block, research_registry
-
-    block = session.get(Block, int(block_number))
-    if block is None:
-        return 0
-    lifecycles = list(
-        session.scalars(
-            select(SubnetLifecycle).where(
-                SubnetLifecycle.market_kind == "alpha_amm",
-                SubnetLifecycle.ended_block.is_(None),
-            )
-        )
-    )
-    if not lifecycles:
-        return 0
-    stored, _rejected = _evaluate_block(
-        session,
-        research_registry(),
-        lifecycles,
-        block,
-        datetime.now(timezone.utc),
-        only=None if bar else "whale",
-        publisher=publisher,
-    )
-    return stored
+    return int(publish(session, research_registry(), publisher=publisher).stored)
 
 
 def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float, clock=None) -> int:
     """Read block notices. The scheduled pass still runs on its own clock.
 
     A block notice arrives about every 12 seconds. That must not postpone the
-    existing publisher pass.
+    existing publisher pass. A Redis error runs that pass and the loop stays up.
     """
+    import logging
     import time
 
+    log = logging.getLogger("btis.realtime")
     now = time.monotonic if clock is None else clock
     next_fallback = now() + float(timeout)
     while not stop():
-        message = pubsub.get_message(timeout=1.0)
+        try:
+            message = pubsub.get_message(timeout=1.0)
+        except Exception as exc:
+            log.warning("block notice wait failed; running the scheduled pass: %s", type(exc).__name__)
+            fallback()
+            next_fallback = now() + float(timeout)
+            continue
         if message and message.get("type") == "message":
             data = message.get("data")
             if isinstance(data, bytes):

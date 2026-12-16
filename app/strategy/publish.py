@@ -252,6 +252,7 @@ def publish(
     stop=None,
     catchup: CatchupPolicy | None = None,
     history_cache: HistoryCache | None = None,
+    publisher=None,
 ) -> PublishResult:
     """Store signals for decisions at or before the analytics checkpoints.
 
@@ -312,7 +313,8 @@ def publish(
     opening_cache = OpeningReserveCache()
     history = history_cache if history_cache is not None else HistoryCache()
     history.note_pass(moment)
-    publisher = _publisher_settings()
+    if publisher is None:
+        publisher = _publisher_settings()
     for number in decisions:
         if stop is not None and stop():
             raise StrategyInterrupted()

@@ -14,7 +14,16 @@ from sqlalchemy import delete, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from app.database.models import Base, Block, CapitalFlow, MarketCandle, MarketRegime, SubnetLifecycle, SubnetPoolSnapshot
+from app.database.models import (
+    Base,
+    Block,
+    CapitalFlow,
+    CollectionCheckpoint,
+    MarketCandle,
+    MarketRegime,
+    SubnetLifecycle,
+    SubnetPoolSnapshot,
+)
 from app.database.models.btps import BtpsBase, PaperAccount, PaperSnapshot
 from app.database.models.btss import BtssBase, SignalFactor, SignalHistory, StrategyReview, StrategySelection, StrategySignal
 from app.realtime.decide import record_from_store
@@ -134,6 +143,12 @@ def test_the_block_path_matches_publish_on_entries_exits_and_the_challenger(monk
                     execution_enabled=False, reviewed_at=WHEN,
                 ))
             session.add(StrategySelection(strategy_id="mean_reversion", version_id=parent.id, selected_at=WHEN))
+            from app.strategy.coverage import HISTORY_STREAMS
+            from app.strategy.publish import INGESTION_STREAM
+
+            session.add(CollectionCheckpoint(stream=INGESTION_STREAM, last_block=BLOCK))
+            for name in HISTORY_STREAMS:
+                session.add(CollectionCheckpoint(stream=name, last_block=BLOCK))
             session.flush()
             publisher = _publisher_settings().model_copy(update={
                 "challengers_enabled": True, "max_challengers": 1, "regime_map_enabled": True,
@@ -159,3 +174,96 @@ def test_the_block_path_matches_publish_on_entries_exits_and_the_challenger(monk
             held_sells = [item for item in first if item[3] == held_life.id and item[1] == "SELL" and item[0] == child.id]
             open_buys = [item for item in first if item[3] == open_life.id and item[1] == "BUY"]
             assert held_sells and open_buys
+
+
+def _linked_blocks(session, start: int, end: int, opened: datetime) -> None:
+    previous = None
+    for number in range(start, end + 1):
+        digest = f"h{number}"
+        session.add(Block(
+            block_number=number,
+            block_hash=digest,
+            parent_hash=previous,
+            block_time=opened + timedelta(seconds=12 * (number - start)),
+            spec_version=493,
+            source="live",
+        ))
+        previous = digest
+
+
+def _cover(session, block: int) -> None:
+    from app.strategy.coverage import HISTORY_STREAMS
+    from app.strategy.publish import INGESTION_STREAM
+
+    session.add(CollectionCheckpoint(stream=INGESTION_STREAM, last_block=block))
+    for name in HISTORY_STREAMS:
+        session.add(CollectionCheckpoint(stream=name, last_block=block))
+
+
+def test_a_notice_does_not_decide_when_the_latest_candle_is_missing(monkeypatch) -> None:
+    """Chain head is 24 mod 25. The 14:15 candle is absent, so publish has no bar to close."""
+    opened = datetime(2026, 12, 16, 14, 10, tzinfo=timezone.utc)
+    seen = []
+
+    def evaluate(*_args, **_kwargs):
+        seen.append(_args[3].block_number)
+        return (0, 0)
+
+    monkeypatch.setattr("app.strategy.publish._evaluate_block", evaluate)
+    with isolated_schemas(_url(), [Base.metadata, BtssBase.metadata]) as (engine, schemas):
+        with engine.begin() as connection:
+            _partitions(connection, schemas["btis"])
+        with Session(engine) as session:
+            _linked_blocks(session, 88, 124, opened)
+            from app.database.models.btss import StrategyCheckpoint
+            from app.strategy.registry import CONSUMER
+
+            session.add(StrategyCheckpoint(consumer=CONSUMER, watermark_block=88, updated_at=opened))
+            _cover(session, 124)
+            session.flush()
+            stored = record_from_store(session, None, 124, bar=True)
+            assert stored == 0
+            assert seen == []
+            assert 124 % 25 == 24
+
+
+def test_fast_path_decision_blocks_match_the_publisher(monkeypatch) -> None:
+    """The closed 14:15 bar decides at block 113 (13 mod 25), not the 24-mod-25 notice."""
+    opened = datetime(2026, 12, 16, 14, 10, tzinfo=timezone.utc)
+    seen = []
+
+    def evaluate(*_args, **_kwargs):
+        seen.append(int(_args[3].block_number))
+        return (0, 0)
+
+    monkeypatch.setattr("app.strategy.publish._evaluate_block", evaluate)
+    with isolated_schemas(_url(), [Base.metadata, BtssBase.metadata]) as (engine, schemas):
+        with engine.begin() as connection:
+            _partitions(connection, schemas["btis"])
+        with Session(engine) as session:
+            _linked_blocks(session, 88, 124, opened)
+            life = SubnetLifecycle(
+                netuid=3, registered_at_block=1, mechanism=1, market_kind="alpha_amm", first_seen_block=1,
+            )
+            session.add(life)
+            session.flush()
+            session.add(MarketCandle(
+                lifecycle_id=life.id, interval="5m", candle_basis="spot_state", bucket_start=opened,
+                open_price_rao=Decimal(100), high_price_rao=Decimal(100),
+                low_price_rao=Decimal(100), close_price_rao=Decimal(100),
+            ))
+            from app.database.models.btss import StrategyCheckpoint
+            from app.strategy.publish import _decision_block, _pending_decisions
+            from app.strategy.registry import CONSUMER
+
+            session.add(StrategyCheckpoint(consumer=CONSUMER, watermark_block=88, updated_at=opened))
+            _cover(session, 124)
+            session.flush()
+            coverage = _decision_block(session, 124)
+            expected = _pending_decisions(session, 88, coverage)
+            stored = record_from_store(session, None, 124, bar=True)
+            assert stored == 0
+            assert tuple(seen) == expected
+            assert expected == (113,)
+            assert 113 % 25 == 13
+            assert 124 not in seen
