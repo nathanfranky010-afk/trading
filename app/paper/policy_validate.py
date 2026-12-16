@@ -264,8 +264,11 @@ def validate_held_exits(
 
 
 def _validate_once(session, signal_id: str, expiry: datetime, now: datetime, approval_version_id: int | None = None) -> bool:
-    """Validate one still-open signal. A row another pass already validated is left as it is."""
-    current = session.get(StrategySignal, signal_id)
+    """Validate one still-open signal. A row another pass already validated is left as it is.
+
+    The row lock is taken before the status check, so a second session waits and then sees VALIDATED.
+    """
+    current = session.get(StrategySignal, signal_id, with_for_update=True, populate_existing=True)
     if current is None or current.validation_status == "VALIDATED":
         return False
     try:
