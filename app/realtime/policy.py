@@ -17,10 +17,14 @@ _ENABLED = contextvars.ContextVar("btis_inline_policy", default=False)
 def bind_inline(settings):
     realtime = getattr(settings, "realtime", None)
     enabled = bool(realtime is not None and getattr(realtime, "inline_policy", False))
+    from app.realtime.latency import bind_trace, unbind_trace
+
     enabled_token = _ENABLED.set(enabled)
+    trace_token = bind_trace(settings)
     try:
         yield
     finally:
+        unbind_trace(trace_token)
         _ENABLED.reset(enabled_token)
 
 
@@ -50,4 +54,10 @@ def apply_inline(session, settings, moment: datetime, watermark: int | None) -> 
         total += int(apply_new_signal_policy(
             session, int(account.id), moment, watermark=watermark, max_lag_blocks=lag,
         ) or 0)
+    from app.database.models.btss import StrategySignal
+    from app.realtime.latency import note
+
+    for obj in (*getattr(session, "new", ()), *getattr(session, "dirty", ())):
+        if isinstance(obj, StrategySignal) and obj.validation_status == "VALIDATED" and obj.as_of_block is not None:
+            note(int(obj.as_of_block), "actionable")
     return total

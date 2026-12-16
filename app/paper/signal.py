@@ -181,6 +181,10 @@ def propose(
             if paper_notify_enabled() and not quote_follows_decision(market.as_of_block, signal.as_of_block):
                 market = None
                 reason = "awaiting_execution_block"
+            else:
+                from app.realtime.latency import note
+
+                note(int(signal.as_of_block), "quoted")
         if market is None:
             refusal = Proposal(reason, None, 0, policy_version, False)
             if reason == "awaiting_execution_block":
@@ -561,6 +565,9 @@ def _persist(
         if entry is not None:
             size = entry.tao_rao if entry.kind == "buy" else entry.alpha_rao
             output = entry.alpha_rao if entry.kind == "buy" else entry.tao_rao
+            from app.realtime.latency import note
+
+            note(int(signal.as_of_block), "filled")
             session.add(
                 PaperFill(
                     order_id=order.id,
