@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import contextvars
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime
 
 _ENABLED = contextvars.ContextVar("btis_inline_policy", default=False)
 _HOURS = contextvars.ContextVar("btis_inline_hours", default=24)
@@ -32,27 +32,26 @@ def inline_enabled() -> bool:
     return bool(_ENABLED.get())
 
 
-def try_inline(session, signal_id: str, version_id: int | None, moment: datetime) -> bool:
-    """Validate one order signal. An unapproved version stays UNVALIDATED."""
-    if not _ENABLED.get() or version_id is None:
-        return False
-    return mark_actionable(session, signal_id, int(version_id), moment, int(_HOURS.get()))
+def apply_inline(session, settings, moment: datetime, watermark: int | None) -> int:
+    """Run the paper auto-validate pass. The flag off does nothing.
 
+    This is `apply_new_signal_policy`, so the opt-in, the since-timestamp, the
+    batch limit, the configured hours, the opening-version exit rule, foreign
+    reversion stops, and one exit per lifecycle all still apply.
+    """
+    if not _ENABLED.get():
+        return 0
+    from sqlalchemy import select
 
-def mark_actionable(session, signal_id: str, version_id: int, moment: datetime, hours: int) -> bool:
-    from app.paper.policy_validate import strategy_allows
-    from app.strategy.validation import validate_signal
+    from app.database.models.btps import PaperAccount
+    from app.paper.policy_validate import apply_new_signal_policy
 
-    if strategy_allows(session, int(version_id)) is not None:
-        return False
-    if hours < 1:
-        return False
-    validate_signal(
-        session,
-        signal_id,
-        "inline-policy",
-        moment + timedelta(hours=int(hours)),
-        moment,
-        approval_version_id=int(version_id),
-    )
-    return True
+    follow = getattr(getattr(settings, "paper", None), "follow", None)
+    lag = 0 if follow is None else int(getattr(follow, "max_lag_blocks", 0) or 0)
+    total = 0
+    accounts = session.scalars(select(PaperAccount).where(PaperAccount.mode == "REALTIME_PAPER")).all()
+    for account in accounts:
+        total += int(apply_new_signal_policy(
+            session, int(account.id), moment, watermark=watermark, max_lag_blocks=lag,
+        ) or 0)
+    return total

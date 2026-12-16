@@ -72,6 +72,11 @@ def main(argv: list[str] | None = None) -> int:
                                 result = publish(
                                     session, research_registry(), stop=lambda: _stop, catchup=catchup, history_cache=history_cache,
                                 )
+                                from datetime import datetime, timezone
+
+                                from app.realtime.policy import apply_inline
+
+                                apply_inline(session, settings, datetime.now(timezone.utc), result.watermark_block)
                         except StrategyInterrupted:
                             session.rollback()
                             log.info("stopped before commit", extra={"status": "stopped", "exit_code": 0})
@@ -169,6 +174,11 @@ def _record(engine, store, settings, number: int, *, bar: bool, log) -> None:
 
         with bind_inline(settings), Session(engine) as session:
             stored = record_from_store(session, store, number, bar=bar)
+            from datetime import datetime, timezone
+
+            from app.realtime.policy import apply_inline
+
+            apply_inline(session, settings, datetime.now(timezone.utc), number)
             session.commit()
         log.info(
             "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",
