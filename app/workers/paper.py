@@ -75,14 +75,21 @@ def main(argv: list[str] | None = None) -> int:
     restore = _install_stop()
     try:
         if args.follow:
-            return follow_loop(
-                once=lambda: _running_pass(engine, account_id, settings, args.limit),
-                prepare=lambda: _follow_prepare(engine, account_id, settings, args.limit),
-                status=lambda: _status(engine, account_id),
-                sleep=_sleep,
-                stop=lambda: _stop,
-                interval=FOLLOW_SECONDS,
-            )
+            from app.realtime.paper_wake import bind_paper, signal_wait, unbind_paper
+
+            token = bind_paper(settings)
+            try:
+                return follow_loop(
+                    once=lambda: _running_pass(engine, account_id, settings, args.limit),
+                    prepare=lambda: _follow_prepare(engine, account_id, settings, args.limit),
+                    status=lambda: _status(engine, account_id),
+                    sleep=_sleep,
+                    stop=lambda: _stop,
+                    interval=FOLLOW_SECONDS,
+                    wait=signal_wait(settings),
+                )
+            finally:
+                unbind_paper(token)
         with Session(engine) as session:
             account = session.get(PaperAccount, account_id)
             if account is None:
@@ -118,8 +125,11 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def follow_loop(*, once, status, sleep, stop, prepare=None, interval: float = FOLLOW_SECONDS) -> int:
-    """Repeat until the worker is stopped or `stop` is set. A paused worker stores quotes and posts nothing."""
+def follow_loop(*, once, status, sleep, stop, prepare=None, interval: float = FOLLOW_SECONDS, wait=None) -> int:
+    """Repeat until the worker is stopped or `stop` is set. A paused worker stores quotes and posts nothing.
+
+    `wait` blocks until the next signal notice or the interval. Without it the loop sleeps.
+    """
     prepare = prepare or (lambda: None)
     while not stop():
         state = status()
@@ -128,6 +138,21 @@ def follow_loop(*, once, status, sleep, stop, prepare=None, interval: float = FO
         prepare()
         if state == "running":
             once()
+        if wait is not None:
+            try:
+                wait(interval)
+            except Exception as exc:
+                logging.getLogger("btis.workers").warning(
+                    "paper signal wait failed; using the interval: %s", type(exc).__name__,
+                )
+                waited = 0.0
+                while waited < interval:
+                    if stop():
+                        return 0
+                    step = min(1.0, interval - waited)
+                    sleep(step)
+                    waited += step
+            continue
         waited = 0.0
         while waited < interval:
             if stop():
