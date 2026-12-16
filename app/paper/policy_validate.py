@@ -90,8 +90,8 @@ def apply_new_signal_policy(
         .limit(int(worker.auto_validate_limit))
     ).all()
     for signal in rows:
-        validate_signal(session, signal.signal_id, "setup-policy", expiry, now)
-        stored += 1
+        if _validate_once(session, signal.signal_id, expiry, now):
+            stored += 1
     return stored
 
 
@@ -252,16 +252,36 @@ def validate_held_exits(
             _supersede(session, account_id, older, newest.signal_id, now)
         if newest.validation_status == "VALIDATED":
             continue
-        validate_signal(
+        if _validate_once(
             session,
             newest.signal_id,
-            "setup-policy",
             expiry,
             now,
             approval_version_id=approved[lifecycle_id],
-        )
-        stored += 1
+        ):
+            stored += 1
     return stored
+
+
+def _validate_once(session, signal_id: str, expiry: datetime, now: datetime, approval_version_id: int | None = None) -> bool:
+    """Validate one still-open signal. A row another pass already validated is left as it is."""
+    current = session.get(StrategySignal, signal_id)
+    if current is None or current.validation_status == "VALIDATED":
+        return False
+    try:
+        validate_signal(
+            session,
+            signal_id,
+            "setup-policy",
+            expiry,
+            now,
+            approval_version_id=approval_version_id,
+        )
+    except ConfigError as exc:
+        if exc.args[:1] != ("already_validated",):
+            raise
+        return False
+    return True
 
 
 def _supersede(session: Session, account_id: int, signal: StrategySignal, newer_id: str, now: datetime) -> None:

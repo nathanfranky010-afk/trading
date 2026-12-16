@@ -340,8 +340,7 @@ def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
     intake = env.get("BTIS_REALTIME_INTAKE", "").strip()
     on_block = env.get("BTIS_REALTIME_STRATEGY_ON_BLOCK", "").strip()
     inline = env.get("BTIS_REALTIME_INLINE_POLICY", "").strip()
-    expiry = env.get("BTIS_REALTIME_INLINE_EXPIRY_HOURS", "").strip()
-    if not any((enabled, url, blocks, bars, intake, on_block, inline, expiry)):
+    if not any((enabled, url, blocks, bars, intake, on_block, inline)):
         return
     section = raw.setdefault("realtime", {})
     if not isinstance(section, dict):
@@ -378,11 +377,6 @@ def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
             section["inline_policy"] = _bool_text(inline)
         except ValueError as exc:
             raise ConfigError("BTIS_REALTIME_INLINE_POLICY must be true or false") from exc
-    if expiry:
-        try:
-            section["inline_expiry_hours"] = int(expiry)
-        except ValueError as exc:
-            raise ConfigError("BTIS_REALTIME_INLINE_EXPIRY_HOURS must be an integer") from exc
 
 
 def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:

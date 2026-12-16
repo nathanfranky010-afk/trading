@@ -853,7 +853,6 @@ class RealtimeSettings(BaseModel):
     intake: bool = False
     strategy_on_block: bool = False
     inline_policy: bool = False
-    inline_expiry_hours: int = 24
 
     @field_validator("block_window", "bar_window")
     @classmethod

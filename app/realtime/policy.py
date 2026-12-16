@@ -11,21 +11,17 @@ from contextlib import contextmanager
 from datetime import datetime
 
 _ENABLED = contextvars.ContextVar("btis_inline_policy", default=False)
-_HOURS = contextvars.ContextVar("btis_inline_hours", default=24)
 
 
 @contextmanager
 def bind_inline(settings):
     realtime = getattr(settings, "realtime", None)
     enabled = bool(realtime is not None and getattr(realtime, "inline_policy", False))
-    hours = 24 if realtime is None else int(getattr(realtime, "inline_expiry_hours", 24) or 24)
     enabled_token = _ENABLED.set(enabled)
-    hours_token = _HOURS.set(hours)
     try:
         yield
     finally:
         _ENABLED.reset(enabled_token)
-        _HOURS.reset(hours_token)
 
 
 def inline_enabled() -> bool:
