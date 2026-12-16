@@ -341,7 +341,8 @@ def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
     on_block = env.get("BTIS_REALTIME_STRATEGY_ON_BLOCK", "").strip()
     inline = env.get("BTIS_REALTIME_INLINE_POLICY", "").strip()
     paper = env.get("BTIS_REALTIME_PAPER_ON_SIGNAL", "").strip()
-    if not any((enabled, url, blocks, bars, intake, on_block, inline, paper)):
+    trace = env.get("BTIS_REALTIME_TRACE", "").strip()
+    if not any((enabled, url, blocks, bars, intake, on_block, inline, paper, trace)):
         return
     section = raw.setdefault("realtime", {})
     if not isinstance(section, dict):
@@ -383,6 +384,11 @@ def _apply_realtime_env(raw: dict, env: Mapping[str, str]) -> None:
             section["paper_on_signal"] = _bool_text(paper)
         except ValueError as exc:
             raise ConfigError("BTIS_REALTIME_PAPER_ON_SIGNAL must be true or false") from exc
+    if trace:
+        try:
+            section["trace"] = _bool_text(trace)
+        except ValueError as exc:
+            raise ConfigError("BTIS_REALTIME_TRACE must be true or false") from exc
 
 
 def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:

@@ -159,9 +159,15 @@ def record_from_store(session, store: FeatureStore, block_number: int, *, bar: b
     signal at a block the scheduled pass would skip.
     """
     del store, block_number, bar
+    from app.realtime.latency import note
     from app.strategy.publish import publish, research_registry
 
-    return int(publish(session, research_registry(), publisher=publisher).stored)
+    result = publish(session, research_registry(), publisher=publisher)
+    if result.decision_block is not None:
+        note(int(result.decision_block), "evaluated")
+        if result.stored:
+            note(int(result.decision_block), "published")
+    return int(result.stored)
 
 
 def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float, clock=None, sleep=None) -> int:
