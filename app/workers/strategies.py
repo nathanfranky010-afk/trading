@@ -82,6 +82,10 @@ def main(argv: list[str] | None = None) -> int:
                             log.info("stopped before commit", extra={"status": "stopped", "exit_code": 0})
                             return
                         session.commit()
+                        from app.realtime.paper_wake import announce_signal
+
+                        if result.decision_block is not None:
+                            announce_signal(settings, "pass", int(result.decision_block))
                 elapsed = time.perf_counter() - started
                 log.info(
                     "status=%s stored=%s rejected=%s skipped=%s decision=%s watermark=%s ingestion=%s lag_blocks=%s elapsed=%.3f",
@@ -186,6 +190,9 @@ def _record(engine, store, settings, number: int, *, bar: bool, log) -> None:
             watermark = None if checkpoint is None else checkpoint.watermark_block
             apply_inline(session, settings, datetime.now(timezone.utc), watermark)
             session.commit()
+            from app.realtime.paper_wake import announce_signal
+
+            announce_signal(settings, "block", int(number))
         log.info(
             "realtime strategy block=%s bar=%s stored=%s seconds=%.3f",
             number,
