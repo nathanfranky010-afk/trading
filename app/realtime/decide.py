@@ -164,26 +164,43 @@ def record_from_store(session, store: FeatureStore, block_number: int, *, bar: b
     return int(publish(session, research_registry(), publisher=publisher).stored)
 
 
-def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float, clock=None) -> int:
+def listen(pubsub, *, stop, on_bar, on_block, fallback, timeout: float, clock=None, sleep=None) -> int:
     """Read block notices. The scheduled pass still runs on its own clock.
 
     A block notice arrives about every 12 seconds. That must not postpone the
-    existing publisher pass. A Redis error runs that pass and the loop stays up.
+    existing publisher pass. While Redis is down the wait backs off, the
+    warning is logged once per outage, and the scheduled pass stays on its clock.
     """
     import logging
     import time
 
     log = logging.getLogger("btis.realtime")
     now = time.monotonic if clock is None else clock
-    next_fallback = now() + float(timeout)
+    pause = time.sleep if sleep is None else sleep
+    limit = float(timeout)
+    next_fallback = now() + limit
+    delay = 1.0
+    warned = False
     while not stop():
         try:
             message = pubsub.get_message(timeout=1.0)
         except Exception as exc:
-            log.warning("block notice wait failed; running the scheduled pass: %s", type(exc).__name__)
-            fallback()
-            next_fallback = now() + float(timeout)
+            if not warned:
+                log.warning("block notice wait failed; using the scheduled pass: %s", type(exc).__name__)
+                warned = True
+            if now() >= next_fallback:
+                fallback()
+                next_fallback = now() + limit
+            remaining = min(delay, limit)
+            waited = 0.0
+            while waited < remaining and not stop():
+                step = min(1.0, remaining - waited)
+                pause(step)
+                waited += step
+            delay = min(delay * 2, limit)
             continue
+        warned = False
+        delay = 1.0
         if message and message.get("type") == "message":
             data = message.get("data")
             if isinstance(data, bytes):

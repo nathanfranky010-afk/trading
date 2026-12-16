@@ -147,28 +147,79 @@ def test_a_later_block_is_not_visible_at_an_earlier_decision() -> None:
     assert early[0]["close"] != later[-1]["close"]
 
 
-def test_a_redis_error_runs_the_scheduled_pass_and_stays_up() -> None:
+def test_a_redis_outage_backs_off_and_warns_once(caplog) -> None:
+    attempts = {"n": 0}
+
     class Pub:
         def get_message(self, timeout=None):
+            attempts["n"] += 1
             raise ConnectionError("redis down")
 
-    calls = {"fallback": 0}
+    clock_at = {"t": 0.0}
     flags = {"stop": False}
+    calls = {"fallback": 0}
 
-    def fallback():
-        calls["fallback"] += 1
-        flags["stop"] = True
+    def clock():
+        return clock_at["t"]
 
+    def pause(step: float) -> None:
+        clock_at["t"] += step
+        if clock_at["t"] >= 5:
+            flags["stop"] = True
+
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="btis.realtime")
     listen(
         Pub(),
         stop=lambda: flags["stop"],
         on_bar=lambda _number: None,
         on_block=lambda _number: None,
-        fallback=fallback,
-        timeout=60,
-        clock=lambda: 0,
+        fallback=lambda: calls.__setitem__("fallback", calls["fallback"] + 1),
+        timeout=3,
+        clock=clock,
+        sleep=pause,
     )
-    assert calls["fallback"] == 1
+    warnings = [record for record in caplog.records if "block notice wait failed" in record.message]
+    assert attempts["n"] > 1
+    assert calls["fallback"] >= 1
+    assert calls["fallback"] < attempts["n"]
+    assert len(warnings) == 1
+
+
+def test_a_notice_holds_the_strategies_lock(monkeypatch) -> None:
+    from app.workers.strategies import _record
+
+    order = []
+
+    class Guard:
+        def __enter__(self):
+            order.append("lock")
+            return object()
+
+        def __exit__(self, *_args):
+            order.append("unlock")
+            return False
+
+    class Session:
+        def __init__(self, _engine):
+            return None
+
+        def __enter__(self):
+            order.append("session")
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def commit(self):
+            order.append("commit")
+
+    monkeypatch.setattr("app.database.locks.role_lock", lambda _engine, name: Guard())
+    monkeypatch.setattr("sqlalchemy.orm.Session", Session)
+    monkeypatch.setattr("app.realtime.decide.record_from_store", lambda *_args, **_kwargs: 1)
+    _record(object(), object(), 40, log=type("Log", (), {"info": lambda *a, **k: None, "warning": lambda *a, **k: None})())
+    assert order == ["lock", "session", "commit", "unlock"]
 
 
 def test_strategy_on_block_defaults_off() -> None:

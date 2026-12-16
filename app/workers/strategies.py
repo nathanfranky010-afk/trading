@@ -158,19 +158,24 @@ def _follow_blocks(settings, engine, fallback) -> int:
 def _record(engine, store, number: int, *, log) -> None:
     from sqlalchemy.orm import Session
 
+    from app.core.errors import LockHeld
+    from app.database.locks import role_lock
     from app.realtime.decide import record_from_store
 
     started = time.perf_counter()
     try:
-        with Session(engine) as session:
-            stored = record_from_store(session, store, number, bar=False)
-            session.commit()
+        with role_lock(engine, LOCK):
+            with Session(engine) as session:
+                stored = record_from_store(session, store, number, bar=False)
+                session.commit()
         log.info(
             "realtime strategy notice=%s stored=%s seconds=%.3f",
             number,
             stored,
             time.perf_counter() - started,
         )
+    except LockHeld as exc:
+        log.info("%s; this pass is skipped", exc)
     except Exception as exc:
         log.warning("realtime strategy skipped: %s", type(exc).__name__)
 
