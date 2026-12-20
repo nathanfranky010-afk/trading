@@ -97,6 +97,9 @@ btas:
     bollinger_length: 20
     bollinger_stdev: "2"
     atr_length: 14
+    # Off until BTIS_INDICATORS_INCREMENTAL is true. The full-history pass stays the default.
+    incremental: false
+    warmup_bars: 500
 btbs:
   bar_interval: 5m
   history_bars: 64

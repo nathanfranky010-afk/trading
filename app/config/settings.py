@@ -353,6 +353,8 @@ class IndicatorSettings(BaseModel):
     bollinger_length: int = 20
     bollinger_stdev: Decimal = Decimal(2)
     atr_length: int = 14
+    incremental: bool = False
+    warmup_bars: int = 500
 
     @field_validator("bollinger_stdev", mode="before")
     @classmethod
@@ -382,6 +384,19 @@ class IndicatorSettings(BaseModel):
             raise ValueError("btas.indicators macd_fast must be shorter than macd_slow")
         if self.bollinger_stdev <= 0:
             raise ValueError("btas.indicators.bollinger_stdev must be > 0")
+        if self.warmup_bars < 1:
+            raise ValueError("btas.indicators.warmup_bars must be >= 1")
+        needed = max(
+            [
+                *self.ema_lengths,
+                self.rsi_length + 1,
+                self.macd_slow + self.macd_signal,
+                self.bollinger_length,
+                self.atr_length,
+            ]
+        )
+        if self.warmup_bars < needed:
+            raise ValueError("btas.indicators.warmup_bars must cover the longest indicator window")
         return self
 
 

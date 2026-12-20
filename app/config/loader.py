@@ -201,6 +201,7 @@ def _apply_env(raw: dict, env: Mapping[str, str]) -> None:
     _apply_strategy_publisher_env(raw, env)
     _apply_paper_risk_env(raw, env)
     _apply_realtime_env(raw, env)
+    _apply_indicators_env(raw, env)
 
 
 def _apply_collection_env(raw: dict, env: Mapping[str, str]) -> None:
@@ -451,6 +452,30 @@ def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:
     if not isinstance(follow, dict):
         raise ConfigError("paper.follow must be a mapping")
     follow.update(chosen)
+
+
+def _apply_indicators_env(raw: dict, env: Mapping[str, str]) -> None:
+    """Incremental indicator pass. Unset leaves the full-history default in place."""
+    flag = env.get("BTIS_INDICATORS_INCREMENTAL", "").strip()
+    warmup = env.get("BTIS_INDICATORS_WARMUP_BARS", "").strip()
+    if not flag and not warmup:
+        return
+    btas = raw.get("btas")
+    if not isinstance(btas, dict):
+        return
+    indicators = btas.get("indicators")
+    if not isinstance(indicators, dict):
+        return
+    if flag:
+        try:
+            indicators["incremental"] = _bool_text(flag)
+        except ValueError as exc:
+            raise ConfigError("BTIS_INDICATORS_INCREMENTAL must be true or false") from exc
+    if warmup:
+        try:
+            indicators["warmup_bars"] = int(warmup)
+        except ValueError as exc:
+            raise ConfigError("BTIS_INDICATORS_WARMUP_BARS must be an integer") from exc
 
 
 def _apply_outside_signal_env(raw: dict, env: Mapping[str, str]) -> None:
