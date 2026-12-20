@@ -87,3 +87,5 @@ def test_indicator_config_loads_the_approved_lengths() -> None:
     assert settings.btas.indicators is not None
     assert settings.btas.indicators.version == "btas-indicators-v1"
     assert settings.btas.indicators.ema_lengths == [12, 26, 50]
+    assert settings.btas.indicators.incremental is False
+    assert settings.btas.indicators.warmup_bars == 500

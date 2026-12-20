@@ -67,6 +67,7 @@ def indicator_rows(
     bollinger_length: int = 20,
     bollinger_stdev: Decimal = Decimal(2),
     atr_length: int = 14,
+    emit_after: datetime | None = None,
 ) -> list[TechnicalIndicator]:
     """One row set per finished bucket. Later blocks and open buckets are left out."""
     duration = WINDOW_SECONDS[interval]
@@ -98,6 +99,8 @@ def indicator_rows(
         slot = slots[index]
         plain.append(point.close_rao)
         bucket = _bucket_start(point.block_time, duration)
+        if emit_after is not None and bucket + timedelta(seconds=duration) <= emit_after:
+            continue
         ready = sma(plain, sma_length)
         rows.append(_row(lifecycle_id, interval, bucket, "sma", {"length": sma_length}, ready, point.block_number, version))
         traded = vwap(point.vwap_tao_rao, point.vwap_alpha_rao)
@@ -164,8 +167,28 @@ def indicator_rows(
     return rows
 
 
-def publish_spot_indicators(session: Session, *, version: str, interval: str, end: int, previous: int | None, **formula) -> int:
+def publish_spot_indicators(
+    session: Session,
+    *,
+    version: str,
+    interval: str,
+    end: int,
+    previous: int | None,
+    incremental: bool = False,
+    warmup_bars: int = 500,
+    **formula,
+) -> int:
     """Write 5-minute spot indicators for buckets that closed after `previous`. Reads stored candles only."""
+    if incremental and previous is not None:
+        return _publish_spot_indicators_incremental(
+            session,
+            version=version,
+            interval=interval,
+            end=end,
+            previous=previous,
+            warmup_bars=warmup_bars,
+            **formula,
+        )
     end_block = session.get(Block, end)
     if end_block is None:
         return 0
@@ -237,6 +260,99 @@ def publish_spot_indicators(session: Session, *, version: str, interval: str, en
     return stored
 
 
+def _publish_spot_indicators_incremental(
+    session: Session,
+    *,
+    version: str,
+    interval: str,
+    end: int,
+    previous: int,
+    warmup_bars: int,
+    **formula,
+) -> int:
+    """Write only newly closed buckets. Each subnet loads a bounded warm-up window of lean columns."""
+    end_block = session.get(Block, end)
+    if end_block is None:
+        return 0
+    duration = WINDOW_SECONDS[interval]
+    width = timedelta(seconds=duration)
+    previous_time = session.get(Block, previous).block_time
+    first_new = _first_bucket_start_after(previous_time - width, duration)
+    load_from = first_new - width * warmup_bars
+    candles = session.execute(
+        select(
+            MarketCandle.lifecycle_id,
+            MarketCandle.bucket_start,
+            MarketCandle.close_price_rao,
+            MarketCandle.high_price_rao,
+            MarketCandle.low_price_rao,
+        )
+        .where(
+            MarketCandle.candle_basis == "spot_state",
+            MarketCandle.interval == interval,
+            MarketCandle.bucket_start >= load_from,
+            MarketCandle.bucket_start <= end_block.block_time,
+        )
+        .order_by(MarketCandle.lifecycle_id, MarketCandle.bucket_start)
+    ).all()
+    close_block: dict[datetime, int] = {}
+    for block_number, block_time in session.execute(
+        select(Block.block_number, Block.block_time)
+        .where(Block.block_number <= end, Block.block_time >= load_from)
+        .order_by(Block.block_number)
+    ):
+        start = bucket_start(block_time, interval)
+        if start + width <= end_block.block_time:
+            close_block[start] = block_number
+    grouped: dict[int, list[tuple[datetime, Decimal | None, Decimal | None, Decimal | None]]] = {}
+    for lifecycle_id, bucket, close, high, low in candles:
+        if bucket + width > end_block.block_time:
+            continue
+        grouped.setdefault(lifecycle_id, []).append((bucket, close, high, low))
+    if not grouped:
+        return 0
+    stored = 0
+    lifecycles = {
+        row.id: row
+        for row in session.scalars(select(SubnetLifecycle).where(SubnetLifecycle.id.in_(grouped)))
+    }
+    for lifecycle_id, series in grouped.items():
+        if lifecycle_id not in lifecycles or lifecycles[lifecycle_id].market_kind != "alpha_amm":
+            continue
+        points = [
+            ClosePoint(
+                close_block.get(bucket, end),
+                bucket,
+                _int(close),
+                high_rao=_int(high),
+                low_rao=_int(low),
+            )
+            for bucket, close, high, low in series
+            if bucket in close_block
+        ]
+        rows = indicator_rows(
+            lifecycle_id,
+            interval,
+            points,
+            as_of_block=end,
+            as_of_time=end_block.block_time,
+            sma_length=formula.get("sma_length", 20),
+            version=version,
+            ema_lengths=tuple(formula["ema_lengths"]),
+            rsi_length=formula["rsi_length"],
+            macd_fast=formula["macd_fast"],
+            macd_slow=formula["macd_slow"],
+            macd_signal=formula["macd_signal"],
+            bollinger_length=formula["bollinger_length"],
+            bollinger_stdev=formula["bollinger_stdev"],
+            atr_length=formula["atr_length"],
+            emit_after=previous_time,
+        )
+        store_indicators_batch(session, rows)
+        stored += len(rows)
+    return stored
+
+
 def store_indicators(session: Session, rows: list[TechnicalIndicator]) -> None:
     for row in rows:
         key = (row.lifecycle_id, row.interval, row.bucket_start, row.indicator, row.parameter_set)
@@ -248,6 +364,47 @@ def store_indicators(session: Session, rows: list[TechnicalIndicator]) -> None:
         current.inputs_ready = row.inputs_ready
         current.as_of_block = row.as_of_block
         current.method_version = row.method_version
+
+
+def store_indicators_batch(session: Session, rows: list[TechnicalIndicator]) -> None:
+    """Same write semantics as `store_indicators`, with one lookup for the pass."""
+    if not rows:
+        return
+    interval = rows[0].interval
+    lifecycle_ids = {row.lifecycle_id for row in rows}
+    buckets = {row.bucket_start for row in rows}
+    current_rows = session.scalars(
+        select(TechnicalIndicator).where(
+            TechnicalIndicator.lifecycle_id.in_(lifecycle_ids),
+            TechnicalIndicator.interval == interval,
+            TechnicalIndicator.bucket_start.in_(buckets),
+        )
+    ).all()
+    index = {
+        (row.lifecycle_id, row.interval, row.bucket_start, row.indicator, row.parameter_set): row
+        for row in current_rows
+    }
+    for row in rows:
+        key = (row.lifecycle_id, row.interval, row.bucket_start, row.indicator, row.parameter_set)
+        current = index.get(key)
+        if current is None:
+            current = session.identity_map.get(session.identity_key(TechnicalIndicator, key))
+        if current is None:
+            session.add(row)
+            index[key] = row
+            continue
+        current.value = row.value
+        current.inputs_ready = row.inputs_ready
+        current.as_of_block = row.as_of_block
+        current.method_version = row.method_version
+        index[key] = current
+
+
+def _first_bucket_start_after(moment: datetime, duration: int) -> datetime:
+    start = _bucket_start(moment, duration)
+    if start <= moment:
+        return start + timedelta(seconds=duration)
+    return start
 
 
 def _bucket_start(moment: datetime, duration: int) -> datetime:

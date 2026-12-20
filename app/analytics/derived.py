@@ -72,6 +72,8 @@ def indicators(session: Session, settings, end: int, previous: int | None) -> Pa
         bollinger_length=settings.bollinger_length,
         bollinger_stdev=settings.bollinger_stdev,
         atr_length=settings.atr_length,
+        incremental=settings.incremental,
+        warmup_bars=settings.warmup_bars,
     )
     return PassResult(rows, rows)
 
