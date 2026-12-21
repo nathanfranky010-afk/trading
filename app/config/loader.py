@@ -414,21 +414,28 @@ def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:
 
 
 def _apply_paper_quote_env(raw: dict, env: Mapping[str, str]) -> None:
-    """Quote fan-out. This is not a secret."""
+    """Quote fan-out and the post-validation quote pass. These are not secrets."""
     text = env.get("BTIS_PAPER_QUOTE_CONCURRENCY", "").strip()
-    if not text:
+    flag = env.get("BTIS_PAPER_QUOTE_AFTER_VALIDATE", "").strip()
+    if not text and not flag:
         return
-    try:
-        concurrency = int(text)
-    except ValueError as exc:
-        raise ConfigError("BTIS_PAPER_QUOTE_CONCURRENCY must be an integer") from exc
     raw.setdefault("paper", {})
     if not isinstance(raw["paper"], dict):
         raise ConfigError("paper must be a mapping")
-    quotes = raw["paper"].setdefault("quotes", {})
-    if not isinstance(quotes, dict):
-        raise ConfigError("paper.quotes must be a mapping")
-    quotes["concurrency"] = concurrency
+    if text:
+        try:
+            concurrency = int(text)
+        except ValueError as exc:
+            raise ConfigError("BTIS_PAPER_QUOTE_CONCURRENCY must be an integer") from exc
+        quotes = raw["paper"].setdefault("quotes", {})
+        if not isinstance(quotes, dict):
+            raise ConfigError("paper.quotes must be a mapping")
+        quotes["concurrency"] = concurrency
+    if flag:
+        try:
+            raw["paper"]["quote_after_validate"] = _bool_text(flag)
+        except ValueError as exc:
+            raise ConfigError("BTIS_PAPER_QUOTE_AFTER_VALIDATE must be true or false") from exc
 
 
 def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:

@@ -23,7 +23,7 @@ from app.core.errors import ConfigError
 from app.core.logging import configure_logging
 from app.database.models.btps import PaperAccount, PaperWorker
 from app.paper.database import guarded_url, paper_transaction, select_account_url, serialization_failure
-from app.paper.worker import catch_up, emergency_stop, pause, resume, run_once
+from app.paper.worker import WorkerPass, catch_up, emergency_stop, pause, resume, run_once
 from app.workers.cli import build_parser
 from app.workers.schedule import install_stop
 
@@ -282,6 +282,12 @@ def _quote_plan(session: Session, account: PaperAccount, settings, *, service: b
 CATCH_UP_PAGES = 40
 
 
+def _quote_after_validate(settings) -> bool:
+    """True only when the follow pass should quote buys it has just validated."""
+    paper = getattr(settings, "paper", None)
+    return bool(getattr(paper, "quote_after_validate", False))
+
+
 def _running_pass(engine, account_id: int, settings, limit: int) -> None:
     """Each catch-up page commits before the next one starts.
 
@@ -291,8 +297,26 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
     started = time.perf_counter()
     total = 0
     last = None
+    quote_after = _quote_after_validate(settings)
+    if quote_after:
+        validated = paper_transaction(
+            engine,
+            lambda session: _follow_pass(
+                session, account_id, settings, limit, prepare=True, pages=1, execute=False,
+            ),
+        )
+        if validated is None:
+            return
+        # Validation is committed, so a new planning session sees VALIDATED rows.
+        # Quote fetch stays outside that transaction, matching `_prepare`.
+        try:
+            _prepare(engine, account_id, settings, limit)
+        except Exception as exc:
+            logging.getLogger("btis.workers").warning(
+                "quote after validate failed: %s", type(exc).__name__,
+            )
     for index in range(CATCH_UP_PAGES):
-        prepare = index == 0
+        prepare = index == 0 and not quote_after
         result = paper_transaction(
             engine,
             lambda session, prepare=prepare: _follow_pass(
@@ -317,7 +341,16 @@ def _running_pass(engine, account_id: int, settings, limit: int) -> None:
     )
 
 
-def _follow_pass(session: Session, account_id: int, settings, limit: int, *, prepare: bool = True, pages: int = CATCH_UP_PAGES):
+def _follow_pass(
+    session: Session,
+    account_id: int,
+    settings,
+    limit: int,
+    *,
+    prepare: bool = True,
+    pages: int = CATCH_UP_PAGES,
+    execute: bool = True,
+):
     log = logging.getLogger("btis.workers")
     account = session.get(PaperAccount, account_id)
     if account is None:
@@ -364,6 +397,17 @@ def _follow_pass(session: Session, account_id: int, settings, limit: int, *, pre
                 skipped.skipped,
                 skipped.reason,
             )
+    if not execute:
+        worker = session.get(PaperWorker, account.id)
+        status = "running" if worker is None else worker.status
+        return WorkerPass(
+            status,
+            0,
+            None,
+            None if worker is None else worker.last_block,
+            None if worker is None else worker.last_signal_id,
+            False,
+        )
     from app.paper.policy import PaperRiskLimits, service_policy
 
     worker = session.get(PaperWorker, account.id)
