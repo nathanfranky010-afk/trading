@@ -75,10 +75,21 @@ def main(argv: list[str] | None = None) -> int:
     restore = _install_stop()
     try:
         if args.follow:
-            from app.realtime.paper_wake import bind_paper, signal_wait, unbind_paper
+            from app.realtime.paper_wake import bind_paper, follow_wait, signal_wait, unbind_paper, wake_on_block_enabled
 
             token = bind_paper(settings)
             try:
+                if wake_on_block_enabled(settings):
+                    try:
+                        wait = follow_wait(settings)
+                    except Exception as exc:
+                        log.warning(
+                            "paper block wait failed at startup; using the interval: %s",
+                            type(exc).__name__,
+                        )
+                        wait = None
+                else:
+                    wait = signal_wait(settings)
                 return follow_loop(
                     once=lambda: _running_pass(engine, account_id, settings, args.limit),
                     prepare=lambda: _follow_prepare(engine, account_id, settings, args.limit),
@@ -86,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
                     sleep=_sleep,
                     stop=lambda: _stop,
                     interval=FOLLOW_SECONDS,
-                    wait=signal_wait(settings),
+                    wait=wait,
                 )
             finally:
                 unbind_paper(token)
@@ -247,7 +258,14 @@ def _quote_plan(session: Session, account: PaperAccount, settings, *, service: b
     height = int(checkpoint.watermark_block)
     size = int(worker.requested_rao)
     lag = settings.paper.follow.max_lag_blocks
-    retries = unvalidated_retries(session, account.id, height, lag, RECHECK_LIMIT)
+    retries = unvalidated_retries(
+        session,
+        account.id,
+        height,
+        lag,
+        RECHECK_LIMIT,
+        prioritize_fresh_buys=bool(getattr(settings.paper, "wake_on_block", False)),
+    )
     untried = untried_approved_buys(session, account.id, height, lag)
     candidates = {s.signal_id: s for s in [*untried, *retries] if s.action == "BUY"}
     planned = [s for s in candidates.values() if not signal_outside_universe(session, s.lifecycle_id, s.as_of_block)
