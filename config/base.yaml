@@ -208,6 +208,10 @@ paper:
   # Off until BTIS_PAPER_QUOTE_AFTER_VALIDATE is true. A follow pass then
   # quotes buys it has just validated, before it fills them.
   quote_after_validate: false
+  # Off until BTIS_PAPER_WAKE_ON_BLOCK is true. Follow then wakes when a
+  # finalized block is stored, and newly eligible BUY retries run before
+  # the oldest-first recheck backlog. Redis failure keeps the 12 s sleep.
+  wake_on_block: false
   follow:
     max_lag_blocks: 150
     skip_ahead: true

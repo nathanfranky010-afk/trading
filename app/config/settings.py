@@ -857,6 +857,9 @@ class PaperSettings(BaseModel):
     # Off until a follow pass quotes buys it has just validated. The next pass
     # still quotes them when this stays false.
     quote_after_validate: bool = False
+    # Off until follow wakes on a stored finalized block and newly eligible
+    # BUY retries are taken ahead of the oldest-first recheck backlog.
+    wake_on_block: bool = False
 
 
 class RealtimeSettings(BaseModel):

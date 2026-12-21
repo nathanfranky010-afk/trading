@@ -93,7 +93,9 @@ def intake_sync(session: Session, settings, numbers: list[int], arrived_at: floa
         for row in rows:
             row.arrived_at = stamp
             outcome = store.apply(row)
-            if getattr(realtime, "strategy_on_block", False) and outcome in {"inserted", "replaced"}:
+            # A stored finalized block is announced on intake so paper can wake.
+            # Strategies still listen only when strategy_on_block is on.
+            if outcome in {"inserted", "replaced"}:
                 announce(client, row, outcome)
             _trace_intake(session, settings, row, stamp)
         elapsed_ms = (time.perf_counter() - started) * 1000

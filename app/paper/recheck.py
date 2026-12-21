@@ -96,8 +96,37 @@ def within_recheck_window(block: int, watermark: int, max_lag_blocks: int) -> bo
     return 0 <= lag <= int(max_lag_blocks)
 
 
-def unvalidated_retries(session: Session, account_id: int, watermark: int | None, max_lag_blocks: int, limit: int):
-    """Unvalidated attempts whose signal is now validated and approved, inside the lag window."""
+def _retry_filters(account_id: int, floor: int, watermark: int, exit_gate):
+    return (
+        PaperAttempt.account_id == account_id,
+        PaperAttempt.reason.in_(("unvalidated", *tuple(PENDING), "awaiting_execution_quote")),
+        StrategySignal.validation_status == "VALIDATED",
+        StrategySignal.execution_enabled.is_(False),
+        or_(
+            and_(StrategySignal.action == "BUY", StrategySignal.version_id.in_(approved_version_ids())),
+            exit_gate,
+        ),
+        StrategySignal.as_of_block >= floor,
+        StrategySignal.as_of_block <= int(watermark),
+    )
+
+
+def unvalidated_retries(
+    session: Session,
+    account_id: int,
+    watermark: int | None,
+    max_lag_blocks: int,
+    limit: int,
+    *,
+    prioritize_fresh_buys: bool = False,
+):
+    """Unvalidated attempts whose signal is now validated and approved, inside the lag window.
+
+    Default order is oldest block, then signal id. When ``prioritize_fresh_buys``
+    is true, BUY attempts still marked ``unvalidated`` are taken first, newest
+    block then signal id, and the remaining slots stay oldest-first. The total
+    stays bounded by ``limit``.
+    """
     if watermark is None or limit <= 0 or max_lag_blocks < 0:
         return []
     floor = int(watermark) - int(max_lag_blocks)
@@ -107,26 +136,51 @@ def unvalidated_retries(session: Session, account_id: int, watermark: int | None
         if approved_exits
         else and_(StrategySignal.action.in_(EXIT_ACTIONS), StrategySignal.signal_id.is_(None))
     )
-    return list(
+    filters = _retry_filters(account_id, floor, int(watermark), exit_gate)
+    if not prioritize_fresh_buys:
+        return list(
+            session.scalars(
+                select(StrategySignal)
+                .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
+                .where(*filters)
+                .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+                .limit(int(limit))
+            ).all()
+        )
+    fresh = list(
         session.scalars(
             select(StrategySignal)
             .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
             .where(
-                PaperAttempt.account_id == account_id,
-                PaperAttempt.reason.in_(("unvalidated", *tuple(PENDING), "awaiting_execution_quote")),
-                StrategySignal.validation_status == "VALIDATED",
-                StrategySignal.execution_enabled.is_(False),
-                or_(
-                    and_(StrategySignal.action == "BUY", StrategySignal.version_id.in_(approved_version_ids())),
-                    exit_gate,
-                ),
-                StrategySignal.as_of_block >= floor,
-                StrategySignal.as_of_block <= int(watermark),
+                *filters,
+                PaperAttempt.reason == "unvalidated",
+                StrategySignal.action == "BUY",
             )
-            .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+            .order_by(StrategySignal.as_of_block.desc(), StrategySignal.signal_id.desc())
             .limit(int(limit))
         ).all()
     )
+    remaining = int(limit) - len(fresh)
+    if remaining <= 0:
+        return fresh
+    taken = {signal.signal_id for signal in fresh}
+    older = list(
+        session.scalars(
+            select(StrategySignal)
+            .join(PaperAttempt, PaperAttempt.signal_id == StrategySignal.signal_id)
+            .where(*filters)
+            .order_by(StrategySignal.as_of_block, StrategySignal.signal_id)
+            .limit(int(limit) + len(taken))
+        ).all()
+    )
+    filled = list(fresh)
+    for signal in older:
+        if signal.signal_id in taken:
+            continue
+        filled.append(signal)
+        if len(filled) >= int(limit):
+            break
+    return filled
 
 
 def recheck_unvalidated(
@@ -139,6 +193,7 @@ def recheck_unvalidated(
     max_lag_blocks: int,
     limit: int = RECHECK_LIMIT,
     returns_for,
+    prioritize_fresh_buys: bool = False,
 ) -> int:
     """Fill or reject the bounded retry set. A quotable buy with no quote stays unvalidated.
 
@@ -155,7 +210,14 @@ def recheck_unvalidated(
             max_lag_blocks=max_lag_blocks,
             limit=limit,
         )
-    signals = unvalidated_retries(session, account_id, watermark, max_lag_blocks, limit)
+    signals = unvalidated_retries(
+        session,
+        account_id,
+        watermark,
+        max_lag_blocks,
+        limit,
+        prioritize_fresh_buys=prioritize_fresh_buys,
+    )
     markets = planned_markets(session, session.get(PaperAccount, account_id), signals, policy.max_spot_age_blocks) if signals else {}
     stored = stored_quote_keys(session, [p for p in markets.values() if p is not None and not p.delayed], capital=policy.capital is not None)
     cache: dict[tuple[int, int], tuple | None] = {}

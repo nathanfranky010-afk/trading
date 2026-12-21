@@ -317,6 +317,7 @@ def run_once(
             max_lag_blocks=settings.paper.follow.max_lag_blocks,
             limit=RECHECK_LIMIT,
             returns_for=returns_provider,
+            prioritize_fresh_buys=bool(getattr(settings.paper, "wake_on_block", False)),
         )
     return WorkerPass("running", processed, None, row.last_block, row.last_signal_id, False)
 

@@ -414,10 +414,11 @@ def _apply_paper_risk_env(raw: dict, env: Mapping[str, str]) -> None:
 
 
 def _apply_paper_quote_env(raw: dict, env: Mapping[str, str]) -> None:
-    """Quote fan-out and the post-validation quote pass. These are not secrets."""
+    """Quote fan-out, the post-validation quote pass, and block wakeup. These are not secrets."""
     text = env.get("BTIS_PAPER_QUOTE_CONCURRENCY", "").strip()
     flag = env.get("BTIS_PAPER_QUOTE_AFTER_VALIDATE", "").strip()
-    if not text and not flag:
+    wake = env.get("BTIS_PAPER_WAKE_ON_BLOCK", "").strip()
+    if not text and not flag and not wake:
         return
     raw.setdefault("paper", {})
     if not isinstance(raw["paper"], dict):
@@ -436,6 +437,11 @@ def _apply_paper_quote_env(raw: dict, env: Mapping[str, str]) -> None:
             raw["paper"]["quote_after_validate"] = _bool_text(flag)
         except ValueError as exc:
             raise ConfigError("BTIS_PAPER_QUOTE_AFTER_VALIDATE must be true or false") from exc
+    if wake:
+        try:
+            raw["paper"]["wake_on_block"] = _bool_text(wake)
+        except ValueError as exc:
+            raise ConfigError("BTIS_PAPER_WAKE_ON_BLOCK must be true or false") from exc
 
 
 def _apply_paper_follow_env(raw: dict, env: Mapping[str, str]) -> None:
