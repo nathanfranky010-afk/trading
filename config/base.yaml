@@ -205,6 +205,9 @@ outside_signals:
 # Strategies publishes about 75 blocks at a time, so 150 keeps that batch.
 # --run ignores skip_ahead. Zero max_lag_blocks disables the jump.
 paper:
+  # Off until BTIS_PAPER_QUOTE_AFTER_VALIDATE is true. A follow pass then
+  # quotes buys it has just validated, before it fills them.
+  quote_after_validate: false
   follow:
     max_lag_blocks: 150
     skip_ahead: true

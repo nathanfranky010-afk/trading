@@ -854,6 +854,9 @@ class PaperSettings(BaseModel):
     follow: PaperFollowSettings = Field(default_factory=PaperFollowSettings)
     quotes: PaperQuoteSettings = Field(default_factory=PaperQuoteSettings)
     risk: PaperRiskSettings = Field(default_factory=PaperRiskSettings)
+    # Off until a follow pass quotes buys it has just validated. The next pass
+    # still quotes them when this stays false.
+    quote_after_validate: bool = False
 
 
 class RealtimeSettings(BaseModel):
